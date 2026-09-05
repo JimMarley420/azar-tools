@@ -3,7 +3,7 @@
 
 #define AppName "Azar Remote"
 #define AppExeName "AzarRemote.exe"
-#define AppVersion "1.3.0"
+#define AppVersion "1.3.1"
 #define AppPublisher "Jimmy Marley"
 #define AppURL "https://azar.multichat.cloud"
 #define AppDescription "Contrôle à distance de la page Azar"
@@ -53,4 +53,4 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [INI]
-Filename: "{app}\version.txt"; Section: ""; Key: "Version"; String: "{#AppVersion}"; Flags: uninsdeletesection
+Filename: "{app}\version.txt"; Section: "Version"; Key: "Version"; String: "{#AppVersion}"; Flags: uninsdeletesection
