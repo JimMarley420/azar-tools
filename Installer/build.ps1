@@ -6,7 +6,7 @@ try {
 
     # Chemins
     $ProjectDir = Join-Path $PSScriptRoot "..\azarSkip.UI\azarSkip.UI"
-    $PublishDir = Join-Path $ProjectDir "bin\Release\net10.0-windows\publish"
+    $PublishDir = Join-Path $ProjectDir "bin\Release\net10.0-windows\win-x64\publish"
     $IssFile = Join-Path $PSScriptRoot "AzarRemote.iss"
 
     # 1. Publish
