@@ -51,6 +51,4 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-
-[INI]
-Filename: "{app}\version.txt"; Section: "Version"; Key: "Version"; String: "{#AppVersion}"; Flags: uninsdeletesection
+Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Set-Content -Path '{app}\version.txt' -Value 'Version={#AppVersion}' -Force"""; Flags: runhidden
