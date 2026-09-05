@@ -1,0 +1,30 @@
+<ui:FluentWindow x:Class="azarSkip.UI.ConfirmDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Mise à jour disponible"
+        Width="340" Height="158"
+        MinHeight="158" MaxHeight="158"
+        MinWidth="340"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Closing="Window_Closing">
+
+    <StackPanel Margin="16,8,16,1">
+        <TextBlock x:Name="MessageText"
+                   TextWrapping="Wrap"
+                   FontSize="12"
+                   Margin="0,0,0,10"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <ui:Button x:Name="YesButton" Content="Oui"
+                       Appearance="Primary"
+                       Click="YesButton_Click"
+                       Margin="0,0,8,0" Width="80" Height="30"/>
+            <ui:Button x:Name="NoButton" Content="Non"
+                       Appearance="Secondary"
+                       Click="NoButton_Click"
+                       Width="80" Height="30"/>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>
