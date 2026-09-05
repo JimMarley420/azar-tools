@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Azar Remote - Live",
-  "version": "1.3.0",
+  "version": "1.9.1",
   "description": "Contrôle live Azar + Spotify via Web API (Premium) : room, overlay OBS et connexion Spotify du live.",
   "icons": {
     "16": "icons/icon16.png",
@@ -9,13 +9,16 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "clipboardWrite"],
+  "permissions": ["storage", "clipboardWrite", "audioCapture"],
   "host_permissions": [
     "https://*.azarlive.com/*",
     "https://azarlive.com/*",
     "https://azar.multichat.cloud/*",
     "wss://azar.multichat.cloud/*"
   ],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
   "action": {
     "default_title": "Azar Remote - Live",
     "default_icon": {

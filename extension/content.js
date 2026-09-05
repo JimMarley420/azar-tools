@@ -8,20 +8,49 @@
   let lastAction = null;
   let lastActionTime = 0;
   let shouldConnect = false;
+  let liveState = 'offline'; // offline | connecting | connected | error
 
-  // Réagir aux changements de config du popup (room / connecté)
+  function setLive(s) {
+    liveState = s;
+    try { chrome.storage.local.set({ liveState: s }); } catch {}
+  }
+
+  // Réagir aux changements de config du popup (room / connecté / modules)
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.connected) {
       const on = !!changes.connected.newValue;
       if (on) { readAndConnect(); }
-      else { manualClose = true; try { socket?.close(); } catch {} socket = null; }
+      else { manualClose = true; try { socket?.close(); } catch {} socket = null; setLive('offline'); }
     } else if (changes.room || changes.sitePass) {
       if (shouldConnect) { readAndConnect(); }
+    } else if (changes.modules) {
+      if (shouldConnect) sendModules();
     }
   });
 
+  // L'état des modules (Spotify / TTS / Flash) demandé par le live dans le popup
+  function sendModules() {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    chrome.storage.local.get('modules', (s) => {
+      const m = s.modules || {};
+      socket.send(JSON.stringify({
+        type: 'modules',
+        modules: { spotify: m.spotify !== false, tts: m.tts !== false, flash: m.flash !== false }
+      }));
+    });
+  }
+
   let sitePass = '';
+
+  // --- Lecture TTS -----------------------------------------------------------
+  // Le content script se contente de transférer le message au service worker.
+  // La voix est jouée par la page « Lecteur TTS » de l'extension (audio.html),
+  // page persistante activée une seule fois au clic : elle continue d'énoncer
+  // les messages en arrière-plan, quel que soit l'onglet actif.
+  function handleTtsMessage(text, lang) {
+    try { chrome.runtime.sendMessage({ type: 'playTts', text, lang }); } catch {}
+  }
 
   function readAndConnect() {
     chrome.storage.local.get(['room', 'role', 'connected', 'sitePass'], (s) => {
@@ -47,33 +76,41 @@
 
     manualClose = false;
     try { socket?.close(); } catch {}
+    setLive('connecting');
     socket = new WebSocket(SERVER);
 
     socket.addEventListener('open', () => {
       reconnectDelay = 1000;
-      
+
       socket.send(JSON.stringify({ type: 'join', room, role: 'live', pass: sitePass }));
-      
-      chrome.storage.local.set({ connected: true });
+      sendModules();
+
+      setLive('connected');
     });
 
     socket.addEventListener('message', (event) => {
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
-      if (msg.type === 'skip') triggerAction('skip');
+      if (msg.type === 'skip') {
+        triggerAction('skip');
+        showSkipToast(msg);
+      }
       else if (msg.type === 'esc') triggerAction('esc');
       else if (msg.type === 'country') triggerCountry(msg.country);
       else if (msg.type === 'start') triggerAction('start');
+      else if (msg.type === 'tts') {
+        handleTtsMessage(msg.text || '', msg.lang || 'fr');
+      }
       else if (msg.type === 'flash' || msg.type === 'flashStart' || msg.type === 'flashEnd') { /* affiché par l'overlay OBS */ }
     });
 
     socket.addEventListener('close', () => {
-      chrome.storage.local.set({ connected: false });
+      setLive('offline');
       if (manualClose) return;
       scheduleReconnect();
     });
 
-    socket.addEventListener('error', () => {});
+    socket.addEventListener('error', () => { if (!manualClose) setLive('error'); });
   }
 
   function scheduleReconnect() {
@@ -202,7 +239,46 @@
     return false;
   }
 
-  // Clique natif plus fiable qu'un .click() simple sur une app React
+  // Toast « L'utilisateur a été skip » affiché sur l'écran du live (design de
+// l'extension : fond sombre translucide, coins arrondis, accent bleu).
+let skipToastEl = null;
+let skipToastTimer = null;
+
+function showSkipToast(info) {
+  const by = (info && info.fromIp) || '?';
+  const country = (info && info.fromCountry) || 'inconnu';
+  if (skipToastEl) skipToastEl.remove();
+  const t = document.createElement('div');
+  t.style.cssText = [
+    'position:fixed;top:18px;left:50%;transform:translateX(-50%)',
+    'z-index:2147483647;display:flex;align-items:center;gap:11px',
+    'background:rgba(18,18,21,.94);border:1px solid rgba(42,42,48,.95)',
+    'color:#e9e9ec;border-radius:12px;padding:11px 16px',
+    'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+    'font-size:13px;line-height:1.45',
+    'box-shadow:0 12px 38px rgba(0,0,0,.55);backdrop-filter:blur(8px) saturate(1.2)',
+    'max-width:min(430px,92vw);opacity:1;pointer-events:none'
+  ].join(';');
+  const name = COUNTRY_NAMES[info.countryCode] || country;
+  t.innerHTML =
+    '<span style="flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;' +
+    'background:rgba(79,140,255,.16);border:1px solid rgba(79,140,255,.45)">' +
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#6f9cff" stroke-width="2.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>' +
+    '<span>L\'utilisateur a été skip, par <strong>' + by + '</strong> et <strong>' + name + '</strong></span>';
+  document.documentElement.appendChild(t);
+  skipToastEl = t;
+  clearTimeout(skipToastTimer);
+  skipToastTimer = setTimeout(() => {
+    if (!t.isConnected) return;
+    t.style.transition = 'opacity .25s ease,transform .25s ease';
+    t.style.opacity = '0';
+    t.style.transform = 'translateX(-50%) translateY(-6px)';
+    setTimeout(() => t.remove(), 260);
+  }, 3200);
+}
+
+// Clique natif plus fiable qu'un .click() simple sur une app React
   function nativeClick(el) {
     if (!el) return false;
     const r = el.getBoundingClientRect();

@@ -131,6 +131,11 @@
   }
   .input-wrap input::placeholder { color: #5c5c66; }
   .input-wrap input:disabled { opacity: .55; }
+
+  /* Liste des modules (toggles) */
+  .mods { margin-top: 11px; display: flex; flex-direction: column; gap: 9px; }
+  .mod { display: flex; align-items: center; justify-content: space-between; }
+  .mod-txt { font-size: 12px; color: var(--text); }
   .eye {
     width: 32px; height: 32px;
     display: grid; place-items: center;
@@ -206,6 +211,61 @@
   </header>
 
   <main>
+    <!-- Sortie audio -->
+    <section class="card">
+      <div class="row">
+        <div class="ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </div>
+        <div class="txt">
+          <b>Sortie audio</b>
+          <span id="audioSub">Aucune sortie sélectionnée</span>
+        </div>
+        <span class="badge none" id="audioBadge">—</span>
+      </div>
+      <button class="btn" id="selectAudio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14"/>
+          <path d="m19 12-7 7-7-7"/>
+        </svg>
+        Choisir la sortie audio
+      </button>
+    </section>
+
+    <!-- Modules live -->
+    <section class="card">
+      <div class="row">
+        <div class="ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
+        <div class="txt">
+          <b>Modules autorisés</b>
+          <span>Ce que les skippers peuvent faire</span>
+        </div>
+      </div>
+      <div class="mods">
+        <div class="mod">
+          <span class="mod-txt">Spotify</span>
+          <span class="switch"><input type="checkbox" id="modSpotify"><label for="modSpotify" aria-label="Autoriser Spotify"></label></span>
+        </div>
+        <div class="mod">
+          <span class="mod-txt">Messages TTS</span>
+          <span class="switch"><input type="checkbox" id="modTts"><label for="modTts" aria-label="Autoriser les messages TTS"></label></span>
+        </div>
+        <div class="mod">
+          <span class="mod-txt">Flash OBS</span>
+          <span class="switch"><input type="checkbox" id="modFlash"><label for="modFlash" aria-label="Autoriser le flash OBS"></label></span>
+        </div>
+      </div>
+    </section>
+
     <!-- Spotify -->
     <section class="card">
       <div class="row">

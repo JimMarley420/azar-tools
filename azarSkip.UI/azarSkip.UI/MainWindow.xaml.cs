@@ -47,6 +47,12 @@ public partial class MainWindow : FluentWindow
         _vm.SpotifyPlaySelectedCommand.Execute(null);
     }
 
+    private void TtsTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+            _vm.SendTtsCommand.Execute(null);
+    }
+
     protected override async void OnClosed(EventArgs e)
     {
         await _vm.OnClosingAsync();

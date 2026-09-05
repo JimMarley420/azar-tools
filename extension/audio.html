@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lecteur TTS · Azar Remote</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#121215;--surface:#1a1a1e;--surface-2:#202024;--border:#2a2a30;--text:#e9e9ec;--muted:#9a9aa2;--accent:#4f8cff;--green:#1db954;--green-bg:rgba(29,185,84,.12);--green-bd:rgba(29,185,84,.45)}
+  body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh;padding:40px 16px}
+  .wrap{max-width:520px;margin:0 auto}
+  h1{font-size:20px;font-weight:700;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+  .act{margin-top:6px}
+  .act .big{font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px}
+  .act .big.on{color:var(--green)}
+  .act .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+  .act.on .dot{background:var(--green);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .act p{color:var(--muted);font-size:12.5px;margin-top:6px}
+  .act p.on{color:#3ddc84;font-weight:600}
+  .lasttts{font-size:12.5px;color:var(--muted);margin-top:10px;min-height:18px}
+  #actBtn{width:100%;margin-top:12px;background:var(--accent);border:none;color:#fff;font:700 14px inherit;padding:12px;border-radius:10px;cursor:pointer}
+  #actBtn.armed{background:var(--green)}
+  .sel{display:block;width:100%;text-align:left;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;color:var(--text);font:13px/1.4 inherit;padding:11px 12px;cursor:pointer;margin-top:8px;transition:border-color .12s, background .12s}
+  .sel:hover{border-color:#3a3a44;background:var(--surface)}
+  .sel.active{border-color:var(--green);background:var(--green-bg)}
+  .sel .name{font-weight:600}
+  .sel .desc{display:block;font-size:11px;color:var(--muted);margin-top:2px;word-break:break-all}
+  .rowbtn{display:flex;gap:8px;margin-top:14px}
+  .btn{flex:1;background:var(--surface-2);border:1px solid var(--border);color:var(--text);font:600 13px inherit;padding:10px;border-radius:10px;cursor:pointer}
+  .btn:hover{background:var(--surface)}
+  .status{font-size:12.5px;color:var(--muted);margin-top:12px;min-height:18px}
+  .status.ok{color:var(--green);font-weight:600}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lecteur TTS</h1>
+  <div class="sub">Cette page fait parler ton stream en arrière-plan : laisse-la ouverte, tu n'y touches plus jamais.<br>
+    Elle énonce les <strong>messages TTS des skippers</strong> sur ta sortie audio, même quand tu es sur un autre onglet ou une autre fenêtre.</div>
+
+  <div class="card act" id="actCard">
+    <div class="big"><span class="dot"></span>État du son&nbsp;: <span id="actState">non activé</span></div>
+    <p id="actHint">Clique une seule fois sur « Activer le son » — ensuite tu peux laisser cet onglet en arrière-plan. Le son reste actif.</p>
+    <button id="actBtn">Activer le son</button>
+    <div class="lasttts" id="lastTts">Aucun message TTS joué pour l'instant.</div>
+  </div>
+
+  <div class="card">
+    <div class="sub" style="margin-bottom:6px"><strong>Sortie audio</strong> — celle utilisée pour la voix (recommandé&nbsp;: la sortie par défaut).</div>
+    <button class="sel" id="useDefault">
+      <span class="name">Sortie par défaut (système)</span>
+      <span class="desc">Celle utilisée par Windows par défaut</span>
+    </button>
+    <div id="devices"></div>
+    <div class="rowbtn">
+      <button class="btn" id="refresh">Actualiser</button>
+      <button class="btn" id="testBtn">Tester le son</button>
+      <button class="btn hidden" id="native">Sélecteur natif…</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script src="audio.js"></script>
+</body>
+</html>

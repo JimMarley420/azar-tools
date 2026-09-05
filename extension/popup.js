@@ -13,6 +13,12 @@
   const statusLine = $('statusLine');
   const passField = $('passField');
   const passEl = $('pass');
+  const audioSub = $('audioSub');
+  const audioBadge = $('audioBadge');
+  const selectAudio = $('selectAudio');
+  const modSpotify = $('modSpotify');
+  const modTts = $('modTts');
+  const modFlash = $('modFlash');
 
   const OVERLAY_BASE = 'https://azar.multichat.cloud/overlay';
   const STATUS_URL = 'https://azar.multichat.cloud/spotify/status';
@@ -21,21 +27,29 @@
   // --- État ---
   let room = '';
   let sitePass = '';
-  let connected = false;
+  let connected = false; // volonté (interrupteur)
+  let liveState = 'offline'; // état réel du socket (connecting | connected | error | offline)
   let spotify = 'loading'; // loading | connected | disconnected | error
   let showingRoom = false;
   let toastTimer = null;
+  let audioOutput = null; // { deviceId, label }
+  let modules = { spotify: true, tts: true, flash: true };
 
   // --- Chargement initial ---
-  chrome.storage.local.get(['room', 'sitePass', 'connected', 'role', 'spotify'], (v) => {
+  chrome.storage.local.get(['room', 'sitePass', 'connected', 'role', 'spotify', 'audioOutput', 'modules', 'liveState'], (v) => {
     room = (v.room || '').toUpperCase();
     connected = v.role === 'live' && !!v.connected;
+    liveState = v.liveState || 'offline';
     sitePass = v.sitePass || '';
     if (v.spotify === true) spotify = 'connected';
     if (v.spotify === false) spotify = 'disconnected';
+    if (v.audioOutput && (v.audioOutput.deviceId || v.audioOutput.label)) audioOutput = v.audioOutput;
+    if (v.modules) modules = { spotify: v.modules.spotify !== false, tts: v.modules.tts !== false, flash: v.modules.flash !== false };
 
     syncRoomField();
     syncPassField();
+    renderAudio();
+    renderModules();
     powerEl.checked = connected;
     renderAll();
   });
@@ -53,6 +67,72 @@
     sitePass = passEl.value.trim();
     if (sitePass) chrome.storage.local.set({ sitePass });
   });
+
+  // --- Sortie audio (TTS des skippers) ---
+  function renderAudio() {
+    if (audioOutput) {
+      audioSub.textContent = audioOutput.label || 'Sortie sélectionnée';
+      audioBadge.textContent = 'OK';
+      audioBadge.className = 'badge on';
+    } else {
+      audioSub.textContent = 'Aucune sortie sélectionnée';
+      audioBadge.textContent = '—';
+      audioBadge.className = 'badge none';
+    }
+  }
+
+  function setAudioOutput(dev) {
+    audioOutput = dev;
+    chrome.storage.local.set({ audioOutput: dev });
+    renderAudio();
+  }
+
+  selectAudio.addEventListener('click', async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      showToast('Sélection de sortie non supportée par ce navigateur.', 'err');
+      return;
+    }
+    // 1) Sélecteur natif Chrome/Firefox (selectAudioOutput)
+    if (navigator.mediaDevices.selectAudioOutput) {
+      try {
+        const device = await navigator.mediaDevices.selectAudioOutput();
+        setAudioOutput({ deviceId: device.deviceId, label: (device.label || 'Sortie sélectionnée') });
+        showToast('Sortie audio : ' + (device.label || 'sélectionnée'), '');
+      } catch (e) {
+        showToast('Sélection annulée.', 'err');
+      }
+      return;
+    }
+    // 2) Opera GX… : le sélecteur natif est indisponible, on ouvre la page
+    //    de sélection (onglet) qui liste les vraies sorties avec leurs noms.
+    chrome.tabs.create({ url: chrome.runtime.getURL('audio.html'), active: true });
+    showToast('Liste des sorties ouverte dans un nouvel onglet.', '');
+  });
+
+  // --- Modules autorisés aux skippers ---
+  function renderModules() {
+    modSpotify.checked = modules.spotify;
+    modTts.checked = modules.tts;
+    modFlash.checked = modules.flash;
+  }
+
+  function saveModules() {
+    const prev = Object.assign({}, modules);
+    modules = { spotify: modSpotify.checked, tts: modTts.checked, flash: modFlash.checked };
+    chrome.storage.local.set({ modules });
+    // Basculer le module TTS lance/ferme le lecteur audio : pas de système
+    // audio en arrière-plan si le live ne l'autorise pas.
+    if (modules.tts !== prev.tts) {
+      if (modules.tts) {
+        if (connected) { try { chrome.runtime.sendMessage({ type: 'ensurePlayer' }); } catch {} }
+      } else {
+        try { chrome.runtime.sendMessage({ type: 'closePlayer' }); } catch {}
+      }
+    }
+  }
+  modSpotify.addEventListener('change', saveModules);
+  modTts.addEventListener('change', saveModules);
+  modFlash.addEventListener('change', saveModules);
 
   const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
@@ -101,6 +181,11 @@
         showToast('Entrez un code de room d\'abord.', 'err');
         return;
       }
+      if (!audioOutput) {
+        powerEl.checked = false;
+        showToast('Choisissez d\'abord une sortie audio.', 'err');
+        return;
+      }
       if (!sitePass) {
         powerEl.checked = false;
         showToast('Entrez le mot de passe serveur.', 'err');
@@ -111,11 +196,22 @@
         syncPassField();
         renderAll();
       });
+      // Ouvre la page « Lecteur TTS » uniquement si le module TTS est allumé
+      // (sinon on ne lance pas de système audio inutile), puis vérifie qu'un
+      // onglet Azar est ouvert.
+      if (modules.tts) { try { chrome.runtime.sendMessage({ type: 'ensurePlayer' }); } catch {} }
+      chrome.tabs.query({}, (tabs) => {
+        const hasAzar = tabs.some((t) => /^https:\/\/([\w-]+\.)?azarlive\.com\//.test(t.url || ''));
+        if (!hasAzar) showToast("Ouvrez l'appli Azar (azarlive.com) dans un onglet, sinon l'extension ne peut pas se connecter.", 'err');
+      });
     } else {
       chrome.storage.local.set({ connected: false }, () => {
         connected = false;
         renderAll();
       });
+      // Déconnexion : on ferme le lecteur TTS pour ne pas laisser l'audio
+      // tourner en arrière-plan pour rien.
+      try { chrome.runtime.sendMessage({ type: 'closePlayer' }); } catch {}
     }
   });
 
@@ -127,6 +223,10 @@
       powerEl.checked = connected;
       renderAll();
     }
+    if (changes.liveState) {
+      liveState = changes.liveState.newValue || 'offline';
+      renderStatus();
+    }
     if (changes.spotify) {
       spotify = changes.spotify.newValue === true ? 'connected' : 'disconnected';
       renderSpotify();
@@ -134,6 +234,10 @@
     if (changes.room) {
       room = (changes.room.newValue || '').toUpperCase();
       syncRoomField();
+    }
+    if (changes.audioOutput) {
+      audioOutput = changes.audioOutput.newValue || null;
+      renderAudio();
     }
   });
 
@@ -184,6 +288,7 @@
   function renderAll() {
     renderStatus();
     renderSpotify();
+    renderAudio();
 
     const link = overlayLink();
     copyOverlay.disabled = !link;
@@ -192,8 +297,25 @@
   }
 
   function renderStatus() {
-    statusLine.textContent = connected ? `● Connecté · room ${room || '—'}` : 'Hors ligne';
-    statusLine.style.color = connected ? '#4cc26c' : 'inherit';
+    if (!connected) {
+      statusLine.textContent = 'Hors ligne';
+      statusLine.style.color = 'inherit';
+      return;
+    }
+    const r = room ? ('room ' + room) : '';
+    if (liveState === 'connected') {
+      statusLine.textContent = '● Connecté · ' + r;
+      statusLine.style.color = '#4cc26c';
+    } else if (liveState === 'connecting') {
+      statusLine.textContent = '● Connexion… · ' + r;
+      statusLine.style.color = '#e0a93c';
+    } else if (liveState === 'error') {
+      statusLine.textContent = '● Échec de connexion — page Azar ouverte ?';
+      statusLine.style.color = '#e05545';
+    } else {
+      statusLine.textContent = '● En attente — page Azar introuvable ?';
+      statusLine.style.color = '#e0a93c';
+    }
   }
 
   function renderSpotify() {

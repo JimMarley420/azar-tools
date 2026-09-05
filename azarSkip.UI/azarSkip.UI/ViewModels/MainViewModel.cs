@@ -89,6 +89,16 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool _flashIsHolding;
 
+    // ── Modules ──────────────────────────────────────────────────────────
+
+    [ObservableProperty] private bool _isSpotifyEnabled = true;
+    [ObservableProperty] private bool _isTtsEnabled = true;
+    [ObservableProperty] private bool _isFlashEnabled = true;
+
+    // ── TTS ──────────────────────────────────────────────────────────────
+
+    [ObservableProperty] private string _ttsText = "";
+
     // ── Spotify ───────────────────────────────────────────────────────────
 
     [ObservableProperty] private string _spotifySearchQuery = "";
@@ -117,6 +127,7 @@ public partial class MainViewModel : ObservableObject
     public AsyncRelayCommand SpotifyPlayPauseCommand { get; }
     public AsyncRelayCommand SpotifyNextCommand { get; }
     public AsyncRelayCommand SpotifyPrevCommand { get; }
+    public AsyncRelayCommand SendTtsCommand { get; }
     public AsyncRelayCommand CheckUpdateCommand { get; }
 
     public MainViewModel()
@@ -139,6 +150,7 @@ public partial class MainViewModel : ObservableObject
         SpotifyPlayPauseCommand = new AsyncRelayCommand(ExecuteSpotifyPlayPauseAsync);
         SpotifyNextCommand = new AsyncRelayCommand(ExecuteSpotifyNextAsync);
         SpotifyPrevCommand = new AsyncRelayCommand(ExecuteSpotifyPrevAsync);
+        SendTtsCommand = new AsyncRelayCommand(ExecuteSendTtsAsync);
         CheckUpdateCommand = new AsyncRelayCommand(ExecuteCheckUpdateAsync);
     }
 
@@ -169,9 +181,10 @@ public partial class MainViewModel : ObservableObject
         _client.Connected += OnClientConnected;
         _client.Disconnected += msg => App.Current.Dispatcher.BeginInvoke(() => OnClientDisconnected(msg));
         _client.Joined += (room, role) => App.Current.Dispatcher.BeginInvoke(() => OnClientJoined(room));
-        _client.ErrorOccurred += msg => App.Current.Dispatcher.BeginInvoke(() => OnClientError(msg));
+        _client.ErrorOccurred += (code, msg) => App.Current.Dispatcher.BeginInvoke(() => OnClientError(code, msg));
         _client.LogReceived += msg => App.Current.Dispatcher.BeginInvoke(() => OnClientLog(msg));
         _client.SpotifyResultsReceived += tracks => App.Current.Dispatcher.BeginInvoke(() => OnSpotifyResults(tracks));
+        _client.ModulesReceived += mods => App.Current.Dispatcher.BeginInvoke(() => OnModulesReceived(mods));
 
         await _client.ConnectAsync();
     }
@@ -190,6 +203,9 @@ public partial class MainViewModel : ObservableObject
         IsConnecting = false;
         IsConnexionExpanded = true;
         IsStatusVisible = false;
+        IsSpotifyEnabled = true;
+        IsTtsEnabled = true;
+        IsFlashEnabled = true;
         ClearErrors();
     }
 
@@ -213,41 +229,56 @@ public partial class MainViewModel : ObservableObject
         IsConnecting = false;
         IsConnected = true;
         ShowStatus($"Room {room} — Connecté !", Brushes.LimeGreen);
+        ClearStatusAfterDelay();
     }
 
-    private void OnClientError(string message)
+    private void OnClientError(string code, string message)
     {
-        var msg = message.ToLowerInvariant();
-
-        if (msg.Contains("mot de passe") || msg.Contains("password"))
+        switch (code)
         {
-            PasswordError = message;
-            IsPasswordErrorVisible = true;
-            Password = "";
-            CredentialManager.ClearPassword();
-            ResetAfterConnectionError();
-        }
-        else if (msg.Contains("room") || msg.Contains("live"))
-        {
-            RoomError = message;
-            IsRoomErrorVisible = true;
-            ResetAfterConnectionError();
-        }
-        else
-        {
-            ShowStatus(message, Brushes.Red);
+            case "bad_pass":
+                PasswordError = message;
+                IsPasswordErrorVisible = true;
+                Password = "";
+                CredentialManager.ClearPassword();
+                ResetAfterConnectionError();
+                break;
+            case "banned":
+                ServerError = message;
+                IsServerErrorVisible = true;
+                ResetAfterConnectionError();
+                break;
+            case "no_live":
+                RoomError = message;
+                IsRoomErrorVisible = true;
+                ResetAfterConnectionError();
+                break;
+            case "module_disabled":
+                ShowStatus(message, Brushes.Orange);
+                ClearStatusAfterDelay();
+                break;
+            case "empty_text":
+                ShowStatus(message, Brushes.Orange);
+                ClearStatusAfterDelay();
+                break;
+            default:
+                ShowStatus(message, Brushes.Red);
+                break;
         }
     }
 
     private async void ResetAfterConnectionError()
     {
-        if (_client != null)
+        var client = _client;
+        _client = null;
+
+        if (client != null)
         {
-            _client.AutoReconnect = false;
-            await _client.DisconnectAsync();
-            _client.Dispose();
-            _client = null;
+            client.AutoReconnect = false;
+            try { await client.DisconnectAsync(); } catch { }
+            client.Dispose();
         }
+
         IsConnecting = false;
         IsConnected = false;
         IsConnexionExpanded = true;
@@ -257,6 +288,16 @@ public partial class MainViewModel : ObservableObject
     {
         ShowStatus(message, Brushes.DodgerBlue);
         ClearStatusAfterDelay();
+    }
+
+    private void OnModulesReceived(Dictionary<string, bool> modules)
+    {
+        if (modules.TryGetValue("spotify", out var spotify))
+            IsSpotifyEnabled = spotify;
+        if (modules.TryGetValue("tts", out var tts))
+            IsTtsEnabled = tts;
+        if (modules.TryGetValue("flash", out var flash))
+            IsFlashEnabled = flash;
     }
 
     // ── Commandes ─────────────────────────────────────────────────────────
@@ -400,6 +441,20 @@ public partial class MainViewModel : ObservableObject
         if (!IsConnected || _client == null) return;
         await _client.SendSpotifyPrevAsync();
         ShowStatus("Précédent", Brushes.DodgerBlue);
+        ClearStatusAfterDelay();
+    }
+
+    // ── TTS ────────────────────────────────────────────────────────────────
+
+    private async Task ExecuteSendTtsAsync()
+    {
+        if (!IsConnected || _client == null || !IsTtsEnabled) return;
+        var text = TtsText.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        await _client.SendTtsAsync(text);
+        TtsText = "";
+        ShowStatus("TTS envoyé", Brushes.LimeGreen);
         ClearStatusAfterDelay();
     }
 

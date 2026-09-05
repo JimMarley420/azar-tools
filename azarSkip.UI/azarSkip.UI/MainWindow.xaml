@@ -13,6 +13,8 @@
 
     <ui:FluentWindow.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <conv:BoolInverterConverter x:Key="BoolInverter"/>
+        <conv:BoolToOpacityConverter x:Key="BoolToOpacity"/>
         <conv:UrlToImageConverter x:Key="UrlToImg"/>
     </ui:FluentWindow.Resources>
 
@@ -165,12 +167,40 @@
                                        Icon="{ui:SymbolIcon Flash24}"
                                        Appearance="Primary"
                                        Command="{Binding FlashClickCommand}"
+                                       IsEnabled="{Binding IsFlashEnabled}"
+                                       Opacity="{Binding IsFlashEnabled, Converter={StaticResource BoolToOpacity}}"
                                        PreviewMouseLeftButtonDown="FlashButton_PreviewMouseDown"
                                        PreviewMouseLeftButtonUp="FlashButton_PreviewMouseUp"
                                        HorizontalAlignment="Stretch"
                                        HorizontalContentAlignment="Center"
                                        Height="42"
                                        ToolTip="Clic = flash bref · Maintien = flash long"/>
+
+                            <!-- TTS -->
+                            <StackPanel IsEnabled="{Binding IsTtsEnabled}"
+                                        Opacity="{Binding IsTtsEnabled, Converter={StaticResource BoolToOpacity}}">
+                                <TextBlock Text="TTS" FontSize="11" Foreground="Gray"
+                                           Margin="0,14,0,4"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0"
+                                                Text="{Binding TtsText, UpdateSourceTrigger=PropertyChanged}"
+                                                PlaceholderText="Message vocal..."
+                                                Icon="{ui:SymbolIcon Mic24}"
+                                                FontSize="12"
+                                                KeyDown="TtsTextBox_KeyDown"/>
+                                    <ui:Button Grid.Column="2"
+                                               Content="Dire"
+                                               Icon="{ui:SymbolIcon Send24}"
+                                               Appearance="Primary"
+                                               Command="{Binding SendTtsCommand}"
+                                               FontSize="12" Height="34"/>
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </ui:Card>
 
@@ -179,7 +209,9 @@
 
             <!-- ═══ COLONNE DROITE — Spotify ═══ -->
             <Grid Grid.Column="2"
-                  Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}"
+                  IsEnabled="{Binding IsSpotifyEnabled}"
+                  Opacity="{Binding IsSpotifyEnabled, Converter={StaticResource BoolToOpacity}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>

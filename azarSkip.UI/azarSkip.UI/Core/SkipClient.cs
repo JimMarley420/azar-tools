@@ -17,9 +17,10 @@ public sealed class SkipClient : IDisposable
     public event Action? Connected;
     public event Action<string>? Disconnected;
     public event Action<string, string>? Joined;
-    public event Action<string>? ErrorOccurred;
+    public event Action<string, string>? ErrorOccurred;  // code, message
     public event Action<string>? LogReceived;
     public event Action<List<SpotifyTrack>>? SpotifyResultsReceived;
+    public event Action<Dictionary<string, bool>>? ModulesReceived;
 
     public bool IsConnected => _ws.IsConnected;
     public bool AutoReconnect { get => _ws.AutoReconnect; set => _ws.AutoReconnect = value; }
@@ -29,7 +30,7 @@ public sealed class SkipClient : IDisposable
         _ws = new WebSocketClient(serverUrl);
         _ws.Connected += OnWsConnected;
         _ws.Disconnected += msg => Disconnected?.Invoke(msg);
-        _ws.ErrorOccurred += msg => ErrorOccurred?.Invoke(msg);
+        _ws.ErrorOccurred += msg => ErrorOccurred?.Invoke("", msg);
         _ws.MessageReceived += HandleMessage;
     }
 
@@ -114,6 +115,11 @@ public sealed class SkipClient : IDisposable
         await _ws.SendAsync(JsonSerializer.Serialize(new { type = "spotify", action = "prev" }));
     }
 
+    public async Task SendTtsAsync(string text, string lang = "fr")
+    {
+        await _ws.SendAsync(JsonSerializer.Serialize(new { type = "tts", text, lang }));
+    }
+
     private void HandleMessage(string raw)
     {
         try
@@ -129,12 +135,23 @@ public sealed class SkipClient : IDisposable
                     Joined?.Invoke(room, role);
                     break;
                 case "error":
+                    var errorCode = doc.RootElement.TryGetProperty("code", out var codeProp)
+                        ? codeProp.GetString() ?? "" : "";
                     var errorMsg = doc.RootElement.GetProperty("message").GetString() ?? "Erreur inconnue";
-                    ErrorOccurred?.Invoke(errorMsg);
+                    ErrorOccurred?.Invoke(errorCode, errorMsg);
                     break;
                 case "log":
                     var logMsg = doc.RootElement.GetProperty("message").GetString() ?? "";
                     LogReceived?.Invoke(logMsg);
+                    break;
+                case "modules":
+                    var modules = new Dictionary<string, bool>();
+                    if (doc.RootElement.TryGetProperty("modules", out var modsObj))
+                    {
+                        foreach (var prop in modsObj.EnumerateObject())
+                            modules[prop.Name] = prop.Value.GetBoolean();
+                    }
+                    ModulesReceived?.Invoke(modules);
                     break;
                 case "spotifyResults":
                     var tracks = new List<SpotifyTrack>();
