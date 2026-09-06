@@ -131,6 +131,7 @@
   }
   .input-wrap input::placeholder { color: #5c5c66; }
   .input-wrap input:disabled { opacity: .55; }
+  .hint { font-size: 11px; color: #9a9aa2; line-height: 1.45; margin-top: 8px; }
 
   /* Liste des modules (toggles) */
   .mods { margin-top: 11px; display: flex; flex-direction: column; gap: 9px; }
@@ -310,6 +311,53 @@
         </svg>
         <span id="copyOverlayTxt">Copier le lien</span>
       </button>
+    </section>
+
+    <!-- Overlay OBS géolocalisation (IP + infos du partenaire) -->
+    <section class="card">
+      <div class="row">
+        <div class="ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+        </div>
+        <div class="txt">
+          <b>Overlay OBS géoloc</b>
+          <span>IP + infos du partenaire à l'écran</span>
+        </div>
+      </div>
+      <button class="btn" id="copyGeoOverlay" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+        <span id="copyGeoOverlayTxt">Copier le lien</span>
+      </button>
+    </section>
+
+    <!-- Géolocalisation du partenaire Azar -->
+    <section class="card">
+      <div class="row">
+        <div class="ic" style="background:rgba(139,92,246,.14);color:#a78bfa;border-color:rgba(139,92,246,.3)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+        </div>
+        <div class="txt">
+          <b>Géolocalisation du partenaire</b>
+          <span id="geoSub">En attente de la personne du chat…</span>
+        </div>
+        <span class="badge none" id="geoBadge">—</span>
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label for="geoKey">Clé API ip.multichat.cloud</label>
+        <div class="input-wrap">
+          <input id="geoKey" type="password" maxlength="64" placeholder="10094e8e-…" autocomplete="off">
+        </div>
+      </div>
+      <div class="hint" id="geoHint">Avec une clé, l'IP détectée est géolocalisée et transmise aux skippers (app C#).</div>
     </section>
 
     <!-- Room -->

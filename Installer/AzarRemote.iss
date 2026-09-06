@@ -3,7 +3,7 @@
 
 #define AppName "Azar Remote"
 #define AppExeName "AzarRemote.exe"
-#define AppVersion "1.3.1"
+#define AppVersion "1.4.1"
 #define AppPublisher "Jimmy Marley"
 #define AppURL "https://azar.multichat.cloud"
 #define AppDescription "Contrôle à distance de la page Azar"

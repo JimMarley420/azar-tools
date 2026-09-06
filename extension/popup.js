@@ -8,6 +8,8 @@
   const spotifyRetry = $('spotifyRetry');
   const copyOverlay = $('copyOverlay');
   const copyOverlayTxt = $('copyOverlayTxt');
+  const copyGeoOverlay = $('copyGeoOverlay');
+  const copyGeoOverlayTxt = $('copyGeoOverlayTxt');
   const toggleRoom = $('toggleRoom');
   const toast = $('toast');
   const statusLine = $('statusLine');
@@ -19,8 +21,12 @@
   const modSpotify = $('modSpotify');
   const modTts = $('modTts');
   const modFlash = $('modFlash');
+  const geoKey = $('geoKey');
+  const geoSub = $('geoSub');
+  const geoBadge = $('geoBadge');
 
   const OVERLAY_BASE = 'https://azar.multichat.cloud/overlay';
+  const GEO_OVERLAY_BASE = 'https://azar.multichat.cloud/geo';
   const STATUS_URL = 'https://azar.multichat.cloud/spotify/status';
   const LOGIN_URL = 'https://azar.multichat.cloud/spotify/login';
 
@@ -34,9 +40,11 @@
   let toastTimer = null;
   let audioOutput = null; // { deviceId, label }
   let modules = { spotify: true, tts: true, flash: true };
+  let geoApiKey = '';
+  let remoteIp = '';
 
   // --- Chargement initial ---
-  chrome.storage.local.get(['room', 'sitePass', 'connected', 'role', 'spotify', 'audioOutput', 'modules', 'liveState'], (v) => {
+  chrome.storage.local.get(['room', 'sitePass', 'connected', 'role', 'spotify', 'audioOutput', 'modules', 'liveState', 'geoKey', 'remoteIp'], (v) => {
     room = (v.room || '').toUpperCase();
     connected = v.role === 'live' && !!v.connected;
     liveState = v.liveState || 'offline';
@@ -45,11 +53,14 @@
     if (v.spotify === false) spotify = 'disconnected';
     if (v.audioOutput && (v.audioOutput.deviceId || v.audioOutput.label)) audioOutput = v.audioOutput;
     if (v.modules) modules = { spotify: v.modules.spotify !== false, tts: v.modules.tts !== false, flash: v.modules.flash !== false };
+    geoApiKey = v.geoKey || '';
+    remoteIp = v.remoteIp || '';
 
     syncRoomField();
     syncPassField();
     renderAudio();
     renderModules();
+    renderGeo();
     powerEl.checked = connected;
     renderAll();
   });
@@ -133,6 +144,25 @@
   modSpotify.addEventListener('change', saveModules);
   modTts.addEventListener('change', saveModules);
   modFlash.addEventListener('change', saveModules);
+
+  // --- Géolocalisation du partenaire Azar ---
+  geoKey.addEventListener('input', () => {
+    geoApiKey = geoKey.value.trim();
+    chrome.storage.local.set({ geoKey: geoApiKey });
+  });
+
+  function renderGeo() {
+    geoKey.value = geoApiKey;
+    if (remoteIp) {
+      geoSub.textContent = 'IP détectée : ' + remoteIp + (geoApiKey ? ' — géo transmise aux skippers' : ' — ajoutez une clé API pour la géolocaliser');
+      geoBadge.textContent = 'OK';
+      geoBadge.className = 'badge on';
+    } else {
+      geoSub.textContent = 'En attente de la personne du chat…';
+      geoBadge.textContent = '—';
+      geoBadge.className = 'badge none';
+    }
+  }
 
   const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
@@ -239,6 +269,14 @@
       audioOutput = changes.audioOutput.newValue || null;
       renderAudio();
     }
+    if (changes.remoteIp) {
+      remoteIp = changes.remoteIp.newValue || '';
+      renderGeo();
+    }
+    if (changes.geoKey) {
+      geoApiKey = changes.geoKey.newValue || '';
+      renderGeo();
+    }
   });
 
   // --- Spotify ---
@@ -284,6 +322,21 @@
     }).catch(() => showToast('Copie impossible.', 'err'));
   });
 
+  // --- Overlay géolocalisation (source OBS distincte : IP + infos) ---
+  function geoOverlayLink() {
+    return (room && sitePass) ? `${GEO_OVERLAY_BASE}/v3/${encodeURIComponent(room)}/${encodeURIComponent(sitePass)}` : null;
+  }
+
+  copyGeoOverlay.addEventListener('click', () => {
+    const link = geoOverlayLink();
+    if (!link) return;
+    navigator.clipboard.writeText(link).then(() => {
+      copyGeoOverlayTxt.innerHTML = CHECK + 'Lien copié';
+      copyGeoOverlay.classList.add('linked');
+      setTimeout(() => { copyGeoOverlayTxt.textContent = 'Copier le lien'; copyGeoOverlay.classList.remove('linked'); }, 2000);
+    }).catch(() => showToast('Copie impossible.', 'err'));
+  });
+
   // --- Rendu ---
   function renderAll() {
     renderStatus();
@@ -292,6 +345,8 @@
 
     const link = overlayLink();
     copyOverlay.disabled = !link;
+    const geoLink = geoOverlayLink();
+    copyGeoOverlay.disabled = !geoLink;
     roomEl.disabled = connected;
     passEl.disabled = connected;
   }

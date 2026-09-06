@@ -361,3 +361,5 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Répertoire littéral créé accidentellement par expansion de variable
+%USERPROFILE%/

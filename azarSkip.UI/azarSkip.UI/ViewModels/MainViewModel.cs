@@ -99,6 +99,22 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _ttsText = "";
 
+    // ── Géolocalisation ─────────────────────────────────────────────────
+
+    [ObservableProperty] private bool _isGeoVisible;
+    [ObservableProperty] private string _geoIp = "";
+    [ObservableProperty] private string _geoCountry = "";
+    [ObservableProperty] private string _geoCountryCode = "";
+    [ObservableProperty] private string _geoRegion = "";
+    [ObservableProperty] private string _geoCity = "";
+    [ObservableProperty] private string _geoTimezone = "";
+    [ObservableProperty] private string _geoIsp = "";
+    [ObservableProperty] private string _geoAs = "";
+    [ObservableProperty] private string _geoCoords = "";
+    [ObservableProperty] private string _geoGoogleMapsUrl = "";
+    [ObservableProperty] private bool _isGeoOverlayOn;
+    [ObservableProperty] private string _geoOverlayButtonContent = "Afficher à l'écran";
+
     // ── Spotify ───────────────────────────────────────────────────────────
 
     [ObservableProperty] private string _spotifySearchQuery = "";
@@ -129,6 +145,8 @@ public partial class MainViewModel : ObservableObject
     public AsyncRelayCommand SpotifyPrevCommand { get; }
     public AsyncRelayCommand SendTtsCommand { get; }
     public AsyncRelayCommand CheckUpdateCommand { get; }
+    public RelayCommand OpenMapsCommand { get; }
+    public AsyncRelayCommand ToggleGeoOverlayCommand { get; }
 
     public MainViewModel()
     {
@@ -152,6 +170,8 @@ public partial class MainViewModel : ObservableObject
         SpotifyPrevCommand = new AsyncRelayCommand(ExecuteSpotifyPrevAsync);
         SendTtsCommand = new AsyncRelayCommand(ExecuteSendTtsAsync);
         CheckUpdateCommand = new AsyncRelayCommand(ExecuteCheckUpdateAsync);
+        OpenMapsCommand = new RelayCommand(ExecuteOpenMaps, () => !string.IsNullOrEmpty(GeoGoogleMapsUrl));
+        ToggleGeoOverlayCommand = new AsyncRelayCommand(ExecuteToggleGeoOverlay);
     }
 
     // ── Connexion ─────────────────────────────────────────────────────────
@@ -185,6 +205,7 @@ public partial class MainViewModel : ObservableObject
         _client.LogReceived += msg => App.Current.Dispatcher.BeginInvoke(() => OnClientLog(msg));
         _client.SpotifyResultsReceived += tracks => App.Current.Dispatcher.BeginInvoke(() => OnSpotifyResults(tracks));
         _client.ModulesReceived += mods => App.Current.Dispatcher.BeginInvoke(() => OnModulesReceived(mods));
+        _client.GeoReceived += geo => App.Current.Dispatcher.BeginInvoke(() => OnGeoReceived(geo));
 
         await _client.ConnectAsync();
     }
@@ -206,6 +227,19 @@ public partial class MainViewModel : ObservableObject
         IsSpotifyEnabled = true;
         IsTtsEnabled = true;
         IsFlashEnabled = true;
+        IsGeoVisible = false;
+        GeoIp = "";
+        GeoCountry = "";
+        GeoCountryCode = "";
+        GeoRegion = "";
+        GeoCity = "";
+        GeoTimezone = "";
+        GeoIsp = "";
+        GeoAs = "";
+        GeoCoords = "";
+        GeoGoogleMapsUrl = "";
+        IsGeoOverlayOn = false;
+        GeoOverlayButtonContent = "Afficher à l'écran";
         ClearErrors();
     }
 
@@ -298,6 +332,38 @@ public partial class MainViewModel : ObservableObject
             IsTtsEnabled = tts;
         if (modules.TryGetValue("flash", out var flash))
             IsFlashEnabled = flash;
+    }
+
+    private void OnGeoReceived(GeoPayload geo)
+    {
+        GeoIp = geo.Ip;
+        GeoCountry = geo.Country;
+        GeoCountryCode = geo.CountryCode;
+        GeoRegion = geo.RegionName;
+        GeoCity = geo.City;
+        GeoTimezone = geo.Timezone;
+        GeoIsp = geo.Isp;
+        GeoAs = geo.As;
+        GeoCoords = geo.HasCoords ? $"{geo.Lat}, {geo.Lon}" : "";
+        GeoGoogleMapsUrl = geo.HasCoords ? geo.GoogleMapsUrl : "";
+        IsGeoVisible = true;
+        OpenMapsCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ExecuteOpenMaps()
+    {
+        if (!string.IsNullOrEmpty(GeoGoogleMapsUrl))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(GeoGoogleMapsUrl) { UseShellExecute = true });
+    }
+
+    private async Task ExecuteToggleGeoOverlay()
+    {
+        if (!IsConnected || _client == null) return;
+        IsGeoOverlayOn = !IsGeoOverlayOn;
+        GeoOverlayButtonContent = IsGeoOverlayOn ? "Masquer à l'écran" : "Afficher à l'écran";
+        await _client.SendGeoOverlayAsync(IsGeoOverlayOn);
+        ShowStatus(IsGeoOverlayOn ? "Overlay géo affiché sur le stream" : "Overlay géo masqué", Brushes.DodgerBlue);
+        ClearStatusAfterDelay();
     }
 
     // ── Commandes ─────────────────────────────────────────────────────────

@@ -26,6 +26,13 @@
       if (shouldConnect) { readAndConnect(); }
     } else if (changes.modules) {
       if (shouldConnect) sendModules();
+    } else if (changes.geoKey) {
+      // La clé API a changé : on re-géolocalise la dernière IP connue.
+      if (shouldConnect) {
+        chrome.storage.local.get('remoteIp', ({ remoteIp }) => {
+          if (remoteIp && typeof remoteIp === 'string') geoLookupAndSend(remoteIp);
+        });
+      }
     }
   });
 
@@ -51,6 +58,45 @@
   function handleTtsMessage(text, lang) {
     try { chrome.runtime.sendMessage({ type: 'playTts', text, lang }); } catch {}
   }
+
+  // --- Géolocalisation de la personne du chat Azar --------------------------
+  // « webrtc-ip.js » (monde principal) capture l'adresse publique distante et
+  // la remonte par window.postMessage. On la géolocalise avec la clé API saisie
+  // dans le popup, puis on relaie le résultat au serveur, qui le diffuse aux
+  // skippers (l'app C# l'affiche).
+  let lastReportedIp = null;
+
+  function wsSend(obj) {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      try { socket.send(JSON.stringify(obj)); return true; } catch {}
+    }
+    return false;
+  }
+
+  function geoLookupAndSend(ip) {
+    chrome.storage.local.get('geoKey', ({ geoKey }) => {
+      const sendIt = (geo) => wsSend({ type: 'notifyGeo', ip, geo });
+      if (!geoKey) { sendIt(null); return; }
+      const url = 'https://ip.multichat.cloud/api/geo/' + encodeURIComponent(ip) +
+        '?key=' + encodeURIComponent(geoKey);
+      fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((geo) => sendIt(geo))
+        .catch(() => sendIt(null));
+    });
+  }
+
+  function reportRemoteIp(ip) {
+    if (!ip || ip === lastReportedIp) return;
+    lastReportedIp = ip;
+    try { chrome.storage.local.set({ remoteIp: ip }); } catch {}
+    geoLookupAndSend(ip);
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (d && d.__azar === 'remote-ip' && typeof d.ip === 'string') reportRemoteIp(d.ip);
+  });
 
   function readAndConnect() {
     chrome.storage.local.get(['room', 'role', 'connected', 'sitePass'], (s) => {
@@ -84,6 +130,11 @@
 
       socket.send(JSON.stringify({ type: 'join', room, role: 'live', pass: sitePass }));
       sendModules();
+      // Renvoie la dernière IP détectée (le skipper qui rejoint reçoit aussi
+      // la géolocalisation en cours via le cache du serveur).
+      chrome.storage.local.get('remoteIp', ({ remoteIp }) => {
+        if (remoteIp && typeof remoteIp === 'string') geoLookupAndSend(remoteIp);
+      });
 
       setLive('connected');
     });

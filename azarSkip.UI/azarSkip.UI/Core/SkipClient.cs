@@ -21,6 +21,7 @@ public sealed class SkipClient : IDisposable
     public event Action<string>? LogReceived;
     public event Action<List<SpotifyTrack>>? SpotifyResultsReceived;
     public event Action<Dictionary<string, bool>>? ModulesReceived;
+    public event Action<GeoPayload>? GeoReceived;
 
     public bool IsConnected => _ws.IsConnected;
     public bool AutoReconnect { get => _ws.AutoReconnect; set => _ws.AutoReconnect = value; }
@@ -120,6 +121,11 @@ public sealed class SkipClient : IDisposable
         await _ws.SendAsync(JsonSerializer.Serialize(new { type = "tts", text, lang }));
     }
 
+    public async Task SendGeoOverlayAsync(bool enable)
+    {
+        await _ws.SendAsync(JsonSerializer.Serialize(new { type = "geoOverlay", enable }));
+    }
+
     private void HandleMessage(string raw)
     {
         try
@@ -152,6 +158,46 @@ public sealed class SkipClient : IDisposable
                             modules[prop.Name] = prop.Value.GetBoolean();
                     }
                     ModulesReceived?.Invoke(modules);
+                    break;
+                case "geo":
+                    var geoIp = doc.RootElement.TryGetProperty("ip", out var ipProp) ? ipProp.GetString() ?? "" : "";
+                    GeoPayload? geoPayload = null;
+                    if (doc.RootElement.TryGetProperty("geo", out var geoObj) && geoObj.ValueKind == JsonValueKind.Object)
+                    {
+                        geoPayload = new GeoPayload
+                        {
+                            Country = geoObj.TryGetProperty("country", out var g1) ? g1.GetString() ?? "" : "",
+                            CountryCode = geoObj.TryGetProperty("countryCode", out var g2) ? g2.GetString() ?? "" : "",
+                            Region = geoObj.TryGetProperty("region", out var g3) ? g3.GetString() ?? "" : "",
+                            RegionName = geoObj.TryGetProperty("regionName", out var g4) ? g4.GetString() ?? "" : "",
+                            City = geoObj.TryGetProperty("city", out var g5) ? g5.GetString() ?? "" : "",
+                            Zip = geoObj.TryGetProperty("zip", out var g6) ? g6.GetString() ?? "" : "",
+                            Lat = geoObj.TryGetProperty("lat", out var g7) ? g7.GetDouble() : 0,
+                            Lon = geoObj.TryGetProperty("lon", out var g8) ? g8.GetDouble() : 0,
+                            Timezone = geoObj.TryGetProperty("timezone", out var g9) ? g9.GetString() ?? "" : "",
+                            Isp = geoObj.TryGetProperty("isp", out var g10) ? g10.GetString() ?? "" : "",
+                            Org = geoObj.TryGetProperty("org", out var g11) ? g11.GetString() ?? "" : "",
+                            As = geoObj.TryGetProperty("as", out var g12) ? g12.GetString() ?? "" : "",
+                            Query = geoObj.TryGetProperty("query", out var g13) ? g13.GetString() ?? "" : ""
+                        };
+                    }
+                    GeoReceived?.Invoke(new GeoPayload
+                    {
+                        Ip = geoIp,
+                        Country = geoPayload?.Country ?? "",
+                        CountryCode = geoPayload?.CountryCode ?? "",
+                        Region = geoPayload?.Region ?? "",
+                        RegionName = geoPayload?.RegionName ?? "",
+                        City = geoPayload?.City ?? "",
+                        Zip = geoPayload?.Zip ?? "",
+                        Lat = geoPayload?.Lat ?? 0,
+                        Lon = geoPayload?.Lon ?? 0,
+                        Timezone = geoPayload?.Timezone ?? "",
+                        Isp = geoPayload?.Isp ?? "",
+                        Org = geoPayload?.Org ?? "",
+                        As = geoPayload?.As ?? "",
+                        Query = geoPayload?.Query ?? ""
+                    });
                     break;
                 case "spotifyResults":
                     var tracks = new List<SpotifyTrack>();
@@ -291,4 +337,25 @@ public class SpotifyTrack : INotifyPropertyChanged
         }
         catch { }
     }
+}
+
+public class GeoPayload
+{
+    public string Ip { get; set; } = "";
+    public string Country { get; set; } = "";
+    public string CountryCode { get; set; } = "";
+    public string Region { get; set; } = "";
+    public string RegionName { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Zip { get; set; } = "";
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    public string Timezone { get; set; } = "";
+    public string Isp { get; set; } = "";
+    public string Org { get; set; } = "";
+    public string As { get; set; } = "";
+    public string Query { get; set; } = "";
+
+    public bool HasCoords => Lat != 0 || Lon != 0;
+    public string GoogleMapsUrl => $"https://www.google.com/maps?q={Lat},{Lon}";
 }
