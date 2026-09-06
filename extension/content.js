@@ -116,6 +116,8 @@
     if (shouldConnect) connect();
   });
 
+  if (shouldConnect) ensureChatObserver();
+
   function connect() {
     if (!shouldConnect) return;
     if (socket && socket.readyState === WebSocket.OPEN) return;
@@ -128,6 +130,8 @@
     socket.addEventListener('open', () => {
       reconnectDelay = 1000;
 
+      ensureChatObserver(); // surveille la messagerie pour le relais des messages
+      syncChatStateNow();   // envoie l'état réel (conversation / messagerie)
       socket.send(JSON.stringify({ type: 'join', room, role: 'live', pass: sitePass }));
       sendModules();
       // Renvoie la dernière IP détectée (le skipper qui rejoint reçoit aussi
@@ -148,6 +152,8 @@
       }
       else if (msg.type === 'esc') triggerAction('esc');
       else if (msg.type === 'country') triggerCountry(msg.country);
+      else if (msg.type === 'chat') performChat(msg);
+      else if (msg.type === 'volume') setVolume(msg.volume);
       else if (msg.type === 'start') triggerAction('start');
       else if (msg.type === 'tts') {
         handleTtsMessage(msg.text || '', msg.lang || 'fr');
@@ -184,6 +190,7 @@
     if (action === 'skip') performSkip();
     else if (action === 'esc') performEsc();
     else if (action === 'start') performStart();
+    syncChatStateNow(); // le skip/esc modifie l'état réel de la page
   }
 
   // Envoie un log/notification au serveur -> relayé au skipper (affiché dans l'app)
@@ -269,6 +276,283 @@
     return false;
   }
 
+  // --- Messagerie de la conversation (ouvrir/fermer + écrire + envoyer) ------
+  // Sélecteurs d'Azar desktop actuels :
+  //  - Bouton messagerie visible pendant la conv : « ChatMessageChip » (icône
+  //    message, svg IcMessageFill). Un clic OUVRE la messagerie.
+  //  - Messagerie ouverte = ce bouton a disparu ; apparaissent le bouton de
+  //    repli « CollapseButton » (chevron bas, IcChevronDownBold) et la zone de
+  //    saisie « ChatInputDesktop » (textarea « Saisis ton message »).
+  // Un élément est-il réellement affiché (Azar garde des nodes masqués dans le DOM).
+  function isVisibleEl(el) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function getMessageChip() {
+    const chip = document.querySelector('[data-sentry-element="ChatMessageChip"]');
+    if (isVisibleEl(chip)) return chip;
+    const svg = document.querySelector('svg[data-sentry-element="IcMessageFill"]');
+    if (isVisibleEl(svg)) {
+      const owner = svg.closest('[role="button"],button');
+      return owner || svg;
+    }
+    return null;
+  }
+
+  function getChatInput() {
+    let el = document.querySelector('textarea[data-sentry-component="ChatInputDesktop"]');
+    if (!el) el = document.querySelector('textarea[data-sentry-element="Input"]');
+    if (!el) el = document.querySelector('textarea[placeholder*="message" i]');
+    return isVisibleEl(el) ? el : null;
+  }
+
+  function getCollapseButton() {
+    const el = document.querySelector('button[data-sentry-element="CollapseButton"]');
+    return isVisibleEl(el) ? el : null;
+  }
+
+  // La messagerie est réellement ouverte : le bouton message est visible (boite
+  // REPLIÉE) OU, à l'ouvert, le bouton de repli / la zone de saisie sont AFFICHÉS.
+  // On ne base jamais l'état sur des nodes cachés (false positif -> toggle inopérant).
+  function isChatOpen() {
+    if (!isInChat()) return false;
+    if (getMessageChip()) return false; // bouton « ouvrir » visible = boite fermée
+    return !!getCollapseButton() || !!getChatInput();
+  }
+
+  // Écrit du texte dans la zone de saisie. Le composant React lit la valeur via
+  // son propre gestionnaire : on passe par le setter natif + événement input.
+  function writeChatText(input, text) {
+    input.focus();
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    if (setter) setter.call(input, text);
+    else input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // Envoi du message : appui Entrée sur la zone (comportement Azar), puis clic
+  // sur un éventuel bouton d'envoi visible (« envoyer » / « send »).
+  function sendChatText(input) {
+    const fmt = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+    input.dispatchEvent(new KeyboardEvent('keydown', fmt));
+    input.dispatchEvent(new KeyboardEvent('keyup', fmt));
+    const sendBtn = document.querySelector('button[aria-label*="envoyer" i]') ||
+      document.querySelector('button[data-sentry-element*="Send"]') ||
+      Array.from(document.querySelectorAll('button')).find((b) =>
+        /envoyer|send/i.test((b.getAttribute('aria-label') || b.title || (b.innerText || '').trim() || ''))
+      );
+    if (sendBtn) nativeClick(sendBtn);
+  }
+
+  // Commande « chat » reçue du serveur (déclenchée depuis l'app skipper).
+  // Ne fonctionne QUE pendant une conversation (boutons skip/esc présents).
+  //  - { "text": "…" }                  : ouvre la boite puis écrit le texte
+  //  - { "text": "…", "send": true }    : écrit puis envoie le message (Entrée)
+  //  - { "open": true } / { "open": false } : ouvre / ferme la messagerie
+  //  - { "toggle": true } ou {}         : bascule ouvert/fermé
+  //
+  // Chaque échec est signalé au serveur via { type:"chatError", code } pour que
+  // l'app skipper gère l'erreur (pas d'état optimiste trompeur).
+
+  // Erreur de messagerie : structurée (chatError) + visible dans le fil de logs.
+  function sendChatError(code, message) {
+    wsSend({ type: 'chatError', code, message });
+    sendLog(message);
+  }
+
+  // État réel de la page live (conversation + messagerie), renvoyé au serveur
+  // qui le diffuse aux skippers. Permet à l'app d'afficher « Conversation en
+  // cours » et l'ouverture de la boite sur l'état VRAI (pas un toggle local).
+  let liveStateTimer = null;
+  let lastLiveState = null;
+
+  function reportLiveState(force) {
+    const state = { inChat: isInChat(), chatOpen: isChatOpen() };
+    const key = state.inChat + '/' + state.chatOpen;
+    if (force || key !== lastLiveState) {
+      lastLiveState = key;
+      wsSend({ type: 'liveState', inChat: state.inChat, chatOpen: state.chatOpen });
+    }
+    if (liveStateTimer) clearTimeout(liveStateTimer);
+    liveStateTimer = setTimeout(() => reportLiveState(false), 800);
+  }
+
+  // Re-synchronise l'état messagerie : immédiatement puis après le rendu React
+  // (le clic prend effet en asynchrone — le second report capture le vrai état).
+  function syncChatStateNow() {
+    reportLiveState(true);
+    setTimeout(() => reportLiveState(true), 500);
+  }
+
+  function performChat(msg) {
+    // La présence des boutons skip/esc peut être transitoire pendant un
+    // re-render React : on re-vérifie un court instant avant de renvoyer
+    // not_in_chat (le live est en conversation, les boutons sont là).
+    const run = () => applyChatCommand(msg);
+    if (isInChat()) return run();
+    setTimeout(() => (isInChat() ? run() : sendChatError('not_in_chat', 'Messagerie inaccessible : pas de conversation en cours (boutons skip/esc absents).')), 350);
+  }
+
+  function applyChatCommand(msg) {
+
+    // 1) Écrire (et éventuellement envoyer) un message.
+    if (typeof msg.text === 'string' && msg.text.length > 0) {
+      const fillAndMaybeSend = () => {
+        const input = getChatInput();
+        if (!input) { sendChatError('no_textarea', 'Zone de saisie du message introuvable.'); return; }
+        writeChatText(input, msg.text);
+        if (msg.send) sendChatText(input);
+        sendLog('Chat ' + (msg.send ? 'envoyé' : 'écrit') + ' : ' + msg.text.slice(0, 60) + (msg.text.length > 60 ? '…' : ''));
+      };
+      if (isChatOpen()) {
+        fillAndMaybeSend();
+      } else {
+        const chip = getMessageChip();
+        if (!chip) { sendChatError('no_chat_button', 'Bouton messagerie introuvable dans la conversation.'); return; }
+        nativeClick(chip); // laisse React afficher la zone avant d'écrire
+        setTimeout(fillAndMaybeSend, 400);
+      }
+      syncChatStateNow();
+      return;
+    }
+
+    // 2) Ouvrir / fermer la messagerie (bascule par défaut, sinon suivre open).
+    const toggle = typeof msg.open === 'boolean'
+      ? msg.open === true
+      : typeof msg.toggle === 'boolean' ? msg.toggle : !isChatOpen();
+    if (toggle) {
+      if (!isChatOpen()) {
+        const chip = getMessageChip();
+        if (chip) { nativeClick(chip); sendLog('Messagerie ouverte.'); }
+        else sendChatError('no_chat_button', 'Bouton messagerie introuvable dans la conversation.');
+      }
+    } else if (isChatOpen()) {
+      const collapse = getCollapseButton();
+      if (collapse) { nativeClick(collapse); sendLog('Messagerie fermée.'); }
+      else sendChatError('no_collapse', 'Bouton de repli de la messagerie introuvable.');
+    }
+    syncChatStateNow();
+  }
+
+  // --- Volume de la conversation (contrôle DIRECT par les skippers) ----------
+  // Le live étant connecté via l'extension, chaque skipper règle le volume
+  // (0-100) avec sa barre : chaque valeur est appliquée en temps réel sur les
+  // éléments <video>/<audio> de la page Azar (le flux du partenaire).
+  // Léger : on garde la liste des éléments déjà vus et on ne rescanne la page
+  // qu'en arrière-plan (1,5 s) pour récupérer d'éventuels nouveaux éléments.
+  let targetVolume = null;   // 0-100 ; null = jamais réglé
+  let seenMedia = new Set();
+  let mediaScanTimer = null;
+
+  function applyVolume() {
+    if (targetVolume === null) return;
+    const vol = targetVolume / 100;
+    for (const el of seenMedia) {
+      if (!el.isConnected) { seenMedia.delete(el); continue; }
+      try { if (el.volume !== vol) el.volume = vol; } catch {}
+    }
+  }
+
+  function scanMedia() {
+    for (const el of document.querySelectorAll('video, audio')) seenMedia.add(el);
+    applyVolume();
+    mediaScanTimer = setTimeout(scanMedia, 1500);
+  }
+
+  function setVolume(percent) {
+    const n = Math.round(Number(percent));
+    if (!Number.isFinite(n)) return;
+    targetVolume = Math.max(0, Math.min(100, n));
+    if (mediaScanTimer) { clearTimeout(mediaScanTimer); mediaScanTimer = null; }
+    scanMedia(); // rescan + application immédiate
+  }
+
+  // --- Scraping de la messagerie (recréer la boite de chat côté app) --------
+  // Quand la messagerie est ouverte, on observe la page et chaque nouveau
+  // message visible est relayé au serveur en { type:"chatIn", text, from } pour
+  // que l'app skipper recrée la boite de chat en temps réel.
+  // « from » : "partner" (à gauche) ou "me" (à droite, message du live).
+  const chatSeen = new Map();                       // hashtext -> nb d'occurrences
+  const CHAT_SEEN_MAX = 400;
+  let chatObs = null;
+  let chatObsDebounce = null;
+
+  function chatKey(text, from) { return from + '|' + text; }
+
+  function findChatListEl() {
+    let el = document.querySelector('[data-sentry-component="ChatList"]') ||
+      document.querySelector('[data-sentry-element="ChatList"]');
+    if (!el) el = document.querySelector('[data-sentry-element="OpenedChattingContent"]');
+    if (!el) el = document.querySelector('[data-sentry-element="ChattingWrap"], [data-sentry-component="ChattingWrap"]');
+    return el;
+  }
+
+  // Orientation Azar : les messages du live sont à droite, ceux du partenaire
+  // à gauche. Retourne "partner" ou "me" selon la position du bloc.
+  function chatFrom(block) {
+    const r = block.getBoundingClientRect();
+    if (!r.width && !r.height) return 'partner';
+    const list = findChatListEl();
+    const box = list ? list.getBoundingClientRect() : null;
+    const center = (box && box.width) ? box.left + box.width / 2 : window.innerWidth / 2;
+    const mid = r.left + r.width / 2;
+    const margin = Math.max(24, (box && box.width ? box.width * 0.1 : 48));
+    return (mid > center + margin) ? 'me' : 'partner';
+  }
+
+  function collectChatBlocks() {
+    const list = findChatListEl();
+    if (!list) return [];
+    let blocks = Array.from(list.querySelectorAll(
+      '[data-sentry-element*="MessageContent"], [data-sentry-component*="MessageContent"], [data-sentry-element*="ChatMessage"], [data-sentry-component*="ChatMessage"], [data-sentry-element="MessageBubble"]'
+    )).filter((el) => (el.innerText || el.textContent || '').trim().length > 0);
+    if (!blocks.length) {
+      // Repli : blocs texte directement sous le wrapper ChattingWrap.
+      const wrap = list.querySelector('[data-sentry-element="ChattingWrap"]') || list;
+      blocks = Array.from(wrap.children).filter((el) => {
+        const t = (el.innerText || el.textContent || '').trim();
+        return t.length > 0 &&
+          !t.includes('Ta sécurité est importante pour Azar') &&
+          el.querySelectorAll('[data-sentry-element], [data-sentry-component]').length === 0;
+      });
+    }
+    return blocks;
+  }
+
+  function scrapeAndSendChat() {
+    if (!isChatOpen()) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const blocks = collectChatBlocks();
+    if (!blocks.length) return;
+    for (const b of blocks) {
+      const text = (b.innerText || b.textContent || '').trim();
+      if (!text) continue;
+      const from = chatFrom(b);
+      const key = chatKey(text, from);
+      const seen = chatSeen.get(key) || 0;
+      chatSeen.set(key, seen + 1);
+      if (seen > 0) continue;          // déjà envoyé (cas des re-renders React)
+      if (chatSeen.size > CHAT_SEEN_MAX) chatSeen.clear();
+      wsSend({ type: 'chatIn', text, from });
+    }
+  }
+
+  function ensureChatObserver() {
+    if (chatObs) return;
+    chatObs = new MutationObserver(() => {
+      if (chatObsDebounce) return;
+      chatObsDebounce = setTimeout(() => {
+        chatObsDebounce = null;
+        reportLiveState();             // attrape les transitions ouvrir/fermer (même sans commande)
+        if (isChatOpen()) scrapeAndSendChat();
+      }, 250);
+    });
+    chatObs.observe(document.documentElement || document.body, { childList: true, subtree: true });
+  }
+
   const COUNTRY_NAMES = {
     BR: 'Brésil', TR: 'Turquie', DE: 'Allemagne', TH: 'Thaïlande', IT: 'Italie',
     PH: 'Philippines', ES: 'Espagne', FR: 'France', AL: 'Albanie', DZ: 'Algérie',
@@ -280,14 +564,22 @@
   };
 
   function isInChat() {
-    const btns = document.querySelectorAll('button[data-sentry-element="MatchButtonContainer"]');
-    for (const b of btns) {
-      const visible = b.offsetWidth > 0 && b.offsetHeight > 0;
-      if (!visible) continue;
-      const t = b.innerText || b.textContent || '';
-      if (t.includes('Next Video Chat') || t.includes('End Video Chat')) return true;
+    const isVisible = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const inText = (t) => /next video chat|end video chat/i.test(t || '');
+    // 1) Sélecteur officiel Azar (évolue avec l'UI, on ne s'y fie pas seul)
+    for (const b of document.querySelectorAll('button[data-sentry-element="MatchButtonContainer"]')) {
+      if (isVisible(b) && inText(b.innerText || b.textContent)) return true;
     }
-    return false;
+    // 2) Repli texte libre, même logique que clickMatchButton (skip/esc marchent)
+    for (const b of document.querySelectorAll('button')) {
+      if (isVisible(b) && inText(b.innerText || b.textContent)) return true;
+    }
+    // 3) Indices messagerie : chip message / zone de saisie, présents seulement
+    //    pendant un chat vidéo (utile si le libellé des boutons change).
+    return !!(getMessageChip() || getChatInput());
   }
 
   // Toast « L'utilisateur a été skip » affiché sur l'écran du live (design de
