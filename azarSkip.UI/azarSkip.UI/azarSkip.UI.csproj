@@ -11,6 +11,10 @@
     <RootNamespace>azarSkip.UI</RootNamespace>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(V2Distribution)' == 'true'">
+    <DefineConstants>$(DefineConstants);V2_DISTRIBUTION</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="WPF-UI" Version="3.0.5" />
