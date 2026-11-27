@@ -1,4 +1,7 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,7 +19,125 @@ public partial class GuestSessionWindow : Window
     private bool _closing;
     private bool _canClose;
 
-    public GuestSessionWindow() { InitializeComponent(); }
+    private bool _compact;
+    private bool _openingLegacy;
+    private double _normalWidth = 860;
+    private double _normalHeight = 600;
+    private WindowState _normalState;
+    private static readonly string[] ThemeKeys =
+        ["Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled"];
+    private readonly Dictionary<string, object> _normalTheme = new();
+
+    public GuestSessionWindow()
+    {
+        InitializeComponent();
+        foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
+        ApplyContrast();
+        SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
+        VersionText.Text = "Version " + UpdateChecker.GetCurrentVersion();
+        AboutVersion.Text = VersionText.Text;
+        Render(new("idle"));
+        Loaded += (_, _) => InvitationBox.Focus();
+    }
+
+    private void SystemSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            Dispatcher.BeginInvoke(() => { ApplyContrast(); Render(_client?.State ?? new("idle")); });
+    }
+
+    private void ApplyContrast()
+    {
+        var map = new Dictionary<string, Brush>
+        {
+            ["Canvas"] = SystemColors.WindowBrush, ["RailBrush"] = SystemColors.WindowBrush,
+            ["Surface"] = SystemColors.WindowBrush, ["Line"] = SystemColors.WindowTextBrush,
+            ["Ink"] = SystemColors.WindowTextBrush, ["Muted"] = SystemColors.WindowTextBrush,
+            ["Accent"] = SystemColors.HighlightBrush, ["AccentInk"] = SystemColors.HighlightTextBrush,
+            ["Hover"] = SystemColors.ControlBrush, ["Online"] = SystemColors.WindowTextBrush,
+            ["Warning"] = SystemColors.WindowTextBrush, ["Disabled"] = SystemColors.GrayTextBrush
+        };
+        foreach (var key in ThemeKeys)
+            Resources[key] = SystemParameters.HighContrast ? map[key] : _normalTheme[key];
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        SystemParameters.StaticPropertyChanged -= SystemSettingsChanged;
+        base.OnClosed(e);
+    }
+
+    private void Navigate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string page }) ShowPage(page);
+    }
+
+    private void ShowPage(string page)
+    {
+        SessionPage.Visibility = page == "session" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        AboutPage.Visibility = page == "about" ? Visibility.Visible : Visibility.Collapsed;
+        SessionNav.IsChecked = page == "session";
+        SettingsNav.IsChecked = page == "settings";
+        AboutNav.IsChecked = page == "about";
+        PageScroll.ScrollToTop();
+    }
+
+    private void Compact_Click(object sender, RoutedEventArgs e)
+    {
+        _compact = !_compact;
+        if (_compact)
+        {
+            _normalState = WindowState;
+            _normalWidth = RestoreBounds.Width > 0 ? RestoreBounds.Width : Width;
+            _normalHeight = RestoreBounds.Height > 0 ? RestoreBounds.Height : Height;
+            WindowState = WindowState.Normal;
+            ShowPage("session");
+            Rail.Visibility = Visibility.Collapsed;
+            RailColumn.Width = new GridLength(0);
+            MinWidth = 360;
+            MinHeight = 360;
+            Width = 400;
+            Height = 490;
+            CompactButton.Content = "Agrandir";
+        }
+        else
+        {
+            MinWidth = 720;
+            MinHeight = 480;
+            Width = Math.Max(MinWidth, _normalWidth);
+            Height = Math.Max(MinHeight, _normalHeight);
+            RailColumn.Width = new GridLength(188);
+            Rail.Visibility = Visibility.Visible;
+            WindowState = _normalState;
+            CompactButton.Content = "Mode compact";
+        }
+    }
+
+    private void Pin_Click(object sender, RoutedEventArgs e) => Topmost = PinCheck.IsChecked == true;
+
+    private void Legacy_Click(object sender, RoutedEventArgs e)
+    {
+        if (_run is not null || _openingLegacy || _leaving || _closing) return;
+        _openingLegacy = true;
+        try { new MainWindow(checkUpdates: false) { Owner = this }.ShowDialog(); }
+        finally { _openingLegacy = false; }
+    }
+
+    private void Repository_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("https://github.com/JimMarley420/azar-tools") { UseShellExecute = true }); }
+        catch (Exception) { FeedbackText.Text = "Impossible d’ouvrir le navigateur."; }
+    }
+
+    private void Invitation_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && JoinButton.IsEnabled)
+        {
+            e.Handled = true;
+            Join_Click(sender, e);
+        }
+    }
 
     private async void Join_Click(object sender, RoutedEventArgs e)
     {
@@ -111,18 +232,22 @@ public partial class GuestSessionWindow : Window
         NextButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("next");
         StartButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("start");
         StopButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("stop");
-        StatusText.Text = state.Error is { } error ? ErrorText(error) : state.Status switch
-        {
-            "connecting" => "Connexion…",
-            "reconnecting" => "Reconnexion…",
-            "active" when state.Session?.Paused == true => "Contrôle suspendu par l’hôte",
-            "active" when state.Session?.Members.Any(m => m.Role == "host" && m.Connected) != true => "Hôte hors ligne",
-            "active" => "Session active",
-            _ => "Hors ligne"
-        };
-        PermissionText.Text = state.Status == "active" && state.Session?.Paused == false &&
-            !new[] { "next", "start", "stop" }.Any(state.CanCommand)
-            ? "En attente des autorisations de l’hôte." : "";
+        var view = SessionPresentation.From(state);
+        JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
+        WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
+        ActivePanel.Visibility = view.ShowControls ? Visibility.Visible : Visibility.Collapsed;
+        LeaveButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+        LeaveButton.Content = state.Status == "connecting" ? "Annuler" : "Quitter la session";
+        LegacyButton.IsEnabled = idle && _run is null && !_leaving && !_closing;
+        WaitingTitle.Text = state.Status == "connecting" ? "Connexion en cours" : "Reconnexion";
+        WaitingDescription.Text = state.Status == "connecting" ? "Vérification de l’invitation…" : "Rétablissement de la session…";
+        StatusText.Text = view.Status;
+        StatusDot.Fill = (Brush)FindResource(view.Tone == "online" ? "Online" : view.Tone == "warning" ? "Warning" : "Muted");
+        SessionDetail.Text = view.Detail;
+        HostText.Text = view.Host;
+        PermissionText.Text = view.Permission;
+        ControlHint.Text = view.Hint;
+        if (state.Error is { } error) FeedbackText.Text = ErrorText(error);
     }
 
     private static string ErrorText(string code) => code switch
