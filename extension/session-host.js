@@ -6,6 +6,11 @@
   const tabId = Number(new URLSearchParams(location.search).get('tab'));
   const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage') };
   let lastMessageMember = null;
+  const synth = window.speechSynthesis;
+  const Utterance = window.SpeechSynthesisUtterance;
+  const speechSupported = typeof synth?.getVoices === 'function' &&
+    typeof synth?.speak === 'function' && typeof synth?.cancel === 'function' && typeof Utterance === 'function';
+  let utterance = null;
   let client = null, port = null, expiryTimer = null;
   let busy = false, pauseBusy = false, ending = false, targetReady = false, locallyPaused = false;
   let view = { state: 'idle', session: null };
@@ -35,11 +40,60 @@
     $('expiry').textContent = '';
     $('invitation').hidden = true;
   }
+  function canReadMessage() {
+    return speechSupported && $('speech-enabled').checked && !!lastMessageMember && !!port &&
+      view.state === 'active' && !ending && !locallyPaused && !view.session?.paused &&
+      localGrants.get(lastMessageMember)?.includes('message') &&
+      view.session?.members.some(g => g.id === lastMessageMember && g.connected && g.role === 'guest' &&
+        g.capabilities.includes('message'));
+  }
+  function renderSpeech() {
+    const enabled = !!canReadMessage();
+    $('read-message').hidden = !enabled || !!utterance;
+    $('read-message').disabled = !enabled || !!utterance;
+    $('stop-speech').hidden = !enabled || !utterance;
+    $('stop-speech').disabled = !enabled || !utterance;
+  }
+  function stopSpeech() {
+    const playing = utterance;
+    utterance = null;
+    if (playing) synth.cancel();
+    $('speech-feedback').textContent = '';
+    renderSpeech();
+  }
+  function readMessage() {
+    if (!canReadMessage() || utterance) return;
+    $('speech-feedback').textContent = '';
+    try {
+      const voice = synth.getVoices().find(v => v.localService === true &&
+        v.lang.toLowerCase().split('-')[0] === language);
+      if (!voice) {
+        $('speech-feedback').textContent = t('speechNoVoice');
+        return;
+      }
+      const current = new Utterance($('private-message').textContent);
+      current.voice = voice;
+      current.lang = voice.lang;
+      utterance = current;
+      current.onend = current.onerror = event => {
+        if (utterance !== current) return;
+        utterance = null;
+        $('speech-feedback').textContent = event.type === 'error' ? t('speechError') : '';
+        renderSpeech();
+      };
+      synth.speak(current);
+      renderSpeech();
+    } catch {
+      stopSpeech();
+      $('speech-feedback').textContent = t('speechError');
+    }
+  }
   function clearPrivateMessage() {
     lastMessageMember = null;
     $('private-message').textContent = '';
     $('message-from').textContent = '';
     $('private-message-panel').hidden = true;
+    stopSpeech();
   }
   function closePort() {
     const current = port;
@@ -143,7 +197,12 @@
     $('invite').disabled = busy || !active || ending;
     $('copy').disabled = busy || !active || ending || !$('token').value;
     $('reveal').disabled = !active || ending;
+    $('speech-option').hidden = !speechSupported || !hasSession;
+    $('speech-hint').hidden = !speechSupported || !hasSession;
+    $('speech-enabled').disabled = !active || ending;
     if (idle) {
+      $('speech-enabled').checked = false;
+      clearPrivateMessage();
       clearInvite();
       localGrants.clear();
       locallyPaused = false;
@@ -153,6 +212,7 @@
       clearInvite();
     }
     renderGuests(active);
+    renderSpeech();
   }
   async function run(fn) {
     if (busy || ending) return;
@@ -179,6 +239,7 @@
     current.onDisconnect.addListener(() => {
       if (port !== current) return;
       port = null;
+      clearPrivateMessage();
       targetReady = false;
       $('target').textContent = t('tabDisconnected');
       $('target').dataset.state = 'idle';
@@ -200,6 +261,12 @@
     if (port !== current) throw new Error('target_unavailable');
   }
   $('dismiss-message').onclick = clearPrivateMessage;
+  $('read-message').onclick = readMessage;
+  $('stop-speech').onclick = stopSpeech;
+  $('speech-enabled').addEventListener('change', () => {
+    if (!$('speech-enabled').checked) stopSpeech();
+    renderSpeech();
+  });
   $('create').onclick = () => run(async () => {
     try {
       await target();
@@ -214,10 +281,12 @@
           if (msg.action === 'message') {
             if (typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 240 ||
                 /[\x00-\x1f\x7f-\x9f]/.test(msg.text)) return;
+            clearPrivateMessage();
             lastMessageMember = msg.memberId;
             $('message-from').textContent = t('guestPrefix') + msg.memberId.slice(0, 8);
             $('private-message').textContent = msg.text;
             $('private-message-panel').hidden = false;
+            renderSpeech();
             return;
           }
           try { port.postMessage({ type: 'command', action: msg.action }); }
@@ -306,7 +375,7 @@
   $('dismiss-guide').onclick = () => setGuideDismissed(true);
   $('show-guide').onclick = () => setGuideDismissed(false);
   loadGuide();
-  window.addEventListener('pagehide', () => { closePort(); client?.stop(); });
+  window.addEventListener('pagehide', () => { clearPrivateMessage(); closePort(); client?.stop(); });
   clearPrivateMessage();
   render();
   verifyTarget().then(() => {

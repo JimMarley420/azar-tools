@@ -37,6 +37,8 @@
         <input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false" autocomplete="off">
         <small data-i18n="hostRelayHint">Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
         <div class="actions"><button id="show-guide" disabled data-i18n="reviewGuide">Revoir le guide de démarrage</button></div>
+        <label id="speech-option" hidden><input type="checkbox" id="speech-enabled" disabled> <span data-i18n="speechEnable">Lecture vocale locale</span></label>
+        <small id="speech-hint" hidden data-i18n="speechHint">Lecture manuelle des messages privés, avec une voix installée sur votre appareil.</small>
       </div></details>
       <p id="guide-feedback" class="feedback" role="status"></p>
     </section>
@@ -60,7 +62,12 @@
         <section id="private-message-panel" class="private-message stack" hidden aria-labelledby="message-heading">
           <h2 id="message-heading" data-i18n="privateMessage">Message privé</h2>
           <div role="status"><small id="message-from"></small><p id="private-message"></p></div>
-          <button id="dismiss-message" data-i18n="dismissMessage">Effacer</button>
+          <div class="actions">
+            <button id="read-message" hidden disabled data-i18n="speechRead">Lire à voix haute</button>
+            <button id="stop-speech" hidden disabled data-i18n="speechStop">Arrêter la lecture</button>
+            <button id="dismiss-message" data-i18n="dismissMessage">Effacer</button>
+          </div>
+          <p id="speech-feedback" class="feedback" role="status"></p>
         </section>
       </section>
     </div>

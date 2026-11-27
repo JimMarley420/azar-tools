@@ -1,6 +1,12 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "speechEnable": ["Lecture vocale locale", "Local speech playback"],
+  "speechHint": ["Lecture manuelle des messages privés, avec une voix installée sur votre appareil.", "Manually read private messages with a voice installed on your device."],
+  "speechRead": ["Lire à voix haute", "Read aloud"],
+  "speechStop": ["Arrêter la lecture", "Stop playback"],
+  "speechNoVoice": ["Aucune voix locale disponible dans cette langue.", "No local voice available in this language."],
+  "speechError": ["Lecture vocale indisponible.", "Speech playback unavailable."],
   "invalidEndpoint": ["Adresse du serveur invalide.", "Invalid server address."],
   "allowMessage": ["Messages privés (hôte uniquement)", "Private messages (host only)"],
   "privateMessage": ["Message privé", "Private message"],
