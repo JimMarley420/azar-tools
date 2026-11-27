@@ -8,7 +8,7 @@ The installer version in `Installer/v2-version.txt` is a numeric v2 version (for
 
 ## Candidate approval
 
-1. Commit the next unused version on the intended source branch. Merge only after the three required checks pass. Trigger CircleCI on that exact commit with `build-installer: true`, configured public key and endpoint. Confirm validate-installer and the three normal checks passed on that commit.
+1. Commit the next unused version on the intended source branch. Merge after the repository's required checks pass. Trigger CircleCI on that exact commit with `build-installer: true`, configured public key and endpoint. Confirm `validate-installer` and the regular validation workflow passed on that commit.
 2. Download the exact setup, checksum and candidate.json from the successful native Windows job. Verify commit, workflow, job, version and SHA-256 against the CircleCI job; the receipt is not a signed CI attestation. Keep an immutable copy outside the temporary CI artifact retention window.
 3. With the same source checkout and offline signing key, generate a signed preview manifest. A build with no matching public-key fingerprint cannot be signed by this tool.
 
@@ -17,6 +17,27 @@ node tools/sign-preview.cjs preview /artifacts/AzarRemote-2.0.0-Setup.exe /offli
 ```
 
 4. Create a private GitHub prerelease manually with the exact tested installer and SHA-256, only for authorized testers. Keep the repository private. Collect tester approval of the exact digest after install/upgrade/uninstall, real Chromium and relay validation. The preview selection in the client is opt-in per launch, **not** access control. Do not publish a preview feed or artifact to an unauthenticated endpoint if it must remain private; private GitHub downloads are manual until authenticated feed access is provided.
+
+## Private acceptance tests
+
+Record the source commit, candidate version, installer SHA-256, Chromium package source commit, and the Windows and browser versions with the results. Use the exact candidate for tester approval. Run signing and download tests with an isolated HTTPS test endpoint and a test signing key configured at build time. Limit access to the test network or VPN, with the app able to reach the endpoint directly without login redirects.
+
+| Area | Expected result |
+| --- | --- |
+| Windows clean install | On a disposable Windows account, run the native installer workflow and open the installed app. Check first-run guidance, French and English, keyboard navigation, and compact mode. Uninstall and verify the app files and registration are gone. |
+| Windows version upgrade | Verify the previous trusted setup digest. During the native candidate build, retain its matching `publish/AzarRemote.exe` for the smoke script's binary comparison, then run the smoke command below using the previous setup. If only the CI installer artifact is available, run both installers manually and verify the installed version against the candidate receipt. On a separate manual run, change the language and UI preferences before upgrading and verify them after the candidate opens. If this is the first numeric v2 candidate, record the absence of a previous numeric version and exercise the manual migration for any older suffixed previews in use. |
+| Chromium and relay | Load the packaged extension and configure the local relay for its extension ID. Create and redeem a single-use invitation, grant and revoke permissions, pause host control, interrupt the connection briefly and confirm reconnection. Check that a second session cannot see or control the first. Use an authorized test tab for any site interaction. |
+| Optional integrations | Exercise the enabled features individually with authorized test accounts and input. Confirm the corresponding guest controls disappear when disabled. Check messaging and speech, Spotify approval, local audio restoration, and OBS marker visibility. |
+| Signed updates | Start from an older numeric v2 test build with the same test trust configuration. Check the stable channel by default and preview only when selected. Confirm download of the approved setup and verify its SHA-256. With disposable copies, confirm rejection of expired or altered metadata, an altered installer, and an equal or older version. Confirm the client saves the installer for manual execution. |
+| Landing page | Serve the static site locally and check both languages, navigation, keyboard focus, and narrow and wide viewports. |
+
+On a disposable Windows account, from a checkout at the candidate commit:
+
+```powershell
+.\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2 -PreviousSetup C:\QA\AzarRemote-2.0.0-Setup.exe
+```
+
+Set the previous installer path to a trusted setup with a strictly lower numeric v2 version. Omit the parameter for the clean-install smoke test. Keep candidate acceptance results private and link them to the installer digest before promotion.
 
 ## Stable promotion
 

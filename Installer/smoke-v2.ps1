@@ -1,10 +1,27 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDir)
+param(
+    [Parameter(Mandatory)][string]$OutputDir,
+    [string]$PreviousSetup
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 $Setup = Join-Path $OutputDir "AzarRemote-$Version-Setup.exe"
+$PreviousVersion = $null
+if ($PreviousSetup) {
+    $PreviousSetup = (Resolve-Path -LiteralPath $PreviousSetup).Path
+    $PreviousName = [IO.Path]::GetFileName($PreviousSetup)
+    if (-not (Test-Path -LiteralPath $PreviousSetup -PathType Leaf) -or
+        $PreviousName -cnotmatch '^AzarRemote-(2\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))-Setup\.exe$') {
+        throw 'PreviousSetup must point to a numeric v2 installer.'
+    }
+    $PreviousVersion = $Matches[1]
+    if ([version]$PreviousVersion -ge [version]$Version) {
+        throw 'PreviousSetup must be older than the candidate.'
+    }
+}
+if (-not (Test-Path -LiteralPath $Setup -PathType Leaf)) { throw 'Candidate setup is missing.' }
 $InstallDir = Join-Path $env:LOCALAPPDATA ("AzarRemoteSmoke-" + [Guid]::NewGuid().ToString('N'))
 $Registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D52A9A84-82F3-4E65-BD87-00A8872DE260}_is1'
 if (Test-Path -LiteralPath $Registry) { throw 'Use a clean Windows test user; the preview is already installed.' }
@@ -16,19 +33,26 @@ function Invoke-Installer([string]$File, [string]$Arguments) {
     }
     if ($Process.ExitCode -ne 0) { throw "Installer exit code $($Process.ExitCode)." }
 }
+function Assert-Version([string]$ExpectedVersion) {
+    if ((Get-Content -LiteralPath (Join-Path $InstallDir 'version.txt') -Raw).Trim() -cne "Version=$ExpectedVersion") {
+        throw 'Wrong installed version.'
+    }
+    if ((Get-ItemProperty -LiteralPath $Registry).DisplayVersion -cne $ExpectedVersion) { throw 'Wrong uninstall registry version.' }
+}
 function Assert-Payload {
     $Installed = Join-Path $InstallDir 'AzarRemote.exe'
     $Published = Join-Path $OutputDir 'publish\AzarRemote.exe'
     if ((Get-FileHash -LiteralPath $Installed).Hash -ne (Get-FileHash -LiteralPath $Published).Hash) {
         throw 'Installed application does not match the published executable.'
     }
-    if ((Get-Content -LiteralPath (Join-Path $InstallDir 'version.txt') -Raw).Trim() -cne "Version=$Version") {
-        throw 'Wrong installed version.'
-    }
-    if ((Get-ItemProperty -LiteralPath $Registry).DisplayVersion -cne $Version) { throw 'Wrong uninstall registry version.' }
+    Assert-Version $Version
 }
 try {
     $Arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="{0}" /LOG="{1}"' -f $InstallDir, (Join-Path $OutputDir 'install.log')
+    if ($PreviousSetup) {
+        Invoke-Installer $PreviousSetup ($Arguments.Replace('install.log', 'previous-install.log'))
+        Assert-Version $PreviousVersion
+    }
     Invoke-Installer $Setup $Arguments
     Assert-Payload
     $Process = Start-Process -FilePath (Join-Path $InstallDir 'AzarRemote.exe') -WorkingDirectory $InstallDir -PassThru
@@ -56,4 +80,7 @@ try {
 if ((Test-Path -LiteralPath (Join-Path $InstallDir 'AzarRemote.exe')) -or (Test-Path -LiteralPath $Registry)) {
     throw 'Uninstall left application files or registration behind.'
 }
-Write-Output 'PASS: install, application startup, reinstall, uninstall.'
+if ($PreviousSetup) {
+    Write-Output "PASS: installed $PreviousVersion and upgraded to $Version."
+}
+Write-Output 'PASS: candidate installation, application startup, reinstall, uninstall.'
