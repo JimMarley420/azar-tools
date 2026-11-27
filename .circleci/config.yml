@@ -13,7 +13,7 @@ commands:
     parameters:
       lane:
         type: enum
-        enum: [extension, server, windows]
+        enum: [extension, server, website, windows]
     steps:
       - run:
           name: Determine affected validation scope
@@ -127,6 +127,18 @@ jobs:
           path: /tmp/AzarRemote-preview.zip
           destination: AzarRemote-preview.zip
 
+  validate-website:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - check-validation-scope:
+          lane: website
+      - run:
+          name: Check landing pages, links and branding asset
+          command: python3 .circleci/check_website.py
+
   validate-installer:
     machine:
       image: windows-server-2022-gui:current
@@ -201,6 +213,7 @@ workflows:
       - validate-extension
       - validate-server
       - validate-windows
+      - validate-website
 
   installer-preview:
     when: << pipeline.parameters.build-installer >>

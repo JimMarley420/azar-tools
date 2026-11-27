@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import patch
-from ci_scope import ALL, lanes, select, pr_scope
+from ci_scope import ALL, APPLICATION, lanes, select, pr_scope
 from check_pr import REPO
 
 
 class ScopeTests(unittest.TestCase):
     def test_documentation_and_labeler(self):
-        self.assertEqual(lanes(["README.md", "docs/development.md", "tools/auto-labeler/worker.mjs",
+        self.assertEqual(lanes(["README.md", "docs/governance.md", "tools/auto-labeler/worker.mjs",
                                 ".github/labels.json", ".circleci/policy.py"]), set())
 
     def test_component_changes(self):
@@ -16,9 +16,16 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(lanes(["azarSkip.UI/azarSkip.UI/Core/GuestSessionClient.cs"]), {"windows", "server"})
         self.assertEqual(lanes(["Installer/smoke-v2.ps1"]), {"windows", "server"})
         self.assertEqual(lanes(["tests/GuestSession.Integration/Program.cs"]), {"windows", "server"})
-        self.assertEqual(lanes(["server/v2/server.cjs"]), ALL)
-        self.assertEqual(lanes(["server/package-lock.json"]), ALL)
-        self.assertEqual(lanes(["extension/session-client.js", "Installer/v2-version.txt"]), ALL)
+        self.assertEqual(lanes(["server/v2/server.cjs"]), APPLICATION)
+        self.assertEqual(lanes(["server/package-lock.json"]), APPLICATION)
+        self.assertEqual(lanes(["extension/session-client.js", "Installer/v2-version.txt"]), APPLICATION)
+
+    def test_website_and_shared_inputs(self):
+        for path in ("website/index.html", "website/fr/index.html", ".circleci/check_website.py",
+                     "docs/development.md", "server/v2/README.md"):
+            self.assertEqual(lanes([path]), {"website"})
+        self.assertEqual(lanes(["extension/icons/icon128.png"]), {"extension", "server", "website"})
+        self.assertEqual(lanes(["server/package-lock.json", "website/index.html"]), ALL)
 
     def test_unknown_or_pipeline_changes_are_conservative(self):
         for path in (".circleci/config.yml", ".circleci/ci_scope.py", ".circleci/test_ci_scope.py",

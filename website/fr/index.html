@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ouvrez une session dans Chromium. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.">
+  <meta name="robots" content="noindex">
+  <title>Azar Remote</title>
+  <link rel="alternate" hreflang="en" href="../index.html">
+  <link rel="icon" href="../assets/logo.png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="top">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="../assets/logo.png" alt="" width="32" height="32"> Azar Remote
+      </a>
+      <nav aria-label="Navigation principale">
+        <a href="#how">Fonctionnement</a>
+        <a href="#permissions">Autorisations</a>
+        <a href="#docs">Documentation</a>
+        <a class="language" href="../index.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="intro">
+      <div>
+        <h1 id="intro">Partagez les commandes de votre session Azar.</h1>
+        <p class="lede">Ouvrez une session dans Chromium. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md#local-setup">Guide de configuration locale</a>
+          <a class="button" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+        </div>
+      </div>
+      <figure class="session" aria-labelledby="diagram-title">
+        <h2 id="diagram-title">Comment les deux clients se connectent</h2>
+        <div class="endpoint">
+          <span class="device browser" aria-hidden="true"></span>
+          <div><small>Hôte</small><strong>Extension Chromium</strong></div>
+        </div>
+        <div class="connection"><span>Relais local</span></div>
+        <div class="endpoint">
+          <span class="device desktop" aria-hidden="true"></span>
+          <div><small>Invité</small><strong>Application Windows</strong></div>
+        </div>
+        <figcaption>Le relais transmet les commandes entre les deux clients.</figcaption>
+      </figure>
+    </section>
+
+    <aside class="availability">
+      <div class="wrap">
+        <strong>Développement privé</strong>
+        <p>Aucun téléchargement public pour le moment. Le relais de développement fonctionne en local.</p>
+      </div>
+    </aside>
+
+    <section class="section wrap" id="how">
+      <h2>Fonctionnement</h2>
+      <ol class="steps">
+        <li><h3>Ouvrez une session</h3><p>Depuis votre onglet Azar, ouvrez l’extension Azar Remote et créez une session.</p></li>
+        <li><h3>Envoyez une invitation</h3><p>Votre invité saisit l’invitation dans l’application Windows. Elle est à usage unique et expire au bout de cinq minutes.</p></li>
+        <li><h3>Choisissez les commandes</h3><p>Autorisez votre invité à démarrer, arrêter ou passer une conversation. Réglez les permissions une par une et suspendez ou retirez l’accès à tout moment.</p></li>
+      </ol>
+    </section>
+
+    <section class="details">
+      <div class="section wrap split" id="permissions">
+        <div>
+          <h2>À vous de fixer les permissions.</h2>
+          <p>Les invités rejoignent la session sans aucune autorisation. Après une brève coupure, la reconnexion reprend la session sans rejouer les commandes manquées.</p>
+          <h3>Confidentialité</h3>
+          <p>Azar Remote v2 ne lit pas le chat Azar, ne collecte ni les adresses IP ni la localisation de vos interlocuteurs et ne relaie aucun flux de la caméra ou du micro.</p>
+        </div>
+        <div class="features">
+          <h3>Fonctions optionnelles</h3>
+          <dl>
+            <div><dt>Messages et lecture vocale</dt><dd>Autorisez un invité à vous écrire en privé. Vous pouvez activer la lecture vocale locale de ses messages.</dd></div>
+            <div><dt>Demandes Spotify</dt><dd>Les invités peuvent proposer des titres ou demander une action de lecture. Vous approuvez chaque demande.</dd></div>
+            <div><dt>Audio local et OBS</dt><dd>Choisissez la sortie audio de l’onglet et affichez un indicateur de session local dans OBS.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer" id="docs">
+    <nav aria-label="Documentation">
+      <a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Guide de développement</a>
+      <a href="https://github.com/JimMarley420/azar-tools/blob/main/server/v2/README.md">Protocole du relais</a>
+      <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+    </nav>
+    <p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p>
+  </footer>
+</body>
+</html>
