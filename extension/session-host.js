@@ -27,54 +27,82 @@
     return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
   }
   let audioState = 'idle', audioSequence = 0, audioExpected = 0;
-  let audioOutputs = [];
+  let audioOutputs = [], audioTimer = null;
   const audioErrors = {
     audio_unsupported: 'audioUnsupported', audio_output: 'audioOutputUnavailable',
     audio_no_media: 'audioNoMedia', audio_restore_failed: 'audioRestoreFailed',
     audio_busy: 'audioFailed', audio_cancelled: 'audioFailed', audio_failed: 'audioFailed',
   };
-  function sendAudio(type, payload = {}) {
+  function clearAudioSelection() {
+    audioOutputs = [];
+    $('audio-output').replaceChildren();
+    $('audio-output').value = '';
+  }
+  function forgetAudioRequest() {
+    clearTimeout(audioTimer);
+    audioTimer = null;
     audioExpected = ++audioSequence;
-    try { port.postMessage({ type, id: audioExpected, ...payload }); }
-    catch {
-      audioState = 'idle';
-      audioOutputs = [];
+  }
+  function loseAudioPort() {
+    forgetAudioRequest();
+    clearAudioSelection();
+    if (['active', 'routing', 'stopping', 'restore_failed'].includes(audioState)) audioState = 'restore_unknown';
+    else if (audioState !== 'restore_unknown') audioState = 'idle';
+  }
+  function sendAudio(type, payload = {}) {
+    forgetAudioRequest();
+    const id = audioExpected;
+    try {
+      port.postMessage({ type, id, ...payload });
+      audioTimer = setTimeout(() => {
+        if (id !== audioExpected) return;
+        forgetAudioRequest();
+        if (audioState === 'routing') stopAudio();
+        else if (audioState === 'stopping') audioState = 'restore_unknown';
+        else {
+          audioState = 'idle';
+          clearAudioSelection();
+          $('audio-feedback').textContent = t('audioFailed');
+        }
+        renderAudio();
+      }, 10000);
+    } catch {
+      loseAudioPort();
       $('audio-feedback').textContent = t('audioFailed');
       client?.stop('target_unavailable');
     }
   }
   function stopAudio() {
     if (audioState === 'idle' || audioState === 'stopping') return;
-    audioOutputs = [];
-    $('audio-output').replaceChildren();
-    $('audio-output').value = '';
+    forgetAudioRequest();
+    clearAudioSelection();
     $('audio-feedback').textContent = '';
-    if (port && ['active', 'routing', 'restore_failed'].includes(audioState)) {
-      audioState = 'stopping';
-      sendAudio('audio_stop');
-    } else {
-      audioExpected = ++audioSequence;
-      audioState = 'idle';
-    }
+    if (['active', 'routing', 'restore_failed', 'restore_unknown'].includes(audioState)) {
+      if (port) {
+        audioState = 'stopping';
+        sendAudio('audio_stop');
+      } else audioState = 'restore_unknown';
+    } else audioState = 'idle';
   }
   function renderAudio() {
-    if (!sessionAvailable()) stopAudio();
+    if (!sessionAvailable() && !['restore_failed', 'restore_unknown'].includes(audioState)) stopAudio();
     $('audio-settings').hidden = !sessionAvailable();
     $('audio-enable').disabled = audioState !== 'idle';
     const ready = audioState === 'ready';
     $('audio-output').hidden = $('audio-output-label').hidden = $('audio-apply').hidden = !ready;
     $('audio-apply').disabled = !ready || !audioOutputs.some(output => output.id === $('audio-output').value);
-    const working = ['listing', 'ready', 'routing', 'active', 'stopping', 'restore_failed'].includes(audioState);
+    const working = ['listing', 'ready', 'routing', 'active', 'stopping', 'restore_failed', 'restore_unknown'].includes(audioState);
     $('audio-active').hidden = !working;
-    $('audio-stop').disabled = audioState === 'stopping';
+    $('audio-stop').disabled = audioState === 'stopping' || !port;
     $('audio-status').textContent = t(({ listing: 'audioListing', ready: 'audioChoose', routing: 'audioRouting',
-      active: 'audioRouted', stopping: 'audioStopping', restore_failed: 'audioRestoreFailed' })[audioState] || 'audioTitle');
+      active: 'audioRouted', stopping: 'audioStopping', restore_failed: 'audioRestoreFailed', restore_unknown: 'audioRestoreUnknown' })[audioState] || 'audioTitle');
   }
   function audioResult(msg) {
     if (msg.id !== audioExpected) return;
+    forgetAudioRequest();
     if (msg.code) {
-      audioState = msg.code === 'audio_restore_failed' ? 'restore_failed' : 'idle';
-      audioOutputs = [];
+      audioState = ['audio_restore_failed', 'audio_busy'].includes(msg.code) || audioState === 'stopping' ? 'restore_failed' : 'idle';
+      clearAudioSelection();
       $('audio-feedback').textContent = t(audioErrors[msg.code] || 'audioFailed');
     } else if (audioState === 'listing' && sessionAvailable()) {
       if (!Array.isArray(msg.outputs) || msg.outputs.length > 32 ||
@@ -100,6 +128,9 @@
       }
     } else if (audioState === 'routing' && sessionAvailable() && Number.isInteger(msg.count) && msg.count > 0) {
       audioState = 'active';
+      clearAudioSelection();
+    } else if (audioState === 'routing') {
+      stopAudio();
     } else if (audioState === 'stopping') {
       audioState = 'idle';
       $('audio-feedback').textContent = t('audioRestored');
@@ -403,8 +434,7 @@
   function closePort() {
     const current = port;
     port = null;
-    if (audioState === 'stopping') audioState = 'idle';
-    stopAudio();
+    loseAudioPort();
     current?.disconnect();
   }
   function makeGuest(id) {
@@ -550,8 +580,7 @@
     current.onDisconnect.addListener(() => {
       if (port !== current) return;
       port = null;
-      if (audioState === 'stopping') audioState = 'idle';
-      stopAudio();
+      loseAudioPort();
       clearPrivateMessage();
       targetReady = false;
       $('target').textContent = t('tabDisconnected');

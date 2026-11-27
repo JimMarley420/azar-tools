@@ -19,6 +19,7 @@ const SessionLanguage = (() => {
   "audioOutputUnavailable": ["Cette sortie n’est plus disponible.","This output is no longer available."],
   "audioNoMedia": ["Aucun média à router dans cet onglet.","No media to route in this tab."],
   "audioFailed": ["Impossible de modifier la sortie audio.","Could not change audio output."],
+  "audioRestoreUnknown": ["Rétablissement non confirmé. Réessayez ou rechargez l’onglet Azar.","Output restoration unconfirmed. Retry or reload the Azar tab."],
   "audioRestoreFailed": ["Rétablissement incomplet. Réessayez ou rechargez l’onglet Azar.","Output restoration incomplete. Retry or reload the Azar tab."],
   "spotifyTrack": ["Proposition de morceau","Track request"],
   "spotifySearch": ["Rechercher sur Spotify","Search Spotify"],

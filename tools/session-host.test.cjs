@@ -681,3 +681,31 @@ test('audio routing is host-only, explicitly enabled and stopped on local pause 
   assert.deepEqual(commands, []);
   assert.deepEqual(audio, []);
 });
+
+test('audio stop invalidates late route replies and restoration failure is not retried automatically while paused', async t => {
+  const { $, client, session, requests, audio, port } = await host(t);
+  $('audio-enable').onclick();
+  const list = audio.shift();
+  port.onMessage.emit({ type: 'audio_result', id: list.id, outputs: [{ id: '', label: '' }] });
+  $('audio-output').value = '';
+  $('audio-apply').onclick();
+  const route = audio.shift();
+  const pause = $('pause').onclick();
+  const stop = audio.shift();
+  assert.equal(stop.type, 'audio_stop');
+  port.onMessage.emit({ type: 'audio_result', id: route.id, count: 1 });
+  assert.equal($('audio-stop').disabled, true);
+  session.paused = true;
+  client.publish();
+  port.onMessage.emit({ type: 'audio_result', id: stop.id, code: 'audio_restore_failed' });
+  requests.shift().resolve({});
+  await pause;
+  assert.equal($('audio-active').hidden, false);
+  assert.equal($('audio-stop').disabled, false);
+  assert.deepEqual(audio, []);
+  $('audio-stop').onclick();
+  const retry = audio.shift();
+  assert.equal(retry.type, 'audio_stop');
+  port.onMessage.emit({ type: 'audio_result', id: retry.id });
+  assert.equal($('audio-active').hidden, true);
+});

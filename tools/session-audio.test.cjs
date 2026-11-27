@@ -64,3 +64,15 @@ test('restoration preserves external changes and reports failures so they can be
   assert.equal(a.sinkId, 'external');
   assert.equal(b.sinkId, '');
 });
+
+test('unsupported media, no media and denied enumeration never change an output', async () => {
+  const a = media();
+  for (const elements of [() => [], () => [a, { isConnected: true, sinkId: '' }]]) {
+    const router = new SessionAudioRouter({ mediaDevices: devices, elements });
+    await assert.rejects(router.route('headset'), /audio_(no_media|unsupported)/);
+    assert.equal(a.sinkId, '');
+  }
+  const router = new SessionAudioRouter({ mediaDevices: { enumerateDevices: async () => { throw Error('Denied'); } }, elements: () => [a] });
+  await assert.rejects(router.route('headset'), /Denied/);
+  assert.equal(a.sinkId, '');
+});
