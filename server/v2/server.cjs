@@ -2,8 +2,9 @@ const http = require('node:http');
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
-const CAPABILITIES = new Set(['next', 'start', 'stop', 'message']);
-const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave']);
+const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request']);
+const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous']);
+const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave', 'spotify_ready', 'spotify_decide']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -48,6 +49,7 @@ function createServer({
     return {
       id: room.id,
       paused: room.paused,
+      spotifyReady: room.spotifyReady,
       members: [...room.members.values()].map(member => ({
         id: member.id, role: member.role, connected: member.ws?.readyState === WebSocket.OPEN,
         capabilities: [...member.capabilities],
@@ -81,12 +83,14 @@ function createServer({
     member.role = null;
     member.capabilities.clear();
     member.lastMessageAt = null;
+    member.lastSpotifyAt = null;
     member.joinDeadline = now() + 15000;
   }
 
   function detach(member) {
     const room = member.room;
     if (!room) return;
+    room.spotifyRequests.delete(member.id);
     clearMembership(member);
     room.members.delete(member.id);
     if (room.host === member) {
@@ -106,6 +110,8 @@ function createServer({
     member.ws = null;
     if (!member.room) return;
     member.resumeDeadline = Math.min(now() + resumeTtlMs, member.room.expiresAt);
+    if (member === member.room.host) resetSpotify(member.room);
+    else member.room.spotifyRequests.delete(member.id);
     broadcast(member.room);
   }
 
@@ -122,6 +128,9 @@ function createServer({
       if (expired(member)) detach(member);
     }
     pruneInvites(room);
+    for (const [id, request] of room.spotifyRequests) {
+      if (request.expiresAt <= now()) room.spotifyRequests.delete(id);
+    }
     return true;
   }
 
@@ -149,6 +158,7 @@ function createServer({
     member.role = old.role;
     member.capabilities = new Set(old.capabilities);
     member.lastMessageAt = old.lastMessageAt;
+    member.lastSpotifyAt = old.lastSpotifyAt;
     member.resumeKey = key;
     member.resumeDeadline = null;
     room.members.set(member.id, member);
@@ -172,6 +182,7 @@ function createServer({
     const room = {
       id: randomUUID(), host: member, members: new Map(),
       invites: new Set(), paused: false, expiresAt: now() + sessionTtlMs,
+      spotifyReady: false, spotifyRequests: new Map(),
     };
     sessions.set(room.id, room);
     return attach(member, room, 'host');
@@ -219,8 +230,40 @@ function createServer({
     if (!Array.isArray(capabilities) || capabilities.length > CAPABILITIES.size ||
         capabilities.some(cap => !CAPABILITIES.has(cap))) return fail('invalid_capabilities');
     guest.capabilities = new Set(capabilities);
+    if (!guest.capabilities.has('spotify_request')) room.spotifyRequests.delete(guest.id);
     broadcast(room);
     return {};
+  }
+
+  function resetSpotify(room) {
+    room.spotifyReady = false;
+    room.spotifyRequests.clear();
+  }
+
+  function spotifyRequest(member, message) {
+    const room = member.room;
+    if (!SPOTIFY_ACTIONS.has(message.operation)) return fail('spotify_action');
+    if (!room.spotifyReady || room.host.ws?.readyState !== WebSocket.OPEN) return fail('spotify_unavailable');
+    if (member.lastSpotifyAt !== null && now() - member.lastSpotifyAt < 5000) return fail('spotify_request_rate');
+    if (room.spotifyRequests.has(member.id)) return fail('spotify_pending');
+    const request = { requestId: randomUUID(), operation: message.operation, expiresAt: now() + 30000 };
+    const event = { type: 'command', action: 'spotify_request', memberId: member.id,
+      requestId: request.requestId, operation: request.operation };
+    if (!send(room.host, event)) return fail('host_unavailable');
+    room.spotifyRequests.set(member.id, request);
+    member.lastSpotifyAt = now();
+    return {};
+  }
+
+  function spotifyDecision(room, message) {
+    if (typeof message.accept !== 'boolean') return fail('invalid_message');
+    const guest = guestFor(room, message.memberId);
+    const request = room.spotifyRequests.get(message.memberId);
+    if (!room.spotifyReady || room.paused || !guest || guest.ws?.readyState !== WebSocket.OPEN ||
+        !guest.capabilities.has('spotify_request') || !request || request.requestId !== message.requestId ||
+        request.expiresAt <= now()) return fail('spotify_request_gone');
+    room.spotifyRequests.delete(guest.id);
+    return message.accept ? { operation: request.operation } : {};
   }
 
   function command(member, message) {
@@ -228,6 +271,7 @@ function createServer({
     if (member.role !== 'guest') return fail('forbidden');
     if (room.paused) return fail('paused');
     if (!CAPABILITIES.has(message.action) || !member.capabilities.has(message.action)) return fail('forbidden');
+    if (message.action === 'spotify_request') return spotifyRequest(member, message);
     const event = { type: 'command', action: message.action, memberId: member.id };
     if (message.action === 'message') {
       if (typeof message.text !== 'string' || message.text.length > 240 ||
@@ -256,9 +300,18 @@ function createServer({
     switch (type) {
       case 'invite': return invite(room);
       case 'permissions': return setPermissions(room, message);
+      case 'spotify_ready':
+        if (typeof message.ready !== 'boolean') return fail('invalid_message');
+        if (message.ready && room.paused) return fail('paused');
+        if (message.ready) room.spotifyReady = true;
+        else resetSpotify(room);
+        broadcast(room);
+        return {};
+      case 'spotify_decide': return spotifyDecision(room, message);
       case 'pause':
         if (typeof message.paused !== 'boolean') return fail('invalid_message');
         room.paused = message.paused;
+        if (room.paused) resetSpotify(room);
         broadcast(room);
         return {};
       case 'revoke': {
@@ -309,7 +362,7 @@ function createServer({
 
   wss.on('connection', ws => {
     const member = {
-      ws, id: null, role: null, room: null, capabilities: new Set(), lastMessageAt: null,
+      ws, id: null, role: null, room: null, capabilities: new Set(), lastMessageAt: null, lastSpotifyAt: null,
       resumeKey: null, resumeDeadline: null,
       joinDeadline: now() + 15000, windowStart: now(), requests: 0, alive: true,
     };
