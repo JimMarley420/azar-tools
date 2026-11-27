@@ -8,6 +8,8 @@
   let expiryTimer = null;
   let view = { state: 'idle', session: null };
   let message = '';
+  const localGrants = new Map();
+  let locallyPaused = false;
   const errors = {
     invalid_endpoint: 'Adresse de serveur invalide.',
     disconnected: 'Connexion perdue.',
@@ -46,12 +48,17 @@
     $('copy').disabled = !active || !$('token').value;
     if (view.state === 'idle') {
       clearInvite();
+      localGrants.clear();
+      locallyPaused = false;
       closePort();
     }
     $('members').replaceChildren();
     if (!view.session) return;
-    $('pause').textContent = view.session.paused ? 'Réactiver le contrôle' : 'Suspendre le contrôle';
+    $('pause').textContent = (locallyPaused || view.session.paused) ? 'Réactiver le contrôle' : 'Suspendre le contrôle';
     const guests = view.session.members.filter(x => x.role === 'guest');
+    for (const id of localGrants.keys()) {
+      if (!guests.some(guest => guest.id === id)) localGrants.delete(id);
+    }
     if (!guests.length) $('members').textContent = 'Aucun invité.';
     for (const guest of guests) {
       const row = document.createElement('article');
@@ -62,7 +69,7 @@
         const label = document.createElement('label');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
-        checkbox.checked = guest.capabilities.includes(key);
+        checkbox.checked = (localGrants.get(guest.id) || []).includes(key);
         checkbox.disabled = busy || !active;
         label.append(checkbox, ' ' + text);
         row.append(label);
@@ -71,13 +78,22 @@
       const apply = document.createElement('button');
       apply.textContent = 'Appliquer';
       apply.disabled = busy || !active;
-      apply.onclick = () => run(() => client.request('permissions', {
-        memberId: guest.id, capabilities: checks.filter(c => c.checkbox.checked).map(c => c.key),
-      }));
+      apply.onclick = () => run(async () => {
+        const capabilities = checks.filter(c => c.checkbox.checked).map(c => c.key);
+        // Revoke removed permissions immediately; add new ones only after acknowledgement.
+        localGrants.set(guest.id, (localGrants.get(guest.id) || []).filter(key => capabilities.includes(key)));
+        await client.request('permissions', { memberId: guest.id, capabilities });
+        if (view.state === 'active' && view.session.members.some(x => x.id === guest.id)) {
+          localGrants.set(guest.id, capabilities);
+        }
+      });
       const revoke = document.createElement('button');
       revoke.textContent = 'Exclure';
       revoke.disabled = busy || !active;
-      revoke.onclick = () => run(() => client.request('revoke', { memberId: guest.id }));
+      revoke.onclick = () => run(async () => {
+        localGrants.delete(guest.id);
+        await client.request('revoke', { memberId: guest.id });
+      });
       row.append(apply, revoke);
       $('members').append(row);
     }
@@ -128,7 +144,11 @@
         url: $('endpoint').value.trim(),
         onState: state => render(state),
         onCommand: msg => {
-          if (port && Object.hasOwn(labels, msg.action)) port.postMessage({ type: 'command', action: msg.action });
+          if (!port || locallyPaused || view.session?.paused || !Object.hasOwn(labels, msg.action) ||
+              !localGrants.get(msg.memberId)?.includes(msg.action) ||
+              !view.session?.members.some(m => m.id === msg.memberId && m.role === 'guest' && m.connected)) return;
+          try { port.postMessage({ type: 'command', action: msg.action }); }
+          catch { client.stop('target_unavailable'); }
         },
       });
       await client.start('create');
@@ -146,7 +166,12 @@
     expiryTimer = setTimeout(clearInvite, Math.max(0, result.expiresAt - Date.now()));
   });
   $('copy').onclick = () => run(() => navigator.clipboard.writeText($('token').value));
-  $('pause').onclick = () => run(() => client.request('pause', { paused: !view.session.paused }));
+  $('pause').onclick = () => run(async () => {
+    const paused = !(locallyPaused || view.session.paused);
+    if (paused) locallyPaused = true;
+    await client.request('pause', { paused });
+    locallyPaused = paused;
+  });
   window.addEventListener('pagehide', () => { closePort(); client?.stop(); });
   render();
 })();
