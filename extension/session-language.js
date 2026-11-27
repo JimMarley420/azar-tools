@@ -1,6 +1,22 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "overlayTitle": ["Overlay OBS","OBS overlay"],
+  "overlayConsent": ["Affichez un signal discret dans OBS. Informez les personnes concernées avant de l’activer. Aucun flash intense ou répété.","Display a discreet cue in OBS. Inform those affected before enabling it. No intense or repeated flashes."],
+  "overlayEnable": ["Créer une source OBS","Create OBS source"],
+  "overlayStop": ["Désactiver","Disable"],
+  "overlayHint": ["Ajoutez le lien comme source navigateur dans OBS. Le lien est à usage unique et expire après cinq minutes.","Add the link as a browser source in OBS. The single-use link expires after five minutes."],
+  "overlayCopy": ["Copier le lien privé","Copy private link"],
+  "overlayCue": ["Signal visuel","Visual cue"],
+  "overlayCreating": ["Création de la source…","Creating source…"],
+  "overlayWaiting": ["En attente de la source OBS.","Waiting for OBS source."],
+  "overlayConnected": ["Source OBS connectée.","OBS source connected."],
+  "overlayStopping": ["Désactivation…","Disabling…"],
+  "overlayEnded": ["Source terminée. Créez un nouveau lien si nécessaire.","Source ended. Create a new link if needed."],
+  "overlayCopied": ["Lien privé copié.","Private link copied."],
+  "overlaySent": ["Signal transmis à OBS.","Cue sent to OBS."],
+  "overlayRate": ["Attendez dix secondes entre deux signaux.","Wait ten seconds between cues."],
+  "overlayFailed": ["Impossible de terminer cette action OBS.","Could not complete this OBS action."],
   "audioTitle": ["Sortie audio de l’onglet","Tab audio output"],
   "audioConsent": ["Modifiez uniquement la sortie locale des médias actuels de l’onglet Azar. Choisissez un périphérique d’écoute privé ; ne transmettez pas le son sans accord.","Change only the local output of the current media in the Azar tab. Choose a private listening device; do not share audio without consent."],
   "audioEnable": ["Choisir une sortie audio","Choose audio output"],
