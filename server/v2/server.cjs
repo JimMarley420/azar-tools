@@ -2,7 +2,7 @@ const http = require('node:http');
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
-const CAPABILITIES = new Set(['next', 'start', 'stop']);
+const CAPABILITIES = new Set(['next', 'start', 'stop', 'message']);
 const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,6 +80,7 @@ function createServer({
     member.room = null;
     member.role = null;
     member.capabilities.clear();
+    member.lastMessageAt = null;
     member.joinDeadline = now() + 15000;
   }
 
@@ -147,6 +148,7 @@ function createServer({
     member.room = room;
     member.role = old.role;
     member.capabilities = new Set(old.capabilities);
+    member.lastMessageAt = old.lastMessageAt;
     member.resumeKey = key;
     member.resumeDeadline = null;
     room.members.set(member.id, member);
@@ -226,7 +228,15 @@ function createServer({
     if (member.role !== 'guest') return fail('forbidden');
     if (room.paused) return fail('paused');
     if (!CAPABILITIES.has(message.action) || !member.capabilities.has(message.action)) return fail('forbidden');
-    if (!send(room.host, { type: 'command', action: message.action, memberId: member.id })) return fail('host_unavailable');
+    const event = { type: 'command', action: message.action, memberId: member.id };
+    if (message.action === 'message') {
+      if (typeof message.text !== 'string' || message.text.length > 240 ||
+          !message.text.trim() || /[\x00-\x1f\x7f-\x9f]/.test(message.text)) return fail('invalid_text');
+      if (member.lastMessageAt !== null && now() - member.lastMessageAt < 2000) return fail('message_rate');
+      event.text = message.text.trim();
+    }
+    if (!send(room.host, event)) return fail('host_unavailable');
+    if (message.action === 'message') member.lastMessageAt = now();
     return {};
   }
 
@@ -299,7 +309,7 @@ function createServer({
 
   wss.on('connection', ws => {
     const member = {
-      ws, id: null, role: null, room: null, capabilities: new Set(),
+      ws, id: null, role: null, room: null, capabilities: new Set(), lastMessageAt: null,
       resumeKey: null, resumeDeadline: null,
       joinDeadline: now() + 15000, windowStart: now(), requests: 0, alive: true,
     };

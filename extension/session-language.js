@@ -1,6 +1,10 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "invalidEndpoint": ["Adresse du serveur invalide.", "Invalid server address."],
+  "allowMessage": ["Messages privés (hôte uniquement)", "Private messages (host only)"],
+  "privateMessage": ["Message privé", "Private message"],
+  "dismissMessage": ["Effacer", "Clear"],
   "offline": [
     "Hors ligne",
     "Offline"

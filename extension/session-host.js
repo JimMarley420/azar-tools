@@ -4,7 +4,8 @@
   SessionLanguage.apply(language);
   const $ = id => document.getElementById(id);
   const tabId = Number(new URLSearchParams(location.search).get('tab'));
-  const labels = { next: t('next'), start: t('start'), stop: t('quit') };
+  const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage') };
+  let lastMessageMember = null;
   let client = null, port = null, expiryTimer = null;
   let busy = false, pauseBusy = false, ending = false, targetReady = false, locallyPaused = false;
   let view = { state: 'idle', session: null };
@@ -12,7 +13,7 @@
   const localGrants = new Map();
   const rows = new Map();
   const errors = {
-    invalid_endpoint: 'Adresse de serveur invalide.',
+    invalid_endpoint: t('invalidEndpoint'),
     disconnected: t('disconnected'),
     resume_expired: t('sessionExpired'),
     connection_failed: t('unreachable'),
@@ -33,6 +34,12 @@
     $('copy').disabled = true;
     $('expiry').textContent = '';
     $('invitation').hidden = true;
+  }
+  function clearPrivateMessage() {
+    lastMessageMember = null;
+    $('private-message').textContent = '';
+    $('message-from').textContent = '';
+    $('private-message-panel').hidden = true;
   }
   function closePort() {
     const current = port;
@@ -58,6 +65,7 @@
         const capabilities = checkbox.checked ? [...granted, key] : granted.filter(value => value !== key);
         run(async () => {
           localGrants.set(id, granted.filter(value => capabilities.includes(value)));
+          render();
           await client.request('permissions', { memberId: id, capabilities });
           if (!ending && view.state === 'active' && view.session.members.some(x => x.id === id)) {
             localGrants.set(id, capabilities);
@@ -73,6 +81,7 @@
     revoke.textContent = t('exclude');
     revoke.addEventListener('click', () => run(async () => {
       localGrants.delete(id);
+      render();
       await client.request('revoke', { memberId: id });
     }));
     row.append(permissions, revoke);
@@ -83,6 +92,11 @@
     const guests = view.session?.members.filter(x => x.role === 'guest') || [];
     $('empty-guests').hidden = guests.length > 0;
     $('guest-count').textContent = String(guests.filter(x => x.connected).length) + t('onlineSuffix');
+    if (lastMessageMember && (!active || ending || locallyPaused || view.session?.paused ||
+        !localGrants.get(lastMessageMember)?.includes('message') ||
+        !guests.some(g => g.id === lastMessageMember && g.connected && g.capabilities.includes('message')))) {
+      clearPrivateMessage();
+    }
     for (const [id, entry] of rows) {
       if (!guests.some(guest => guest.id === id)) {
         entry.row.remove();
@@ -185,6 +199,7 @@
     });
     if (port !== current) throw new Error('target_unavailable');
   }
+  $('dismiss-message').onclick = clearPrivateMessage;
   $('create').onclick = () => run(async () => {
     try {
       await target();
@@ -196,6 +211,15 @@
               !localGrants.get(msg.memberId)?.includes(msg.action) ||
               !view.session?.members.some(m => m.id === msg.memberId && m.role === 'guest' && m.connected &&
                 m.capabilities.includes(msg.action))) return;
+          if (msg.action === 'message') {
+            if (typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 240 ||
+                /[\x00-\x1f\x7f-\x9f]/.test(msg.text)) return;
+            lastMessageMember = msg.memberId;
+            $('message-from').textContent = t('guestPrefix') + msg.memberId.slice(0, 8);
+            $('private-message').textContent = msg.text;
+            $('private-message-panel').hidden = false;
+            return;
+          }
           try { port.postMessage({ type: 'command', action: msg.action }); }
           catch { client.stop('target_unavailable'); }
         },
@@ -283,6 +307,7 @@
   $('show-guide').onclick = () => setGuideDismissed(false);
   loadGuide();
   window.addEventListener('pagehide', () => { closePort(); client?.stop(); });
+  clearPrivateMessage();
   render();
   verifyTarget().then(() => {
     targetReady = true;

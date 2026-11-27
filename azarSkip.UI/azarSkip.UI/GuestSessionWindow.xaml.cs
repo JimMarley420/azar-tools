@@ -259,6 +259,24 @@ public partial class GuestSessionWindow : Window
         finally { _busy = false; Render(_client?.State ?? new("idle")); }
     }
 
+    private async void SendMessage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _leaving || _closing || _client is not { } client || !client.State.CanCommand("message")) return;
+        var text = MessageBox.Text;
+        _busy = true;
+        FeedbackText.Text = "";
+        Render(client.State);
+        try
+        {
+            await client.SendMessageAsync(text);
+            MessageBox.Clear();
+            FeedbackText.Text = L("messageSent");
+        }
+        catch (SessionProtocolException ex) { FeedbackText.Text = ErrorText(ex.Message); }
+        catch (Exception) { FeedbackText.Text = L("unconfirmed"); }
+        finally { _busy = false; Render(_client?.State ?? new("idle")); }
+    }
+
     private async void Leave_Click(object sender, RoutedEventArgs e) => await LeaveAsync();
 
     private async Task LeaveAsync()
@@ -296,6 +314,10 @@ public partial class GuestSessionWindow : Window
         NextButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("next");
         StartButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("start");
         StopButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("stop");
+        var showMessage = state.HasCapability("message") && !idle;
+        MessagePanel.Visibility = showMessage ? Visibility.Visible : Visibility.Collapsed;
+        MessageBox.IsEnabled = SendMessageButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("message");
+        if (!showMessage) MessageBox.Clear();
         var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
@@ -317,6 +339,8 @@ public partial class GuestSessionWindow : Window
 
     private string ErrorText(string code) => code switch
     {
+        "invalid_text" => L("invalidText"),
+        "message_rate" => L("messageRate"),
         "invalid_endpoint" => L("invalidEndpoint"),
         "invalid_invite" => L("invalidInvite"),
         "host_unavailable" => L("hostUnavailable"),

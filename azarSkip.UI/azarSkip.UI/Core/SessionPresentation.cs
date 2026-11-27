@@ -16,7 +16,7 @@ public sealed record SessionPresentation(
 
         var connected = session.Members.Any(m => m.Role == "host" && m.Connected);
         var guest = session.Members.FirstOrDefault(m => m.Id == state.MemberId && m.Role == "guest");
-        var count = new[] { "next", "start", "stop" }.Count(action => guest?.Capabilities.Contains(action) == true);
+        var count = new[] { "next", "start", "stop", "message" }.Count(action => guest?.Capabilities.Contains(action) == true);
         var status = state.Status != "active" ? L("reconnecting") : !connected ? L("hostOffline") :
             session.Paused ? L("paused") : L("active");
         var tone = state.Status == "active" && connected && !session.Paused ? "online" : "warning";

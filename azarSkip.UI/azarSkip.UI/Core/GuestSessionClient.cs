@@ -10,6 +10,9 @@ public sealed record SessionMember(string Id, string Role, bool Connected, strin
 public sealed record SessionSnapshot(string Id, bool Paused, SessionMember[] Members);
 public sealed record GuestState(string Status, SessionSnapshot? Session = null, string? MemberId = null, string? Error = null)
 {
+    public bool HasCapability(string action) =>
+        Session?.Members.Any(m => m.Id == MemberId && m.Role == "guest" && m.Capabilities.Contains(action)) == true;
+
     public bool CanCommand(string action) =>
         Status == "active" && Session is { Paused: false } session &&
         session.Members.Any(m => m.Role == "host" && m.Connected) &&
@@ -156,7 +159,16 @@ public sealed class GuestSessionClient
         }
     }
 
-    public async Task CommandAsync(string action)
+    public Task CommandAsync(string action) => SendCommandAsync(action, new { action });
+
+    public Task SendMessageAsync(string text)
+    {
+        if (text.Length > 240 || string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl))
+            throw new SessionProtocolException("invalid_text");
+        return SendCommandAsync("message", new { action = "message", text = text.Trim() });
+    }
+
+    private async Task SendCommandAsync(string action, object payload)
     {
         Connection connection;
         lock (_gate)
@@ -165,7 +177,7 @@ public sealed class GuestSessionClient
                 throw new SessionProtocolException("forbidden");
             connection = _active;
         }
-        await connection.RequestAsync("command", new { action }).ConfigureAwait(false);
+        await connection.RequestAsync("command", payload).ConfigureAwait(false);
     }
 
     public async Task LeaveAsync()

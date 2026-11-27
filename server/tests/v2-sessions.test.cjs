@@ -264,3 +264,40 @@ test('an offline host cannot receive commands or admit new guests; invitations s
   await replacement.request('snapshot');
   assert.equal(replacement.inbox.some(m => m.type === 'command'), false);
 });
+
+test('private messages require explicit permission, remain isolated and are rate limited across resume', async t => {
+  let clock = 1000;
+  const connect = await fixture(t, { now: () => clock });
+  const a = await pair(connect);
+  const b = await pair(connect);
+  const memberId = a.joined.memberId;
+  const text = '<b>private</b>';
+  const send = (guest, value) => guest.request('command', { action: 'message', text: value });
+  assert.equal((await send(a.guest, text)).code, 'forbidden');
+  assert.equal((await a.guest.request('permissions', { memberId, capabilities: ['message'] })).code, 'forbidden');
+  assert.equal((await a.host.request('permissions', { memberId, capabilities: ['message'] })).type, 'result');
+  assert.equal((await a.host.request('command', { action: 'message', text })).code, 'forbidden');
+  for (const value of ['', '   ', 'a'.repeat(241), 'a\nb', 123, null]) {
+    assert.equal((await send(a.guest, value)).code, 'invalid_text');
+  }
+  assert.equal((await send(a.guest, text)).type, 'result');
+  assert.deepEqual(await a.host.next(m => m.type === 'command'), { type: 'command', action: 'message', memberId, text });
+  await b.host.request('snapshot');
+  assert.equal(b.host.inbox.some(m => m.type === 'command'), false);
+  assert.equal((await send(a.guest, 'again')).code, 'message_rate');
+  a.guest.ws.close();
+  await a.host.next(m => m.type === 'session' && m.session.members.some(x => x.id === memberId && !x.connected));
+  const resumed = await connect();
+  assert.equal((await resumed.request('resume', { token: a.joined.resumeToken })).type, 'result');
+  assert.equal((await send(resumed, 'again')).code, 'message_rate');
+  clock += 2000;
+  await a.host.request('pause', { paused: true });
+  assert.equal((await send(resumed, text)).code, 'paused');
+  await a.host.request('pause', { paused: false });
+  assert.equal((await send(resumed, 'new')).type, 'result');
+  assert.equal((await a.host.next(m => m.type === 'command')).text, 'new');
+  await a.host.request('permissions', { memberId, capabilities: [] });
+  assert.equal((await send(resumed, text)).code, 'forbidden');
+  await a.host.request('revoke', { memberId });
+  assert.equal((await send(resumed, text)).code, 'not_joined');
+});
