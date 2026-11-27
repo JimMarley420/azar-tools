@@ -1,0 +1,17 @@
+version: 2.1
+
+jobs:
+  validate-extension:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Check extension syntax and manifest references
+          command: node tools/check-extension.cjs
+
+workflows:
+  validation:
+    jobs:
+      - validate-extension

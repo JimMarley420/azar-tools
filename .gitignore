@@ -361,5 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-# Répertoire littéral créé accidentellement par expansion de variable
+# RÃ©pertoire littÃ©ral crÃ©Ã© accidentellement par expansion de variable
 %USERPROFILE%/
+
+# Generated installers and local configuration
+/dist/
+.env
+.env.*
+!.env.example
+*.pem
