@@ -1,6 +1,13 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "spotifyTrack": ["Proposition de morceau","Track request"],
+  "spotifySearch": ["Rechercher sur Spotify","Search Spotify"],
+  "spotifyResults": ["Résultats Spotify","Spotify results"],
+  "spotifyOpenTrack": ["Ouvrir le morceau sur Spotify","Open track on Spotify"],
+  "spotifyQueue": ["Ajouter à la file","Add to queue"],
+  "spotifyQueued": ["Ajout accepté par Spotify.","Queue request accepted by Spotify."],
+  "spotifyNoTracks": ["Aucun morceau disponible.","No available tracks."],
   "spotifyAllowRequests": ["Demandes Spotify","Spotify requests"],
   "spotifyRequestTitle": ["Demande Spotify","Spotify request"],
   "spotifyRequestAccept": ["Accepter","Accept"],

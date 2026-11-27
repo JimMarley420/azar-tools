@@ -3,6 +3,7 @@
   const scope = 'user-modify-playback-state';
   const origins = ['https://accounts.spotify.com/*', 'https://api.spotify.com/*'];
   const actions = { play: ['PUT', 'play'], pause: ['PUT', 'pause'], next: ['POST', 'next'], previous: ['POST', 'previous'] };
+  const trackUri = /^spotify:track:[a-zA-Z0-9]{22}$/;
   const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   class SpotifySession {
@@ -79,13 +80,36 @@
 
     async command(action) {
       if (!Object.hasOwn(actions, action)) throw new Error('spotify_action');
+      const [method, path] = actions[action];
+      await this.#request(method, '/me/player/' + path);
+    }
+
+    async searchTracks(query) {
+      if (typeof query !== 'string' || query.length > 120 || !query.trim() ||
+          /[\x00-\x1f\x7f-\x9f]/.test(query)) throw new Error('spotify_query');
+      const params = new URLSearchParams({ q: query.trim(), type: 'track', limit: '5' });
+      const data = await this.#request('GET', '/search?' + params, true);
+      if (!Array.isArray(data?.tracks?.items)) throw new Error('spotify_failed');
+      return data.tracks.items.slice(0, 5).filter(item => item && trackUri.test(item.uri) &&
+        typeof item.name === 'string' && Array.isArray(item.artists) &&
+        item.artists.every(artist => typeof artist?.name === 'string') &&
+        item.is_local !== true && item.is_playable !== false).map(item => ({
+          uri: item.uri, name: item.name, artists: item.artists.map(artist => artist.name).join(', '),
+        }));
+    }
+
+    async queueTrack(uri) {
+      if (typeof uri !== 'string' || !trackUri.test(uri)) throw new Error('spotify_action');
+      await this.#request('POST', '/me/player/queue?' + new URLSearchParams({ uri }));
+    }
+
+    async #request(method, path, json = false) {
       if (!this.connected) { this.disconnect(); throw new Error('spotify_expired'); }
       if (this.busy) throw new Error('spotify_busy');
       const operation = new AbortController();
       this.#operation = operation;
-      const [method, path] = actions[action];
       try {
-        const response = await this.transport('https://api.spotify.com/v1/me/player/' + path, {
+        const response = await this.transport('https://api.spotify.com/v1' + path, {
           method, headers: { Authorization: 'Bearer ' + this.#token },
           redirect: 'error', credentials: 'omit', cache: 'no-store',
           signal: AbortSignal.any([operation.signal, AbortSignal.timeout(10000)]),
@@ -96,6 +120,12 @@
         if (response.status === 404) throw new Error('spotify_device');
         if (response.status === 429) throw new Error('spotify_rate');
         if (!response.ok) throw new Error('spotify_failed');
+        if (json) {
+          const data = await response.json();
+          if (operation.signal.aborted) throw new Error('spotify_cancelled');
+          if (!this.connected) throw new Error('spotify_expired');
+          return data;
+        }
       } finally { this.#operation = null; }
     }
   }

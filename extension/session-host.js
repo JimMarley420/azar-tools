@@ -21,7 +21,8 @@
   let spotifyRevision = 0;
   let spotifyAnnounced = false, spotifyDecisionBusy = false;
   const spotifyPending = new Map();
-  const spotifyLabels = { previous: 'spotifyPrevious', play: 'spotifyPlay', pause: 'spotifyPause', next: 'spotifyNext' };
+  const spotifyLabels = { previous: 'spotifyPrevious', play: 'spotifyPlay', pause: 'spotifyPause', next: 'spotifyNext', track: 'spotifyTrack' };
+  let displayedTrackRequest = null;
   function spotifyAvailable() {
     return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
   }
@@ -44,21 +45,43 @@
     $('spotify-requests').hidden = !request;
     $('spotify-request-description').textContent = request
       ? t('guestPrefix') + request.memberId.slice(0, 8) + ' — ' + t(spotifyLabels[request.operation]) : '';
-    $('spotify-request-accept').disabled = !request || spotify.busy || spotifyDecisionBusy;
+    const track = request?.operation === 'track' ? request : null;
+    if (displayedTrackRequest !== track) {
+      displayedTrackRequest = track;
+      $('spotify-track-results').replaceChildren();
+      $('spotify-track-results').value = '';
+      $('spotify-track-feedback').textContent = '';
+    }
+    $('spotify-track-search-panel').hidden = !track;
+    $('spotify-track-query').textContent = track?.query || '';
+    $('spotify-track-search').disabled = !track || spotify.busy || spotifyDecisionBusy;
+    $('spotify-track-results').hidden = !track?.tracks?.length;
+    $('spotify-track-results-label').hidden = !track?.tracks?.length;
+    $('spotify-track-results').disabled = spotify.busy || spotifyDecisionBusy;
+    const selected = track?.tracks?.find(item => item.uri === $('spotify-track-results').value);
+    $('spotify-track-link').hidden = !selected;
+    if (selected) $('spotify-track-link').href = 'https://open.spotify.com/track/' + selected.uri.split(':')[2];
+    else $('spotify-track-link').removeAttribute('href');
+    $('spotify-request-accept').textContent = t(track ? 'spotifyQueue' : 'spotifyRequestAccept');
+    $('spotify-request-accept').disabled = !request || spotify.busy || spotifyDecisionBusy || (!!track && !selected);
     $('spotify-request-refuse').disabled = !request || spotifyDecisionBusy;
   }
   function receiveSpotifyRequest(msg) {
     if (!canSpotifyRequest(msg.memberId) || !Object.hasOwn(spotifyLabels, msg.operation) ||
         typeof msg.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(msg.requestId) ||
         spotifyPending.get(msg.memberId)?.requestId === msg.requestId) return;
+    const track = msg.operation === 'track';
+    if (track && (typeof msg.query !== 'string' || msg.query.length > 120 || !msg.query.trim() ||
+        /[\x00-\x1f\x7f-\x9f]/.test(msg.query))) return;
     // A new relay-issued ID supersedes an expired request even if its local timer has not fired yet.
     removeSpotifyRequest(msg.memberId);
     if (spotifyPending.size >= 8) return;
     const timer = setTimeout(() => {
       removeSpotifyRequest(msg.memberId);
       renderSpotifyRequests();
-    }, 30000);
-    spotifyPending.set(msg.memberId, { memberId: msg.memberId, requestId: msg.requestId, operation: msg.operation, timer });
+    }, track ? 90000 : 30000);
+    spotifyPending.set(msg.memberId, { memberId: msg.memberId, requestId: msg.requestId, operation: msg.operation,
+      query: track ? msg.query.trim() : undefined, timer });
     renderSpotifyRequests();
   }
   function resetSpotify() {
@@ -123,15 +146,15 @@
     } finally { render(); }
   };
   $('spotify-disconnect').onclick = () => { resetSpotify(); render(); };
-  async function playSpotify(action) {
+  async function playSpotify(action, uri) {
     if (!spotifyAvailable() || !spotify.connected || spotify.busy) return;
     const revision = spotifyRevision;
     $('spotify-player-feedback').textContent = '';
-    const pending = spotify.command(action);
+    const pending = action === 'track' ? spotify.queueTrack(uri) : spotify.command(action);
     renderSpotify();
     try {
       await pending;
-      if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifySent');
+      if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t(action === 'track' ? 'spotifyQueued' : 'spotifySent');
     } catch (error) {
       if (revision === spotifyRevision) {
         const feedback = spotifyError(error);
@@ -145,9 +168,40 @@
       if (!spotifyDecisionBusy) return playSpotify(action);
     };
   }
+  $('spotify-track-results').addEventListener('change', renderSpotifyRequests);
+  $('spotify-track-search').onclick = async () => {
+    const request = spotifyPending.values().next().value;
+    if (request?.operation !== 'track' || spotify.busy || spotifyDecisionBusy || !canSpotifyRequest(request.memberId)) return;
+    const revision = spotifyRevision;
+    request.tracks = [];
+    $('spotify-track-results').replaceChildren();
+    $('spotify-track-results').value = '';
+    $('spotify-track-feedback').textContent = '';
+    const pending = spotify.searchTracks(request.query);
+    renderSpotify();
+    try {
+      const tracks = await pending;
+      if (revision !== spotifyRevision || spotifyPending.values().next().value !== request || !canSpotifyRequest(request.memberId)) return;
+      request.tracks = tracks;
+      for (const item of tracks) {
+        const option = document.createElement('option');
+        option.value = item.uri;
+        option.textContent = item.name + ' — ' + item.artists;
+        $('spotify-track-results').append(option);
+      }
+      $('spotify-track-results').value = tracks[0]?.uri || '';
+      $('spotify-track-feedback').textContent = tracks.length ? '' : t('spotifyNoTracks');
+    } catch (error) {
+      if (revision !== spotifyRevision) return;
+      if (!spotify.connected) { resetSpotify(); $('spotify-feedback').textContent = spotifyError(error); }
+      else if (spotifyPending.values().next().value === request) $('spotify-track-feedback').textContent = spotifyError(error);
+    } finally { render(); }
+  };
   async function decideSpotify(accept) {
     const request = spotifyPending.values().next().value;
     if (!request || spotifyDecisionBusy || (accept && spotify.busy) || !canSpotifyRequest(request.memberId)) return;
+    const selected = request.operation === 'track' ? request.tracks?.find(item => item.uri === $('spotify-track-results').value) : null;
+    if (accept && request.operation === 'track' && !selected) return;
     const revision = spotifyRevision;
     spotifyDecisionBusy = true;
     removeSpotifyRequest(request.memberId);
@@ -157,7 +211,7 @@
         memberId: request.memberId, requestId: request.requestId, accept,
       });
       if (accept && revision === spotifyRevision && canSpotifyRequest(request.memberId) &&
-          result.operation === request.operation) await playSpotify(request.operation);
+          result.operation === request.operation) await playSpotify(request.operation, selected?.uri);
     } catch {
       if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifyRequestGone');
     } finally {

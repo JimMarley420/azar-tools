@@ -19,6 +19,8 @@ function element() {
     children: [], dataset: {}, value: '', textContent: '', type: '', hidden: false,
     disabled: false, checked: false,
     append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    removeAttribute(name) { delete this[name]; },
     remove() { this.removed = true; },
     addEventListener(type, fn) { this['on' + type] = fn; },
   };
@@ -80,8 +82,8 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
     async leave() { this.publish('idle'); }
     stop() { this.publish('idle'); }
     command(action = 'next', text) { this.options.onCommand({ action, memberId: guest.id, text }); }
-    spotifyRequest(operation, requestId = '00000000-0000-4000-8000-000000000001') {
-      this.options.onCommand({ action: 'spotify_request', memberId: guest.id, operation, requestId });
+    spotifyRequest(operation, requestId = '00000000-0000-4000-8000-000000000001', query) {
+      this.options.onCommand({ action: 'spotify_request', memberId: guest.id, operation, requestId, query });
     }
   }
   const $ = load('session-host', {
@@ -562,4 +564,73 @@ test('guest Spotify requests never execute without host approval and a fresh rel
   assert.equal($('spotify-requests').hidden, true);
   assert.equal(session.spotifyReady, false);
   assert.deepEqual(commands, []);
+});
+
+test('track search requires a host gesture, and only a selected result can be queued after relay approval', async t => {
+  const calls = [];
+  const redirect = 'https://test.chromiumapp.org/spotify';
+  const uri = 'spotify:track:' + 'a'.repeat(22);
+  const { $, client, guest, row, requests } = await host(t, {}, {
+    chrome: {
+      runtime: { id: 'test' },
+      permissions: { async request() { return true; } },
+      identity: {
+        getRedirectURL: () => redirect,
+        async launchWebAuthFlow({ url }) {
+          return redirect + '?code=valid&state=' + new URL(url).searchParams.get('state');
+        },
+      },
+    },
+    fetch: async (url) => {
+      calls.push(url);
+      if (url.endsWith('/api/token')) return { ok: true, json: async () => ({ access_token: 'local-token', token_type: 'Bearer', expires_in: 60, scope: 'user-modify-playback-state' }) };
+      if (url.includes('/search?')) return { ok: true, status: 200, json: async () => ({ tracks: { items: [
+        { uri, name: 'Song <text>', artists: [{ name: 'Artist' }] },
+      ] } }) };
+      return { ok: true, status: 204 };
+    },
+  });
+  const checkbox = row.children[2].children[4].children[0];
+  $('spotify-client-id').value = 'a'.repeat(32);
+  await $('spotify-connect').onclick();
+  checkbox.checked = true;
+  checkbox.onchange();
+  guest.capabilities = ['spotify_request'];
+  client.publish();
+  requests.shift().resolve({});
+  await tick();
+  client.spotifyRequest('track', undefined, 'Song & Artist');
+  assert.equal($('spotify-track-query').textContent, 'Song & Artist');
+  assert.equal(calls.length, 1);
+  assert.equal($('spotify-request-accept').disabled, true);
+  await $('spotify-request-accept').onclick();
+  assert.equal(requests.length, 0);
+  await $('spotify-track-search').onclick();
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[1]).searchParams.get('q'), 'Song & Artist');
+  assert.equal($('spotify-track-results').children[0].textContent, 'Song <text> — Artist');
+  assert.equal($('spotify-track-link').href, 'https://open.spotify.com/track/' + 'a'.repeat(22));
+  $('spotify-track-results').value = 'spotify:track:' + 'b'.repeat(22);
+  await $('spotify-request-accept').onclick();
+  assert.equal(requests.length, 0);
+  $('spotify-track-results').value = uri;
+  const accept = $('spotify-request-accept').onclick();
+  const decision = requests.shift();
+  assert.equal(decision.type, 'spotify_decide');
+  assert.equal(Object.hasOwn(decision.payload, 'uri'), false);
+  assert.equal(calls.length, 2);
+  decision.resolve({ operation: 'track' });
+  await accept;
+  assert.equal(new URL(calls[2]).pathname, '/v1/me/player/queue');
+  assert.equal(new URL(calls[2]).searchParams.get('uri'), uri);
+  client.spotifyRequest('track', undefined, 'Another song');
+  await $('spotify-track-search').onclick();
+  const stale = $('spotify-request-accept').onclick();
+  const revoked = requests.shift();
+  guest.capabilities = [];
+  client.publish();
+  revoked.resolve({ operation: 'track' });
+  await stale;
+  assert.equal(calls.length, 4);
+  assert.equal($('spotify-track-search-panel').hidden, true);
 });
