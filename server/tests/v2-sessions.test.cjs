@@ -234,3 +234,33 @@ test('request floods close the connection and invalidate host membership', async
   await guest.next(m => m.type === 'session_closed');
   assert.equal((await guest.request('snapshot')).code, 'not_joined');
 });
+
+test('expired offline guest cannot resume and does not occupy a slot', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now, resumeTtlMs: 100, maxGuests: 1 });
+  const { host, guest, joined } = await pair(connect);
+  guest.ws.close();
+  await host.next(m => m.type === 'session' && m.session.members.some(x => x.id === joined.memberId && !x.connected));
+  now += 101;
+  const replacement = await connect();
+  assert.equal((await replacement.request('resume', { token: joined.resumeToken })).code, 'invalid_resume');
+  const invitation = await host.request('invite');
+  assert.equal((await replacement.request('join', { token: invitation.token })).type, 'result');
+});
+
+test('an offline host cannot receive commands or admit new guests; invitations survive a brief outage', async t => {
+  const connect = await fixture(t);
+  const { host, guest, created, joined } = await pair(connect);
+  await host.request('permissions', { memberId: joined.memberId, capabilities: ['next'] });
+  const invitation = await host.request('invite');
+  host.ws.close();
+  await guest.next(m => m.type === 'session' && m.session.members.some(x => x.role === 'host' && !x.connected));
+  assert.equal((await guest.request('command', { action: 'next' })).code, 'host_unavailable');
+  const newcomer = await connect();
+  assert.equal((await newcomer.request('join', { token: invitation.token })).code, 'host_unavailable');
+  const replacement = await connect();
+  assert.equal((await replacement.request('resume', { token: created.resumeToken })).type, 'result');
+  assert.equal((await newcomer.request('join', { token: invitation.token })).type, 'result');
+  await replacement.request('snapshot');
+  assert.equal(replacement.inbox.some(m => m.type === 'command'), false);
+});
