@@ -1,0 +1,108 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using azarSkip.UI.Core;
+
+internal static class UpdateVerificationTests
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(response(request));
+        }
+    }
+
+    private static async Task Reject(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or JsonException or FormatException or CryptographicException or OperationCanceledException or IOException) { return; }
+        throw new Exception("Unsafe update accepted.");
+    }
+
+    public static async Task RunAsync()
+    {
+        using var key = RSA.Create(3072);
+        using var other = RSA.Create(3072);
+        var publicKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var installer = new byte[] { 1, 2, 3, 4, 5 };
+        var sha = Convert.ToHexString(SHA256.HashData(installer)).ToLowerInvariant();
+        byte[] Envelope(string version = "2.0.0-preview.2", string channel = "preview", long? expiry = null,
+            RSA? signer = null, long? size = null, string? digest = null)
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new {
+                schema = 1, product = "AzarRemote-win-x64", channel, version,
+                size = size ?? installer.Length, sha256 = digest ?? sha, expires = expiry ?? now.AddDays(3).ToUnixTimeSeconds()
+            });
+            var signature = (signer ?? key).SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+            return JsonSerializer.SerializeToUtf8Bytes(new { payload, signature });
+        }
+        byte[] metadata = Envelope(), body = installer;
+        HttpStatusCode status = HttpStatusCode.OK;
+        string? requested = null;
+        using var updates = new AuthenticatedUpdates("https://updates.example/preview/", publicKey, "2.0.0-preview.1",
+            new Handler(request => {
+                requested = request.RequestUri!.AbsoluteUri;
+                return new HttpResponseMessage(status) {
+                    Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith("/preview.json") ? metadata : body)
+                };
+            }), () => now);
+        Check(PreviewVersion.Parse("2.0.0-preview.10").CompareTo(PreviewVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
+        var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
+        Check(requested == "https://updates.example/preview/preview.json" && update.FileName == "AzarRemote-2.0.0-preview.2-Setup.exe", "Wrong endpoint or filename");
+        var root = Path.Combine(Path.GetTempPath(), "azar-update-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var destination = Path.Combine(root, update.FileName);
+        try
+        {
+            await updates.DownloadAsync(update, destination);
+            Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Wrong verified output");
+            Check(requested == "https://updates.example/preview/" + update.FileName, "Wrong installer URL");
+            await Reject(() => updates.DownloadAsync(update, destination));
+            Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Existing file overwritten");
+            File.Delete(destination);
+            body = [9, 2, 3, 4, 5];
+            await Reject(() => updates.DownloadAsync(update, destination));
+            body = [1, 2];
+            await Reject(() => updates.DownloadAsync(update, destination));
+            body = [1, 2, 3, 4, 5, 6];
+            await Reject(() => updates.DownloadAsync(update, destination));
+            Check(Directory.GetFiles(root).Length == 0, "Failed download left files");
+            body = installer;
+            await Reject(() => updates.DownloadAsync(update, Path.Combine(root, "different.exe")));
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Reject(() => updates.DownloadAsync(update, destination, cancelled.Token));
+            Check(Directory.GetFiles(root).Length == 0, "Cancelled download left files");
+            foreach (var invalid in new[] {
+                Envelope(signer: other), Envelope(channel: "stable"), Envelope(expiry: now.ToUnixTimeSeconds()),
+                Envelope(expiry: now.AddDays(8).ToUnixTimeSeconds()), Envelope(version: "2.0.0-preview.02"),
+                Envelope(size: AuthenticatedUpdates.MaxInstallerBytes + 1), Envelope(digest: "bad"),
+                new byte[16385], new byte[] { 1, 2, 3 }
+            })
+            {
+                metadata = invalid;
+                await Reject(async () => { _ = await updates.CheckAsync(); });
+            }
+            metadata = Envelope(version: "2.0.0-preview.1");
+            Check(await updates.CheckAsync() is null, "Same version offered");
+            metadata = Envelope();
+            status = HttpStatusCode.Redirect;
+            await Reject(async () => { _ = await updates.CheckAsync(); });
+            status = HttpStatusCode.OK;
+            now = now.AddDays(4);
+            await Reject(() => updates.DownloadAsync(update, destination));
+            Check(Directory.GetFiles(root).Length == 0, "Expired download left files");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+        Console.WriteLine("PASS: signed preview metadata, version, expiry, download integrity and cleanup");
+    }
+}
