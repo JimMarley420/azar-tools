@@ -50,7 +50,6 @@
       audioEpoch++;
       v2Audio.stop().catch(() => console.warn('Azar Remote: audio output restoration failed'));
     });
-    port.postMessage({ type: 'ready' });
     port.onMessage.addListener(async msg => {
       if (v2Port !== port || !msg) return;
       if (['audio_list', 'audio_route', 'audio_stop'].includes(msg.type)) {
@@ -86,6 +85,7 @@
       const accepted = triggerAction(action);
       port.postMessage({ type: 'action', action, accepted });
     });
+    port.postMessage({ type: 'ready' });
   });
 
 })();

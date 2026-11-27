@@ -414,7 +414,13 @@ test('local speech is opt-in and manual, rejects cloud voices, cancels and never
   session.paused = false;
   client.publish();
   client.command('message', 'third');
+  assert.equal($('speech-enabled').checked, false);
   $('read-message').onclick();
+  assert.equal(spoken.length, 3);
+  $('speech-enabled').checked = true;
+  $('speech-enabled').onchange();
+  $('read-message').onclick();
+  assert.equal(spoken.length, 4);
   $('speech-enabled').checked = false;
   $('speech-enabled').onchange();
   assert.equal(cancels, 4);
@@ -752,4 +758,20 @@ test('OBS is opt-in, cue is host-only, and pause invalidates the source without 
   await resume;
   assert.deepEqual(requests, []);
   assert.equal($('overlay-active').hidden, true);
+});
+
+test('reconnecting host cannot forward a late guest command despite retained grants', async t => {
+  const { client, guest, requests, commands, checkbox } = await host(t);
+  checkbox.checked = true;
+  checkbox.onchange();
+  guest.capabilities = ['next'];
+  client.publish();
+  requests.shift().resolve({});
+  await tick();
+  client.publish('reconnecting');
+  client.command('next');
+  assert.deepEqual(commands, []);
+  client.publish();
+  client.command('next');
+  assert.deepEqual(commands, ['next']);
 });
