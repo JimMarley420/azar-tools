@@ -682,7 +682,6 @@
     if (url.protocol !== 'https:' || !(url.hostname === 'azarlive.com' || url.hostname.endsWith('.azarlive.com'))) {
       throw new Error('target_unavailable');
     }
-    if ((await chrome.storage.local.get('connected')).connected) throw new Error('legacy_active');
   }
   async function target() {
     await verifyTarget();
@@ -728,7 +727,7 @@
         url: $('endpoint').value.trim(),
         onState: state => render(state),
         onCommand: msg => {
-          if (!port || ending || locallyPaused || view.session?.paused || !Object.hasOwn(labels, msg.action) ||
+          if (!sessionAvailable() || !Object.hasOwn(labels, msg.action) ||
               !localGrants.get(msg.memberId)?.includes(msg.action) ||
               !view.session?.members.some(m => m.id === msg.memberId && m.role === 'guest' && m.connected &&
                 m.capabilities.includes(msg.action))) return;

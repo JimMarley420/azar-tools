@@ -15,14 +15,14 @@ for (const file of files) {
 }
 
 const references = [
-  manifest.background.service_worker,
+  manifest.background?.service_worker,
   manifest.action.default_popup,
   ...Object.values(manifest.icons),
   ...Object.values(manifest.action.default_icon),
   ...manifest.content_scripts.flatMap(script => script.js || []),
 ];
-for (const file of references) {
+for (const file of references.filter(Boolean)) {
   assert.ok(fs.statSync(path.join(root, file)).isFile(), `Missing manifest file: ${file}`);
 }
 console.log('Extension syntax and manifest references passed.');
-execFileSync(process.execPath, ['--test', path.join(__dirname, 'session-host.test.cjs'), path.join(__dirname, 'session-spotify.test.cjs'), path.join(__dirname, 'session-audio.test.cjs')], { stdio: 'inherit' });
+execFileSync(process.execPath, ['--test', path.join(__dirname, 'session-host.test.cjs'), path.join(__dirname, 'session-spotify.test.cjs'), path.join(__dirname, 'session-audio.test.cjs'), path.join(__dirname, 'session-isolation.test.cjs')], { stdio: 'inherit' });
