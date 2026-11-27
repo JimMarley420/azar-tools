@@ -1,10 +1,14 @@
 const http = require('node:http');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const overlayHtml = readFileSync(path.join(__dirname, 'overlay.html'));
+const overlayScript = readFileSync(path.join(__dirname, 'overlay.js'));
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
 const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request']);
 const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'track']);
-const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave', 'spotify_ready', 'spotify_decide']);
+const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave', 'spotify_ready', 'spotify_decide', 'overlay_create', 'overlay_stop', 'overlay_cue']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -23,8 +27,21 @@ function createServer({
   const invites = new Map();
   const resumes = new Map();
   const clients = new Map();
+  const overlayKeys = new Map();
+  const overlayClients = new Map();
   const origins = new Set(allowedOrigins);
   const server = http.createServer((req, res) => {
+    if (req.method === 'GET' && ['/v2/overlay', '/v2/overlay.js'].includes(req.url)) {
+      const html = req.url === '/v2/overlay';
+      const port = server.address().port;
+      res.writeHead(200, {
+        'Content-Type': html ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8',
+        'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src ws://127.0.0.1:" + port + " ws://localhost:" + port + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      });
+      res.end(html ? overlayHtml : overlayScript);
+      return;
+    }
     res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     res.end('Not found');
   });
@@ -50,6 +67,8 @@ function createServer({
       id: room.id,
       paused: room.paused,
       spotifyReady: room.spotifyReady,
+      overlayEnabled: !!room.overlay,
+      overlayConnected: room.overlay?.viewer?.ws?.readyState === WebSocket.OPEN,
       members: [...room.members.values()].map(member => ({
         id: member.id, role: member.role, connected: member.ws?.readyState === WebSocket.OPEN,
         capabilities: [...member.capabilities],
@@ -94,6 +113,7 @@ function createServer({
     clearMembership(member);
     room.members.delete(member.id);
     if (room.host === member) {
+      resetOverlay(room);
       sessions.delete(room.id);
       for (const key of room.invites) forgetInvite(key);
       for (const guest of room.members.values()) {
@@ -110,7 +130,10 @@ function createServer({
     member.ws = null;
     if (!member.room) return;
     member.resumeDeadline = Math.min(now() + resumeTtlMs, member.room.expiresAt);
-    if (member === member.room.host) resetSpotify(member.room);
+    if (member === member.room.host) {
+      resetSpotify(member.room);
+      resetOverlay(member.room);
+    }
     else member.room.spotifyRequests.delete(member.id);
     broadcast(member.room);
   }
@@ -128,6 +151,10 @@ function createServer({
       if (expired(member)) detach(member);
     }
     pruneInvites(room);
+    if (room.overlay && !room.overlay.viewer && room.overlay.expiresAt <= now()) {
+      resetOverlay(room);
+      broadcast(room);
+    }
     for (const [id, request] of room.spotifyRequests) {
       if (request.expiresAt <= now()) room.spotifyRequests.delete(id);
     }
@@ -183,6 +210,7 @@ function createServer({
       id: randomUUID(), host: member, members: new Map(),
       invites: new Set(), paused: false, expiresAt: now() + sessionTtlMs,
       spotifyReady: false, spotifyRequests: new Map(),
+      overlay: null, lastOverlayCue: null,
     };
     sessions.set(room.id, room);
     return attach(member, room, 'host');
@@ -233,6 +261,75 @@ function createServer({
     if (!guest.capabilities.has('spotify_request')) room.spotifyRequests.delete(guest.id);
     broadcast(room);
     return {};
+  }
+
+  function resetOverlay(room) {
+    const overlay = room.overlay;
+    if (!overlay) return;
+    room.overlay = null;
+    overlayKeys.delete(overlay.key);
+    if (overlay.viewer) {
+      send(overlay.viewer, { type: 'clear' });
+      overlay.viewer.ws.close(1000, 'Overlay ended');
+    }
+  }
+
+  function createOverlay(room) {
+    if (room.paused) return fail('paused');
+    resetOverlay(room);
+    const token = randomBytes(32).toString('hex');
+    const key = digest(token);
+    const expiresAt = Math.min(now() + 300000, room.expiresAt);
+    room.overlay = { key, expiresAt, viewer: null };
+    overlayKeys.set(key, room);
+    broadcast(room);
+    return { token, expiresAt };
+  }
+
+  function cueOverlay(room) {
+    if (room.paused) return fail('paused');
+    if (!room.overlay?.viewer) return fail('overlay_unavailable');
+    if (room.lastOverlayCue !== null && now() - room.lastOverlayCue < 10000) return fail('overlay_rate');
+    if (!send(room.overlay.viewer, { type: 'cue' })) return fail('overlay_unavailable');
+    room.lastOverlayCue = now();
+    return {};
+  }
+
+  function connectOverlay(ws) {
+    const viewer = { ws, room: null, alive: true };
+    overlayClients.set(ws, viewer);
+    const timer = setTimeout(() => ws.close(1008, 'Authorization required'), 5000);
+    ws.on('pong', () => { viewer.alive = true; });
+    ws.on('error', () => ws.terminate());
+    ws.on('message', (raw, binary) => {
+      if (viewer.room || binary) { ws.close(1008, 'Read only'); return; }
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { ws.close(1008, 'Invalid authorization'); return; }
+      if (!isObject(msg) || msg.type !== 'attach' || typeof msg.token !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(msg.token)) { ws.close(1008, 'Invalid authorization'); return; }
+      const key = digest(msg.token);
+      const room = overlayKeys.get(key);
+      if (!room || !pruneRoom(room) || room.overlay?.key !== key || room.overlay.viewer ||
+          room.overlay.expiresAt <= now() || room.paused || room.host.ws?.readyState !== WebSocket.OPEN) {
+        ws.close(1008, 'Invalid authorization');
+        return;
+      }
+      clearTimeout(timer);
+      overlayKeys.delete(key);
+      viewer.room = room;
+      room.overlay.viewer = viewer;
+      send(viewer, { type: 'ready' });
+      broadcast(room);
+    });
+    ws.on('close', () => {
+      clearTimeout(timer);
+      overlayClients.delete(ws);
+      const room = viewer.room;
+      if (room?.overlay?.viewer === viewer) {
+        resetOverlay(room);
+        broadcast(room);
+      }
+    });
   }
 
   function resetSpotify(room) {
@@ -312,10 +409,13 @@ function createServer({
         broadcast(room);
         return {};
       case 'spotify_decide': return spotifyDecision(room, message);
+      case 'overlay_create': return createOverlay(room);
+      case 'overlay_stop': resetOverlay(room); broadcast(room); return {};
+      case 'overlay_cue': return cueOverlay(room);
       case 'pause':
         if (typeof message.paused !== 'boolean') return fail('invalid_message');
         room.paused = message.paused;
-        if (room.paused) resetSpotify(room);
+        if (room.paused) { resetSpotify(room); resetOverlay(room); }
         broadcast(room);
         return {};
       case 'revoke': {
@@ -356,12 +456,16 @@ function createServer({
   }
 
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/v2' || clients.size >= maxConnections ||
-        (req.headers.origin !== undefined && !origins.has(req.headers.origin))) {
+    const overlay = req.url === '/v2/overlay';
+    const port = server.address().port;
+    const originAllowed = overlay
+      ? ['http://127.0.0.1:' + port, 'http://localhost:' + port].includes(req.headers.origin)
+      : req.headers.origin === undefined || origins.has(req.headers.origin);
+    if ((!overlay && req.url !== '/v2') || clients.size + overlayClients.size >= maxConnections || !originAllowed) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
+    wss.handleUpgrade(req, socket, head, ws => overlay ? connectOverlay(ws) : wss.emit('connection', ws));
   });
 
   wss.on('connection', ws => {
@@ -382,6 +486,10 @@ function createServer({
 
   const sweep = setInterval(() => {
     for (const room of sessions.values()) pruneRoom(room);
+    for (const viewer of overlayClients.values()) {
+      if (!viewer.alive) viewer.ws.terminate();
+      else if (viewer.ws.readyState === WebSocket.OPEN) { viewer.alive = false; viewer.ws.ping(); }
+    }
     for (const member of clients.values()) {
       if (!member.alive || (!member.room && member.joinDeadline <= now())) {
         member.ws.terminate();
@@ -407,6 +515,7 @@ function createServer({
     async close() {
       clearInterval(sweep);
       for (const ws of clients.keys()) ws.terminate();
+      for (const ws of overlayClients.keys()) ws.terminate();
       await new Promise(resolve => wss.close(resolve));
       if (server.listening) await new Promise(resolve => server.close(resolve));
     },
