@@ -1,65 +1,69 @@
-# Azar Remote
+<p align="center">
+  <img src="extension/icons/icon128.png" width="76" alt="">
+</p>
 
-A Windows desktop application and Chromium extension for sharing selected session controls with trusted friends.
+<h1 align="center">Azar Remote</h1>
 
-**Development status:** private legacy application, undergoing a v2 redesign. Not ready for public distribution. The current protocol and hosted service are intended for trusted users only.
+<p align="center">Share selected session controls with people you trust.</p>
 
-## Components
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
+</p>
 
-- `azarSkip.UI/`: WPF desktop application (.NET 10).
-- `extension/`: Chromium Manifest V3 extension.
-- `Installer/`: Inno Setup installer.
-- `server/`: Node.js WebSocket server and OBS overlays.
+> **Private development preview.** No public release is available. The v2 relay is intended for local testing, and distribution remains subject to the [publication review](docs/publication-audit.md).
 
-## Development
+## How it works
 
-On Windows, install the .NET 10 SDK. From the repository root:
+The host opens the Chromium extension on an Azar tab and creates a session. A guest joins from the Windows application using a short-lived, single-use invitation. The host chooses which actions each guest can request, and can pause control or remove a guest at any time.
 
-```powershell
-dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
-```
+| Component | Role |
+| --- | --- |
+| [Chromium extension](extension/) | Host workspace, invitations, permissions and optional local integrations |
+| [Windows application](azarSkip.UI/) | Guest session, permitted controls and connection status |
+| [Node.js relay](server/v2/) | Ephemeral sessions, capability checks and reconnect handling |
 
-### Private Windows preview
+The relay does not confirm that a requested action was completed on the third-party site. It confirms delivery to the host only.
 
-Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShell:
+Optional features include private guest-to-host messages, host-initiated local speech, host-approved Spotify requests, local audio output selection and a small local OBS status marker. These are not required for a session. The v2 extension does not collect partner IP addresses or geolocation, scrape third-party chat or relay media streams.
 
-```powershell
-.\Installer\build-v2.ps1
-```
+## Local testing
 
-The setup and SHA-256 checksum are generated under `dist/windows-v2`. The immutable candidate version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The v2 distribution build excludes the legacy windows, transport, credential storage and updater at compile time; CI inspects the published assembly. The default developer build retains legacy maintenance access. The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
+Requirements: Node.js 22, .NET 10 SDK, Windows for the desktop application, and a Chromium browser.
 
-The regular CI produces private Chromium and Windows ZIP previews. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
-
-```powershell
-.\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
-```
-
-The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and saves a verified installer without executing it. [Release trust and promotion](Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
-
-The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
+From the repository root:
 
 ```sh
-node tools/check-extension.cjs
+npm ci --prefix server
 node tools/package-extension.cjs
 ```
 
-Load `dist/extension-v2` as an unpacked extension. The packaging command requires a fresh output directory. Disable the previously installed legacy extension before testing v2. Legacy source is retained for private maintenance, with its original configuration archived as `extension/manifest.legacy.json`; it is excluded from the v2 package.
+Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. Disable any separate legacy extension. Copy the new extension ID.
 
-Run the server's local integration tests with Node.js 22:
+On PowerShell:
 
-```sh
-cd server
-npm ci
-npm test
+```powershell
+$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"
+npm run start:v2 --prefix server
 ```
 
-See [server setup](server/README.md) for details. A normal checkout contains all source components; no submodule setup is needed. The original server repository retains the pre-monorepo history. The Apache license statement below applies to the original client and extension; server licensing must be confirmed before public distribution.
+In another terminal, build and start the guest client:
 
-## v2 development
+```powershell
+dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj -p:V2Distribution=true
+```
 
-See [the release plan](docs/v2-plan.md). Keep the repository private until the publication gates have been met. Existing third-party integrations are not endorsed by the respective platforms.
+Open the extension on an Azar tab, choose **Open session**, create a session, then paste its invitation into the guest application. Both clients use the local relay at `ws://127.0.0.1:4051/v2`. Keep the host session page open.
 
-## License
+The local relay binds to loopback. Do not expose it directly to the internet. See the [protocol and integration guide](server/v2/README.md) for origins, permission behavior and module limitations.
 
-The desktop and extension source is licensed under [Apache 2.0](LICENSE.txt).
+## Build and test
+
+See [development and packaging](docs/development.md) for tests, private Windows installer builds and CircleCI jobs. [Release trust and promotion](Installer/updates.md) covers signed update metadata, manual promotion and recovery.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Never include invitations, tokens, private messages, third-party personal data or unredacted logs in issues.
+
+## License and affiliation
+
+The original desktop and extension source is licensed under [Apache 2.0](LICENSE.txt). Rights to the imported server code and branding must be confirmed before public distribution. This project is independent and is not endorsed by Azar, Spotify or OBS. Third-party platform permissions and terms still apply.
