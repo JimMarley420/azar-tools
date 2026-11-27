@@ -3,7 +3,7 @@ const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
 const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request']);
-const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous']);
+const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'track']);
 const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave', 'spotify_ready', 'spotify_decide']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -243,12 +243,16 @@ function createServer({
   function spotifyRequest(member, message) {
     const room = member.room;
     if (!SPOTIFY_ACTIONS.has(message.operation)) return fail('spotify_action');
+    const track = message.operation === 'track';
+    if (track && (typeof message.query !== 'string' || message.query.length > 120 ||
+        !message.query.trim() || /[\x00-\x1f\x7f-\x9f]/.test(message.query))) return fail('spotify_query');
     if (!room.spotifyReady || room.host.ws?.readyState !== WebSocket.OPEN) return fail('spotify_unavailable');
     if (member.lastSpotifyAt !== null && now() - member.lastSpotifyAt < 5000) return fail('spotify_request_rate');
     if (room.spotifyRequests.has(member.id)) return fail('spotify_pending');
-    const request = { requestId: randomUUID(), operation: message.operation, expiresAt: now() + 30000 };
+    const request = { requestId: randomUUID(), operation: message.operation, expiresAt: now() + (track ? 90000 : 30000) };
     const event = { type: 'command', action: 'spotify_request', memberId: member.id,
       requestId: request.requestId, operation: request.operation };
+    if (track) event.query = message.query.trim();
     if (!send(room.host, event)) return fail('host_unavailable');
     room.spotifyRequests.set(member.id, request);
     member.lastSpotifyAt = now();

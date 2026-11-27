@@ -115,6 +115,9 @@
           <Button x:Name="SpotifyPlayButton" Tag="play" Content="{DynamicResource L_spotifyPlay}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" MinHeight="40" IsEnabled="False"/>
           <Button x:Name="SpotifyPauseButton" Tag="pause" Content="{DynamicResource L_spotifyPause}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="4,0,0,0" MinHeight="40" IsEnabled="False"/>
          </UniformGrid>
+         <Label Content="{DynamicResource L_spotifyTrackLabel}" Target="{Binding ElementName=SpotifyTrackBox}" Foreground="{DynamicResource Ink}" Padding="0,12,0,4"/>
+         <TextBox x:Name="SpotifyTrackBox" MaxLength="120" Padding="8" MinHeight="36" AutomationProperties.Name="{DynamicResource L_spotifyTrackLabel}"/>
+         <Button x:Name="SpotifyTrackButton" Tag="track" Content="{DynamicResource L_spotifyTrackRequest}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" HorizontalAlignment="Left" IsEnabled="False"/>
         </StackPanel>
        </Border>
       </StackPanel>

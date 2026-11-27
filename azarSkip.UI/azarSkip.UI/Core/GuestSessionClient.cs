@@ -176,6 +176,13 @@ public sealed class GuestSessionClient
         return SendCommandAsync("spotify_request", new { action = "spotify_request", operation });
     }
 
+    public Task RequestSpotifyTrackAsync(string query)
+    {
+        if (query.Length > 120 || string.IsNullOrWhiteSpace(query) || query.Any(char.IsControl))
+            throw new SessionProtocolException("spotify_query");
+        return SendCommandAsync("spotify_request", new { action = "spotify_request", operation = "track", query = query.Trim() });
+    }
+
     private async Task SendCommandAsync(string action, object payload)
     {
         Connection connection;

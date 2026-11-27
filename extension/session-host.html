@@ -63,6 +63,14 @@
       <section id="spotify-requests" class="private-message stack" hidden aria-labelledby="spotify-request-title">
         <h2 id="spotify-request-title" data-i18n="spotifyRequestTitle">Demande Spotify</h2>
         <p id="spotify-request-description" role="status"></p>
+        <div id="spotify-track-search-panel" class="field" hidden>
+          <p id="spotify-track-query"></p>
+          <button id="spotify-track-search" data-i18n="spotifySearch">Rechercher sur Spotify</button>
+          <label id="spotify-track-results-label" for="spotify-track-results" hidden data-i18n="spotifyResults">Résultats Spotify</label>
+          <select id="spotify-track-results" hidden></select>
+          <a id="spotify-track-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="spotifyOpenTrack">Ouvrir le morceau sur Spotify</a>
+          <p id="spotify-track-feedback" role="status"></p>
+        </div>
         <div class="actions">
           <button id="spotify-request-accept" class="primary" disabled data-i18n="spotifyRequestAccept">Accepter</button>
           <button id="spotify-request-refuse" disabled data-i18n="spotifyRequestRefuse">Refuser</button>
