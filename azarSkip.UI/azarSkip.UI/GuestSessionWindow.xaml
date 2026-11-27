@@ -24,13 +24,13 @@
       <Image Source="azar-skip-logo.png" Width="28" Height="28" Margin="0,0,9,0"/>
       <TextBlock Text="Azar Remote" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
      </StackPanel>
-     <TextBlock Text="Contrôle partagé" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,9,0,0"/>
+     <TextBlock Text="{DynamicResource L_sharedControl}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,9,0,0"/>
     </StackPanel>
     <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" Foreground="{DynamicResource Muted}" FontSize="12" Margin="8,0,0,0"/>
     <StackPanel>
      <RadioButton x:Name="SessionNav" Content="Session" Tag="session" GroupName="Navigation" IsChecked="True" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
-     <RadioButton x:Name="SettingsNav" Content="Paramètres" Tag="settings" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
-     <RadioButton x:Name="AboutNav" Content="À propos" Tag="about" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
+     <RadioButton x:Name="SettingsNav" Content="{DynamicResource L_settings}" Tag="settings" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
+     <RadioButton x:Name="AboutNav" Content="{DynamicResource L_about}" Tag="about" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -42,10 +42,10 @@
    </Grid.RowDefinitions>
    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,14">
     <DockPanel>
-     <Button x:Name="CompactButton" DockPanel.Dock="Right" Content="Mode compact" Click="Compact_Click" Style="{StaticResource QuietButton}" Margin="10,0,0,0"/>
+     <Button x:Name="CompactButton" DockPanel.Dock="Right" Content="{DynamicResource L_compact}" Click="Compact_Click" Style="{StaticResource QuietButton}" Margin="10,0,0,0"/>
      <DockPanel VerticalAlignment="Center">
       <Ellipse x:Name="StatusDot" Fill="{DynamicResource Muted}" Width="8" Height="8" Margin="0,0,9,0" VerticalAlignment="Center"/>
-      <TextBlock x:Name="StatusText" Text="Hors ligne" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="StatusText" Text="{DynamicResource L_offline}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
      </DockPanel>
     </DockPanel>
    </Border>
@@ -54,88 +54,93 @@
      <StackPanel x:Name="SessionPage">
       <Border x:Name="GuidePanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,16" Visibility="Collapsed">
        <StackPanel>
-        <TextBlock Text="Première session" Style="{StaticResource SectionHeading}"/>
-        <TextBlock Text="1. Demandez à votre ami de créer une session dans l’extension." Style="{StaticResource BodyText}" Margin="0,8,0,4"/>
-        <TextBlock Text="2. Collez ici son invitation à usage unique." Style="{StaticResource BodyText}" Margin="0,0,0,4"/>
-        <TextBlock Text="3. Attendez que l’hôte vous autorise à utiliser les commandes." Style="{StaticResource BodyText}" Margin="0,0,0,12"/>
-        <Button x:Name="DismissGuideButton" Content="Compris" Click="DismissGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
+        <TextBlock Text="{DynamicResource L_firstSession}" Style="{StaticResource SectionHeading}"/>
+        <TextBlock Text="{DynamicResource L_guestStep1}" Style="{StaticResource BodyText}" Margin="0,8,0,4"/>
+        <TextBlock Text="{DynamicResource L_guestStep2}" Style="{StaticResource BodyText}" Margin="0,0,0,4"/>
+        <TextBlock Text="{DynamicResource L_guestStep3}" Style="{StaticResource BodyText}" Margin="0,0,0,12"/>
+        <Button x:Name="DismissGuideButton" Content="{DynamicResource L_gotIt}" Click="DismissGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
        </StackPanel>
       </Border>
       <StackPanel x:Name="JoinPanel" MaxWidth="500" HorizontalAlignment="Left">
-       <TextBlock Text="Rejoindre une session" Style="{StaticResource PageHeading}"/>
-       <TextBlock Text="Contrôlez la conversation d’un ami depuis votre PC." Style="{StaticResource BodyText}" Margin="0,8,0,24"/>
+       <TextBlock Text="{DynamicResource L_joinSession}" Style="{StaticResource PageHeading}"/>
+       <TextBlock Text="{DynamicResource L_guestIntro}" Style="{StaticResource BodyText}" Margin="0,8,0,24"/>
        <Border Style="{StaticResource SectionSurface}" Padding="18">
         <StackPanel>
-         <Label Content="_Invitation" Target="{Binding ElementName=InvitationBox}" Padding="0,0,0,7" Foreground="{DynamicResource Ink}" FontWeight="SemiBold"/>
-         <PasswordBox x:Name="InvitationBox" MaxLength="64" Padding="10" MinHeight="42" AutomationProperties.Name="Invitation à usage unique" KeyDown="Invitation_KeyDown"/>
-         <TextBlock Text="Demandez une invitation à votre ami depuis son extension Azar Remote." Style="{StaticResource BodyText}" FontSize="12" Margin="0,9,0,18"/>
-         <Button x:Name="JoinButton" Content="Rejoindre" Click="Join_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" MinHeight="43"/>
+         <Label Content="{DynamicResource L_invitationLabel}" Target="{Binding ElementName=InvitationBox}" Padding="0,0,0,7" Foreground="{DynamicResource Ink}" FontWeight="SemiBold"/>
+         <PasswordBox x:Name="InvitationBox" MaxLength="64" Padding="10" MinHeight="42" AutomationProperties.Name="{DynamicResource L_singleUse}" KeyDown="Invitation_KeyDown"/>
+         <TextBlock Text="{DynamicResource L_askInvite}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,9,0,18"/>
+         <Button x:Name="JoinButton" Content="{DynamicResource L_join}" Click="Join_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" MinHeight="43"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Les commandes deviennent disponibles uniquement après autorisation de l’hôte." Style="{StaticResource BodyText}" FontSize="12" Margin="0,16,0,0"/>
+       <TextBlock Text="{DynamicResource L_permissionHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,16,0,0"/>
       </StackPanel>
       <StackPanel x:Name="WaitingPanel" Visibility="Collapsed">
-       <TextBlock x:Name="WaitingTitle" Text="Connexion en cours" Style="{StaticResource PageHeading}"/>
-       <TextBlock x:Name="WaitingDescription" Text="Vérification de l’invitation…" Style="{StaticResource BodyText}" Margin="0,8,0,20"/>
+       <TextBlock x:Name="WaitingTitle" Text="{DynamicResource L_connectingTitle}" Style="{StaticResource PageHeading}"/>
+       <TextBlock x:Name="WaitingDescription" Text="{DynamicResource L_verifyInvite}" Style="{StaticResource BodyText}" Margin="0,8,0,20"/>
        <ProgressBar Height="4" IsIndeterminate="True" MaxWidth="340" HorizontalAlignment="Stretch"/>
       </StackPanel>
       <StackPanel x:Name="ActivePanel" Visibility="Collapsed">
-       <TextBlock Text="Votre session" Style="{StaticResource PageHeading}"/>
+       <TextBlock Text="{DynamicResource L_yourSession}" Style="{StaticResource PageHeading}"/>
        <TextBlock x:Name="SessionDetail" Style="{StaticResource BodyText}" Margin="0,7,0,18"/>
        <Border Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,18">
         <StackPanel>
-         <TextBlock Text="Hôte" Foreground="{DynamicResource Muted}" FontSize="12"/>
+         <TextBlock Text="{DynamicResource L_host}" Foreground="{DynamicResource Muted}" FontSize="12"/>
          <TextBlock x:Name="HostText" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0"/>
          <TextBlock x:Name="PermissionText" Style="{StaticResource BodyText}" Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Commandes" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
-       <Button x:Name="NextButton" Tag="next" Content="Conversation suivante  →" Click="Command_Click" Style="{StaticResource PrimaryButton}" MinHeight="56" Margin="0,0,0,8" IsEnabled="False"/>
+       <TextBlock Text="{DynamicResource L_commands}" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
+       <Button x:Name="NextButton" Tag="next" Content="{DynamicResource L_nextArrow}" Click="Command_Click" Style="{StaticResource PrimaryButton}" MinHeight="56" Margin="0,0,0,8" IsEnabled="False"/>
        <UniformGrid Columns="2">
-        <Button x:Name="StartButton" Tag="start" Content="Démarrer" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="44" Margin="0,0,4,0" IsEnabled="False"/>
-        <Button x:Name="StopButton" Tag="stop" Content="Terminer" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="44" Margin="4,0,0,0" IsEnabled="False"/>
+        <Button x:Name="StartButton" Tag="start" Content="{DynamicResource L_start}" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="44" Margin="0,0,4,0" IsEnabled="False"/>
+        <Button x:Name="StopButton" Tag="stop" Content="{DynamicResource L_stop}" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="44" Margin="4,0,0,0" IsEnabled="False"/>
        </UniformGrid>
        <TextBlock x:Name="ControlHint" Style="{StaticResource BodyText}" FontSize="12" Margin="0,10,0,0"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
-      <TextBlock Text="Paramètres" Style="{StaticResource PageHeading}"/>
-      <TextBlock Text="Fenêtre et connexion" Style="{StaticResource BodyText}" Margin="0,8,0,24"/>
-      <TextBlock Text="Fenêtre" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
+      <TextBlock Text="{DynamicResource L_settings}" Style="{StaticResource PageHeading}"/>
+      <TextBlock Text="{DynamicResource L_windowConnection}" Style="{StaticResource BodyText}" Margin="0,8,0,24"/>
+      <TextBlock Text="{DynamicResource L_language}" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
+      <ComboBox x:Name="LanguageBox" SelectionChanged="Language_Changed" AutomationProperties.Name="{DynamicResource L_language}" Margin="0,0,0,20" Padding="8" MaxWidth="240" HorizontalAlignment="Left">
+       <ComboBoxItem Tag="fr" Content="Français"/>
+       <ComboBoxItem Tag="en" Content="English"/>
+      </ComboBox>
+      <TextBlock Text="{DynamicResource L_window}" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
       <Border Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,20">
        <StackPanel>
-        <CheckBox x:Name="PinCheck" Content="Toujours au premier plan" Foreground="{DynamicResource Ink}" Click="Pin_Click"/>
-        <TextBlock Text="Utile pendant un appel. Ce choix est conservé sur cet appareil." Style="{StaticResource BodyText}" Margin="0,5,0,12" FontSize="12"/>
-        <Button Content="Revoir le guide de démarrage" Click="ShowGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
+        <CheckBox x:Name="PinCheck" Content="{DynamicResource L_alwaysOnTop}" Foreground="{DynamicResource Ink}" Click="Pin_Click"/>
+        <TextBlock Text="{DynamicResource L_pinHint}" Style="{StaticResource BodyText}" Margin="0,5,0,12" FontSize="12"/>
+        <Button Content="{DynamicResource L_reviewGuide}" Click="ShowGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
         <TextBlock x:Name="PreferencesFeedback" Style="{StaticResource BodyText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
        </StackPanel>
       </Border>
-      <TextBlock Text="Avancé" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
+      <TextBlock Text="{DynamicResource L_advanced}" Style="{StaticResource SectionHeading}" Margin="0,0,0,9"/>
       <Border Style="{StaticResource SectionSurface}" Padding="16">
        <StackPanel>
-        <Expander Header="Serveur personnalisé" Foreground="{DynamicResource Ink}">
+        <Expander Header="{DynamicResource L_customServer}" Foreground="{DynamicResource Ink}">
          <StackPanel Margin="0,12,0,0">
-          <Label Content="_Adresse du serveur" Target="{Binding ElementName=EndpointBox}" Padding="0,0,0,7" Foreground="{DynamicResource Ink}"/>
-          <TextBox x:Name="EndpointBox" Text="ws://127.0.0.1:4051/v2" Padding="8" MinHeight="36" AutomationProperties.Name="Adresse du serveur v2"/>
-          <TextBlock Text="Le serveur v2 fonctionne localement. Les adresses distantes doivent utiliser wss." Style="{StaticResource BodyText}" FontSize="12" Margin="0,8,0,0"/>
+          <Label Content="{DynamicResource L_endpointLabel}" Target="{Binding ElementName=EndpointBox}" Padding="0,0,0,7" Foreground="{DynamicResource Ink}"/>
+          <TextBox x:Name="EndpointBox" Text="ws://127.0.0.1:4051/v2" Padding="8" MinHeight="36" AutomationProperties.Name="{DynamicResource L_endpointAccessible}"/>
+          <TextBlock Text="{DynamicResource L_relayHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,8,0,0"/>
          </StackPanel>
         </Expander>
         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,16,0,14"/>
-        <TextBlock Text="Mode historique" FontWeight="SemiBold"/>
-        <TextBlock Text="Ancienne interface réservée aux sessions privées existantes." Style="{StaticResource BodyText}" FontSize="12" Margin="0,5,0,12"/>
-        <Button x:Name="LegacyButton" Content="Ouvrir l’ancienne interface" Style="{StaticResource SecondaryButton}" Click="Legacy_Click" HorizontalAlignment="Left"/>
+        <TextBlock Text="{DynamicResource L_legacy}" FontWeight="SemiBold"/>
+        <TextBlock Text="{DynamicResource L_legacyHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,5,0,12"/>
+        <Button x:Name="LegacyButton" Content="{DynamicResource L_openLegacy}" Style="{StaticResource SecondaryButton}" Click="Legacy_Click" HorizontalAlignment="Left"/>
        </StackPanel>
       </Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
-      <TextBlock Text="À propos" Style="{StaticResource PageHeading}"/>
+      <TextBlock Text="{DynamicResource L_about}" Style="{StaticResource PageHeading}"/>
       <Border Style="{StaticResource SectionSurface}" Padding="20" Margin="0,20,0,0">
        <StackPanel>
         <Image Source="azar-skip-logo.png" Width="52" Height="52" HorizontalAlignment="Left" Margin="0,0,0,16"/>
         <TextBlock Text="Azar Remote" FontSize="20" FontWeight="SemiBold"/>
         <TextBlock x:Name="AboutVersion" Style="{StaticResource BodyText}" Margin="0,6,0,18"/>
-        <TextBlock Text="Une application de contrôle à distance pour les sessions entre amis. Les autorisations sont gérées par l’hôte." Style="{StaticResource BodyText}"/>
-        <Button Content="Voir le dépôt GitHub" Style="{StaticResource SecondaryButton}" Click="Repository_Click" Margin="0,20,0,0" HorizontalAlignment="Left"/>
+        <TextBlock Text="{DynamicResource L_aboutText}" Style="{StaticResource BodyText}"/>
+        <Button Content="{DynamicResource L_repo}" Style="{StaticResource SecondaryButton}" Click="Repository_Click" Margin="0,20,0,0" HorizontalAlignment="Left"/>
        </StackPanel>
       </Border>
      </StackPanel>
@@ -143,7 +148,7 @@
    </ScrollViewer>
    <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,12">
     <DockPanel>
-     <Button x:Name="LeaveButton" DockPanel.Dock="Right" Content="Quitter la session" Click="Leave_Click" Style="{StaticResource QuietButton}" Visibility="Collapsed" Margin="12,0,0,0"/>
+     <Button x:Name="LeaveButton" DockPanel.Dock="Right" Content="{DynamicResource L_leave}" Click="Leave_Click" Style="{StaticResource QuietButton}" Visibility="Collapsed" Margin="12,0,0,0"/>
      <TextBlock x:Name="FeedbackText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" FontSize="12"/>
     </DockPanel>
    </Border>

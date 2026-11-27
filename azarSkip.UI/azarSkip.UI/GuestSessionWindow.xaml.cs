@@ -38,16 +38,40 @@ public partial class GuestSessionWindow : Window
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         ApplyContrast();
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
+        ApplyLanguage();
         PinCheck.IsChecked = _preferences.AlwaysOnTop;
         Topmost = _preferences.AlwaysOnTop;
         GuidePanel.Visibility = _preferences.GuideDismissed ? Visibility.Collapsed : Visibility.Visible;
-        if (!loaded) PreferencesFeedback.Text = "Préférences illisibles. Les valeurs par défaut sont utilisées.";
+        if (!loaded) PreferencesFeedback.Text = L("prefRead");
         SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
-        var version = UpdateChecker.GetCurrentVersion();
-        VersionText.Text = version == "0.0.0" ? "Version de développement" : "Version " + version;
-        AboutVersion.Text = VersionText.Text;
         Render(new("idle"));
         Loaded += (_, _) => InvitationBox.Focus();
+    }
+
+    private string L(string key) => SessionLanguage.Text(_preferences.Language, key);
+    private bool _languageReady;
+
+    private void ApplyLanguage()
+    {
+        foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(_preferences.Language));
+        var version = UpdateChecker.GetCurrentVersion();
+        VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
+        AboutVersion.Text = VersionText.Text;
+        CompactButton.Content = L(_compact ? "expand" : "compact");
+        LanguageBox.SelectedIndex = SessionLanguage.Normalize(_preferences.Language) == "en" ? 1 : 0;
+        _languageReady = true;
+    }
+
+    private void Language_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_languageReady || LanguageBox.SelectedItem is not ComboBoxItem { Tag: string language } ||
+            language == _preferences.Language) return;
+        _preferences = _preferences with { Language = language };
+        FeedbackText.Text = "";
+        ApplyLanguage();
+        SavePreferences();
+        Render(_client?.State ?? new("idle"));
     }
 
     private void SystemSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -109,7 +133,7 @@ public partial class GuestSessionWindow : Window
             MinHeight = 360;
             Width = 400;
             Height = 490;
-            CompactButton.Content = "Agrandir";
+            CompactButton.Content = L("expand");
         }
         else
         {
@@ -120,14 +144,14 @@ public partial class GuestSessionWindow : Window
             RailColumn.Width = new GridLength(188);
             Rail.Visibility = Visibility.Visible;
             WindowState = _normalState;
-            CompactButton.Content = "Mode compact";
+            CompactButton.Content = L("compact");
         }
     }
 
     private void SavePreferences()
     {
         var saved = _preferences.TrySave(_preferencesPath);
-        PreferencesFeedback.Text = saved ? "" : "Impossible d’enregistrer les préférences sur cet appareil.";
+        PreferencesFeedback.Text = saved ? "" : L("prefWrite");
         if (!saved) FeedbackText.Text = PreferencesFeedback.Text;
     }
 
@@ -160,14 +184,14 @@ public partial class GuestSessionWindow : Window
         if (_run is not null || _openingLegacy || _leaving || _closing) return;
         _openingLegacy = true;
         try { new MainWindow(checkUpdates: false) { Owner = this }.ShowDialog(); }
-        catch (Exception) { FeedbackText.Text = "Impossible d’ouvrir l’ancienne interface."; }
+        catch (Exception) { FeedbackText.Text = L("legacyError"); }
         finally { _openingLegacy = false; }
     }
 
     private void Repository_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("https://github.com/JimMarley420/azar-tools") { UseShellExecute = true }); }
-        catch (Exception) { FeedbackText.Text = "Impossible d’ouvrir le navigateur."; }
+        catch (Exception) { FeedbackText.Text = L("browserError"); }
     }
 
     private void Invitation_KeyDown(object sender, KeyEventArgs e)
@@ -185,7 +209,7 @@ public partial class GuestSessionWindow : Window
         var token = InvitationBox.Password.Trim();
         if (!Regex.IsMatch(token, "^[a-f0-9]{64}$"))
         {
-            FeedbackText.Text = "Invitation invalide.";
+            FeedbackText.Text = L("invalidInvitation");
             return;
         }
         GuestSessionClient client;
@@ -205,7 +229,7 @@ public partial class GuestSessionWindow : Window
         var run = Task.Run(() => client.RunAsync(token, lifetime.Token));
         _run = run;
         try { await run; }
-        catch (Exception) { FeedbackText.Text = "Connexion interrompue."; }
+        catch (Exception) { FeedbackText.Text = L("connectionInterrupted"); }
         finally
         {
             if (_client == client)
@@ -228,10 +252,10 @@ public partial class GuestSessionWindow : Window
         try
         {
             await client.CommandAsync(action);
-            FeedbackText.Text = "Commande transmise au relais.";
+            FeedbackText.Text = L("relayed");
         }
         catch (SessionProtocolException ex) { FeedbackText.Text = ErrorText(ex.Message); }
-        catch (Exception) { FeedbackText.Text = "Transmission non confirmée. Réessayez manuellement."; }
+        catch (Exception) { FeedbackText.Text = L("unconfirmed"); }
         finally { _busy = false; Render(_client?.State ?? new("idle")); }
     }
 
@@ -244,10 +268,10 @@ public partial class GuestSessionWindow : Window
         _leaving = true;
         Render(client.State);
         try { await client.LeaveAsync(); }
-        catch (Exception) { FeedbackText.Text = "Déconnexion locale ; le serveur peut conserver brièvement la session."; }
+        catch (Exception) { FeedbackText.Text = L("localDisconnect"); }
         finally { if (_lifetime == lifetime) lifetime.Cancel(); }
         try { if (_run is { } run) await run; }
-        catch (Exception) { FeedbackText.Text = "Connexion interrompue."; }
+        catch (Exception) { FeedbackText.Text = L("connectionInterrupted"); }
         finally { _leaving = false; Render(_client?.State ?? client.State); }
     }
 
@@ -272,15 +296,15 @@ public partial class GuestSessionWindow : Window
         NextButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("next");
         StartButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("start");
         StopButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("stop");
-        var view = SessionPresentation.From(state);
+        var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
         ActivePanel.Visibility = view.ShowControls ? Visibility.Visible : Visibility.Collapsed;
         LeaveButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
-        LeaveButton.Content = state.Status == "connecting" ? "Annuler" : "Quitter la session";
+        LeaveButton.Content = state.Status == "connecting" ? L("cancel") : L("leave");
         LegacyButton.IsEnabled = idle && _run is null && !_leaving && !_closing;
-        WaitingTitle.Text = state.Status == "connecting" ? "Connexion en cours" : "Reconnexion";
-        WaitingDescription.Text = state.Status == "connecting" ? "Vérification de l’invitation…" : "Rétablissement de la session…";
+        WaitingTitle.Text = state.Status == "connecting" ? L("connectingTitle") : L("reconnection");
+        WaitingDescription.Text = state.Status == "connecting" ? L("verifyInvite") : L("restoreSession");
         StatusText.Text = view.Status;
         StatusDot.Fill = (Brush)FindResource(view.Tone == "online" ? "Online" : view.Tone == "warning" ? "Warning" : "Muted");
         SessionDetail.Text = view.Detail;
@@ -291,19 +315,19 @@ public partial class GuestSessionWindow : Window
 
     }
 
-    private static string ErrorText(string code) => code switch
+    private string ErrorText(string code) => code switch
     {
-        "invalid_endpoint" => "Adresse du serveur invalide.",
-        "invalid_invite" => "Invitation invalide ou expirée.",
-        "host_unavailable" => "Hôte hors ligne.",
-        "forbidden" => "Action non autorisée.",
-        "paused" => "Contrôle suspendu par l’hôte.",
-        "revoked" => "L’hôte a révoqué votre accès.",
-        "session_closed" => "La session est terminée.",
-        "resume_expired" => "Reconnexion impossible. Demandez une nouvelle invitation.",
-        "connection_failed" => "Serveur injoignable.",
-        "request_interrupted" => "Transmission non confirmée. Ne pas rejouer automatiquement.",
-        "capacity" => "Session complète.",
-        _ => "Action impossible."
+        "invalid_endpoint" => L("invalidEndpoint"),
+        "invalid_invite" => L("invalidInvite"),
+        "host_unavailable" => L("hostUnavailable"),
+        "forbidden" => L("forbidden"),
+        "paused" => L("pausedByHost"),
+        "revoked" => L("revoked"),
+        "session_closed" => L("closed"),
+        "resume_expired" => L("resumeExpired"),
+        "connection_failed" => L("unreachable"),
+        "request_interrupted" => L("requestInterrupted"),
+        "capacity" => L("full"),
+        _ => L("actionError")
     };
 }

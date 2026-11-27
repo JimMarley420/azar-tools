@@ -9,15 +9,17 @@
 <body class="launcher">
 <header class="bar"><div class="bar-inner"><div class="brand"><img src="icons/icon48.png" alt="">Azar Remote</div></div></header>
 <main class="stack">
-  <div><h1>Votre session</h1><p>Invitez des personnes de confiance à contrôler votre session.</p></div>
-  <p id="target-status" role="status">Vérification de l’onglet…</p>
-  <button class="primary" id="open-session" disabled>Ouvrir la session</button>
-  <p>Gardez la page de session ouverte pendant le partage.</p>
-  <details><summary>Paramètres avancés</summary><div class="stack">
-    <p>Le mode historique utilise une connexion différente. Ne l’activez pas pendant une session v2.</p>
-    <a href="popup.html">Ouvrir le mode historique</a>
+  <div><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="launcherIntro">Invitez des personnes de confiance à contrôler votre session.</p></div>
+  <p id="target-status" role="status" data-i18n="checkingTab">Vérification de l’onglet…</p>
+  <button class="primary" id="open-session" disabled data-i18n="openSession">Ouvrir la session</button>
+  <p data-i18n="keepOpen">Gardez la page de session ouverte pendant le partage.</p>
+  <div class="field"><label for="language" data-i18n="language">Langue</label><select id="language" disabled><option value="fr">Français</option><option value="en">English</option></select><small data-i18n="languageHint">La langue s’applique aux nouvelles pages de session.</small><p id="language-feedback" role="status"></p></div>
+  <details><summary data-i18n="advancedSettings">Paramètres avancés</summary><div class="stack">
+    <p data-i18n="legacyWarning">Le mode historique utilise une connexion différente. Ne l’activez pas pendant une session v2.</p>
+    <a href="popup.html" data-i18n="legacyLink">Ouvrir le mode historique</a>
   </div></details>
 </main>
+<script src="session-language.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>

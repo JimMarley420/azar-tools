@@ -1,4 +1,7 @@
-(() => {
+(async () => {
+  const language = await SessionLanguage.load();
+  const t = key => SessionLanguage.text(language, key);
+  SessionLanguage.apply(language);
   const status = document.getElementById('target-status');
   const open = document.getElementById('open-session');
   let targetId = null;
@@ -8,18 +11,18 @@
       const url = new URL(tab?.url || 'about:blank');
       if (!tab?.id || url.protocol !== 'https:' ||
           !(url.hostname === 'azarlive.com' || url.hostname.endsWith('.azarlive.com'))) {
-        status.textContent = 'Ouvrez un onglet Azar, puis revenez ici.';
+        status.textContent = t('openAzar');
         return;
       }
       if ((await chrome.storage.local.get('connected')).connected) {
-        status.textContent = 'Déconnectez le mode historique avant de continuer.';
+        status.textContent = t('disconnectLegacy');
         return;
       }
       targetId = tab.id;
-      status.textContent = 'Onglet Azar sélectionné.';
+      status.textContent = t('tabSelectedDot');
       open.disabled = false;
     } catch {
-      status.textContent = 'Impossible de vérifier cet onglet.';
+      status.textContent = t('tabCheckError');
     }
   }
   open.addEventListener('click', async () => {
@@ -29,8 +32,22 @@
       await chrome.tabs.create({ url: chrome.runtime.getURL('session-host.html') + '?tab=' + targetId });
       window.close();
     } catch {
-      status.textContent = 'Impossible d’ouvrir la session. Réessayez.';
+      status.textContent = t('openSessionError');
       open.disabled = false;
+    }
+  });
+  const languageSelect = document.getElementById('language');
+  languageSelect.value = language;
+  languageSelect.disabled = false;
+  languageSelect.addEventListener('change', async () => {
+    languageSelect.disabled = true;
+    try {
+      await chrome.storage.local.set({ v2Language: SessionLanguage.normalize(languageSelect.value) });
+      location.reload();
+    } catch {
+      languageSelect.value = language;
+      languageSelect.disabled = false;
+      document.getElementById('language-feedback').textContent = t('languageSaveError');
     }
   });
   initialize();
