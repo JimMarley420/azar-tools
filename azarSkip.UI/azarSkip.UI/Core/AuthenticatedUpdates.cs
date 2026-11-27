@@ -8,20 +8,22 @@ using System.Text.RegularExpressions;
 
 namespace azarSkip.UI.Core;
 
-public sealed record PreviewVersion(int Minor, int Patch, int Revision) : IComparable<PreviewVersion>
+public sealed record UpdateVersion(int Minor, int Patch, int? Revision) : IComparable<UpdateVersion>
 {
-    public static PreviewVersion Parse(string value)
+    public static UpdateVersion Parse(string value)
     {
-        var m = Regex.Match(value, @"\A2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-preview\.([1-9][0-9]{0,8})\z", RegexOptions.CultureInvariant);
-        if (!m.Success) throw new InvalidDataException("Invalid preview version.");
+        var m = Regex.Match(value, @"\A2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-preview\.([1-9][0-9]{0,8}))?\z", RegexOptions.CultureInvariant);
+        if (!m.Success) throw new InvalidDataException("Invalid update version.");
         return new(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-            int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
+            int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
+            m.Groups[3].Success ? int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) : null);
     }
 
-    public int CompareTo(PreviewVersion? other) => other is null ? 1 :
-        (Minor, Patch, Revision).CompareTo((other.Minor, other.Patch, other.Revision));
+    public int CompareTo(UpdateVersion? other) => other is null ? 1 :
+        (Minor, Patch, Revision ?? int.MaxValue).CompareTo((other.Minor, other.Patch, other.Revision ?? int.MaxValue));
 
-    public override string ToString() => FormattableString.Invariant($"2.{Minor}.{Patch}-preview.{Revision}");
+    public override string ToString() => Revision is null ? FormattableString.Invariant($"2.{Minor}.{Patch}") :
+        FormattableString.Invariant($"2.{Minor}.{Patch}-preview.{Revision}");
 }
 
 public sealed class AuthenticatedUpdates : IDisposable
@@ -31,32 +33,35 @@ public sealed class AuthenticatedUpdates : IDisposable
     private readonly HttpClient _http;
     private readonly RSA _key;
     private readonly Uri _baseUri;
-    private readonly PreviewVersion _current;
+    private readonly UpdateVersion _current;
+    private readonly string _channel;
     private readonly Func<DateTimeOffset> _now;
 
     public sealed class VerifiedUpdate
     {
-        internal VerifiedUpdate(AuthenticatedUpdates owner, PreviewVersion version, long size, string sha256, DateTimeOffset expires)
+        internal VerifiedUpdate(AuthenticatedUpdates owner, UpdateVersion version, long size, string sha256, DateTimeOffset expires)
         { Owner = owner; Version = version; Size = size; Sha256 = sha256; Expires = expires; }
         internal AuthenticatedUpdates Owner { get; }
-        public PreviewVersion Version { get; }
+        public UpdateVersion Version { get; }
         public long Size { get; }
         public string Sha256 { get; }
         public DateTimeOffset Expires { get; }
         public string FileName => $"AzarRemote-{Version}-Setup.exe";
     }
 
-    public AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion)
+    public AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, string channel = "stable")
         : this(baseUrl, publicKey, currentVersion, new HttpClientHandler
-        { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow) { }
+        { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow, channel) { }
 
-    internal AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now)
+    internal AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable")
     {
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment) || !uri.AbsolutePath.EndsWith('/'))
             throw new InvalidDataException("Invalid update endpoint.");
-        _current = PreviewVersion.Parse(currentVersion);
+        if (channel is not ("stable" or "preview")) throw new InvalidDataException("Invalid update channel.");
+        _channel = channel;
+        _current = UpdateVersion.Parse(currentVersion);
         _baseUri = uri;
         _now = now;
         _key = RSA.Create();
@@ -93,9 +98,11 @@ public sealed class AuthenticatedUpdates : IDisposable
         RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires");
         if (root.GetProperty("schema").GetInt32() != 1 ||
             root.GetProperty("product").GetString() != "AzarRemote-win-x64" ||
-            root.GetProperty("channel").GetString() != "preview")
+            root.GetProperty("channel").GetString() != _channel)
             throw new InvalidDataException("Wrong update product or channel.");
-        var version = PreviewVersion.Parse(root.GetProperty("version").GetString() ?? "");
+        var version = UpdateVersion.Parse(root.GetProperty("version").GetString() ?? "");
+        if (_channel == "stable" && version.Revision is not null)
+            throw new InvalidDataException("Preview version on stable channel.");
         var size = root.GetProperty("size").GetInt64();
         var sha = root.GetProperty("sha256").GetString() ?? "";
         var expires = DateTimeOffset.FromUnixTimeSeconds(root.GetProperty("expires").GetInt64());
@@ -110,7 +117,7 @@ public sealed class AuthenticatedUpdates : IDisposable
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        using var response = await _http.GetAsync(new Uri(_baseUri, "preview.json"), HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        using var response = await _http.GetAsync(new Uri(_baseUri, _channel + ".json"), HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxMetadataBytes)
             throw new InvalidDataException("Update metadata too large.");

@@ -167,6 +167,7 @@
         <TextBlock x:Name="AboutVersion" Style="{StaticResource BodyText}" Margin="0,6,0,18"/>
         <TextBlock Text="{DynamicResource L_aboutText}" Style="{StaticResource BodyText}"/>
         <StackPanel x:Name="UpdatePanel" Visibility="Collapsed" Margin="0,20,0,0">
+         <CheckBox x:Name="PreviewUpdatesCheck" Content="{DynamicResource L_previewUpdates}" Margin="0,0,0,8" HorizontalAlignment="Left"/>
          <Button x:Name="CheckUpdateButton" Content="{DynamicResource L_checkUpdate}" Style="{StaticResource SecondaryButton}" Click="CheckUpdate_Click" HorizontalAlignment="Left"/>
          <Button x:Name="CancelUpdateButton" Content="{DynamicResource L_cancel}" Style="{StaticResource QuietButton}" Click="CancelUpdate_Click" Visibility="Collapsed" HorizontalAlignment="Left"/>
          <TextBlock x:Name="UpdateFeedback" Style="{StaticResource BodyText}" AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0"/>

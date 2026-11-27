@@ -11,11 +11,11 @@
 
 [Setup]
 AppId={{D52A9A84-82F3-4E65-BD87-00A8872DE260}
-AppName=Azar Remote Preview
+AppName=Azar Remote v2
 AppVersion={#AppVersion}
 AppPublisher=Azar Remote
 DefaultDirName={localappdata}\Programs\AzarRemotePreview
-DefaultGroupName=Azar Remote Preview
+DefaultGroupName=Azar Remote v2
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 OutputDir={#BuildDir}
@@ -31,7 +31,7 @@ MinVersion=10.0.17763
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\AzarRemote.exe
-UninstallDisplayName=Azar Remote Preview
+UninstallDisplayName=Azar Remote v2
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -44,9 +44,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Azar Remote Preview"; Filename: "{app}\AzarRemote.exe"; WorkingDir: "{app}"
-Name: "{group}\{cm:UninstallProgram,Azar Remote Preview}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Azar Remote Preview"; Filename: "{app}\AzarRemote.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Azar Remote v2"; Filename: "{app}\AzarRemote.exe"; WorkingDir: "{app}"
+Name: "{group}\{cm:UninstallProgram,Azar Remote v2}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Azar Remote v2"; Filename: "{app}\AzarRemote.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\AzarRemote.exe"; Description: "{cm:LaunchProgram,Azar Remote Preview}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AzarRemote.exe"; Description: "{cm:LaunchProgram,Azar Remote v2}"; Flags: nowait postinstall skipifsilent

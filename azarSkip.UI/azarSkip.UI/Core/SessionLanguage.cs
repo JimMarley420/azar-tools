@@ -63,6 +63,7 @@ public static class SessionLanguage
         ["legacyHint"] = ("Ancienne interface réservée aux sessions privées existantes.", "Previous interface for existing private sessions."),
         ["openLegacy"] = ("Ouvrir l’ancienne interface", "Open legacy interface"),
         ["aboutText"] = ("Une application de contrôle à distance pour les sessions entre amis. Les autorisations sont gérées par l’hôte.", "A remote control application for sessions with friends. Permissions are managed by the host."),
+        ["previewUpdates"] = ("Inclure les versions de test", "Include test releases"),
         ["checkUpdate"] = ("Rechercher une mise à jour", "Check for updates"),
         ["updateNotConfigured"] = ("Canal de mise à jour non configuré.", "Update channel not configured."),
         ["updateChecking"] = ("Vérification de la version signée…", "Checking signed version…"),
