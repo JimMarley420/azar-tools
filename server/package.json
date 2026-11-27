@@ -1,0 +1,17 @@
+{
+  "name": "azar-skip-server",
+  "version": "1.0.0",
+  "description": "Serveur WebSocket pour Azar Skip Remote (port 4050)",
+  "main": "server.js",
+  "scripts": {
+    "start": "pm2 startOrReload ecosystem.config.js",
+    "restart": "pm2 restart ecosystem.config.js",
+    "rebuild": "npm install",
+    "start:local": "node server.js",
+    "test": "node --test tests/foundation.test.cjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "ws": "^8.18.0"
+  }
+}
