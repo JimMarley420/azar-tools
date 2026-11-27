@@ -164,6 +164,29 @@ try
         await WaitState(guest, s => s.Session?.Paused == true);
         await ExpectCode(() => guest.SendMessageAsync("paused"), "forbidden");
         Console.WriteLine("PASS: optional private messages");
+        await host.Request("pause", new { paused = false });
+        await WaitState(guest, s => s.Session?.Paused == false);
+        await ExpectCode(() => guest.RequestSpotifyAsync("next"), "forbidden");
+        await host.Request("permissions", new { memberId, capabilities = new[] { "spotify_request" } });
+        await WaitState(guest, s => s.HasCapability("spotify_request"));
+        Check(!guest.State.CanCommand("spotify_request"), "Spotify enabled without host player readiness");
+        await host.Request("spotify_ready", new { ready = true });
+        await WaitState(guest, s => s.CanCommand("spotify_request"));
+        Check(!guest.State.CanCommand("next"), "Spotify grant enabled Azar next");
+        await ExpectCode(() => guest.RequestSpotifyAsync("unknown"), "spotify_action");
+        await guest.RequestSpotifyAsync("previous");
+        var spotifyRequest = await host.Next(m => m.GetProperty("type").GetString() == "command");
+        Check(spotifyRequest.GetProperty("action").GetString() == "spotify_request" &&
+            spotifyRequest.GetProperty("operation").GetString() == "previous" &&
+            spotifyRequest.GetProperty("memberId").GetString() == memberId, "Wrong Spotify request");
+        var requestId = spotifyRequest.GetProperty("requestId").GetString();
+        var decision = await host.Request("spotify_decide", new { memberId, requestId, accept = true });
+        Check(decision.GetProperty("operation").GetString() == "previous", "Wrong approved Spotify operation");
+        await ExpectCode(() => guest.RequestSpotifyAsync("next"), "spotify_request_rate");
+        await host.Request("spotify_ready", new { ready = false });
+        await WaitState(guest, s => s.Session?.SpotifyReady == false);
+        await ExpectCode(() => guest.RequestSpotifyAsync("pause"), "forbidden");
+        Console.WriteLine("PASS: Spotify requests require readiness and permission; host decision is separate");
         await host.Request("revoke", new { memberId });
         await WaitState(guest, s => s.Status == "idle" && s.Error == "revoked");
         await run.WaitAsync(TimeSpan.FromSeconds(10));

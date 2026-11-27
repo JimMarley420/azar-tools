@@ -4,6 +4,16 @@ public static class SessionLanguage
 {
     private static readonly Dictionary<string, (string French, string English)> Strings = new()
     {
+        ["spotifyTitle"] = ("Spotify", "Spotify"),
+        ["spotifyHint"] = ("L’hôte doit accepter chaque demande.", "The host must approve each request."),
+        ["spotifyPrevious"] = ("Précédent", "Previous"),
+        ["spotifyPlay"] = ("Lecture", "Play"),
+        ["spotifyPause"] = ("Pause", "Pause"),
+        ["spotifyNext"] = ("Suivant", "Next"),
+        ["spotifyRequestSent"] = ("Demande transmise à l’hôte. Lecture non confirmée.", "Request sent to the host. Playback unconfirmed."),
+        ["spotifyUnavailable"] = ("Les demandes Spotify sont indisponibles.", "Spotify requests are unavailable."),
+        ["spotifyRequestRate"] = ("Attendez cinq secondes entre les demandes Spotify.", "Wait five seconds between Spotify requests."),
+        ["spotifyPending"] = ("Une demande est déjà en attente.", "A request is already pending."),
         ["messageTitle"] = ("Message privé", "Private message"),
         ["messageHint"] = ("Visible uniquement dans l’interface de l’hôte. Aucun envoi sur Azar.", "Visible only in the host workspace. Never posted to Azar."),
         ["messageLabel"] = ("Message (240 caractères maximum)", "Message (240 characters maximum)"),
