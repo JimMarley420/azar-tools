@@ -23,11 +23,106 @@
   const spotifyPending = new Map();
   const spotifyLabels = { previous: 'spotifyPrevious', play: 'spotifyPlay', pause: 'spotifyPause', next: 'spotifyNext', track: 'spotifyTrack' };
   let displayedTrackRequest = null;
-  function spotifyAvailable() {
+  function sessionAvailable() {
     return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
   }
+  let audioState = 'idle', audioSequence = 0, audioExpected = 0;
+  let audioOutputs = [];
+  const audioErrors = {
+    audio_unsupported: 'audioUnsupported', audio_output: 'audioOutputUnavailable',
+    audio_no_media: 'audioNoMedia', audio_restore_failed: 'audioRestoreFailed',
+    audio_busy: 'audioFailed', audio_cancelled: 'audioFailed', audio_failed: 'audioFailed',
+  };
+  function sendAudio(type, payload = {}) {
+    audioExpected = ++audioSequence;
+    try { port.postMessage({ type, id: audioExpected, ...payload }); }
+    catch {
+      audioState = 'idle';
+      audioOutputs = [];
+      $('audio-feedback').textContent = t('audioFailed');
+      client?.stop('target_unavailable');
+    }
+  }
+  function stopAudio() {
+    if (audioState === 'idle' || audioState === 'stopping') return;
+    audioOutputs = [];
+    $('audio-output').replaceChildren();
+    $('audio-output').value = '';
+    $('audio-feedback').textContent = '';
+    if (port && ['active', 'routing', 'restore_failed'].includes(audioState)) {
+      audioState = 'stopping';
+      sendAudio('audio_stop');
+    } else {
+      audioExpected = ++audioSequence;
+      audioState = 'idle';
+    }
+  }
+  function renderAudio() {
+    if (!sessionAvailable()) stopAudio();
+    $('audio-settings').hidden = !sessionAvailable();
+    $('audio-enable').disabled = audioState !== 'idle';
+    const ready = audioState === 'ready';
+    $('audio-output').hidden = $('audio-output-label').hidden = $('audio-apply').hidden = !ready;
+    $('audio-apply').disabled = !ready || !audioOutputs.some(output => output.id === $('audio-output').value);
+    const working = ['listing', 'ready', 'routing', 'active', 'stopping', 'restore_failed'].includes(audioState);
+    $('audio-active').hidden = !working;
+    $('audio-stop').disabled = audioState === 'stopping';
+    $('audio-status').textContent = t(({ listing: 'audioListing', ready: 'audioChoose', routing: 'audioRouting',
+      active: 'audioRouted', stopping: 'audioStopping', restore_failed: 'audioRestoreFailed' })[audioState] || 'audioTitle');
+  }
+  function audioResult(msg) {
+    if (msg.id !== audioExpected) return;
+    if (msg.code) {
+      audioState = msg.code === 'audio_restore_failed' ? 'restore_failed' : 'idle';
+      audioOutputs = [];
+      $('audio-feedback').textContent = t(audioErrors[msg.code] || 'audioFailed');
+    } else if (audioState === 'listing' && sessionAvailable()) {
+      if (!Array.isArray(msg.outputs) || msg.outputs.length > 32 ||
+          msg.outputs.some(output => typeof output?.id !== 'string' || typeof output.label !== 'string')) {
+        audioState = 'idle';
+        $('audio-feedback').textContent = t('audioFailed');
+      } else {
+        audioOutputs = msg.outputs;
+        $('audio-output').replaceChildren();
+        const placeholder = document.createElement('option');
+        placeholder.value = '__choose__';
+        placeholder.textContent = t('audioChoose');
+        $('audio-output').append(placeholder);
+        for (const output of audioOutputs) {
+          const option = document.createElement('option');
+          option.value = output.id;
+          option.textContent = output.label || t('audioDefault');
+          $('audio-output').append(option);
+        }
+        $('audio-output').value = '__choose__';
+        audioState = 'ready';
+        $('audio-feedback').textContent = audioOutputs.length <= 1 ? t('audioDefaultOnly') : '';
+      }
+    } else if (audioState === 'routing' && sessionAvailable() && Number.isInteger(msg.count) && msg.count > 0) {
+      audioState = 'active';
+    } else if (audioState === 'stopping') {
+      audioState = 'idle';
+      $('audio-feedback').textContent = t('audioRestored');
+    }
+    renderAudio();
+  }
+  $('audio-enable').onclick = () => {
+    if (!sessionAvailable() || audioState !== 'idle') return;
+    audioState = 'listing';
+    $('audio-feedback').textContent = '';
+    sendAudio('audio_list');
+    renderAudio();
+  };
+  $('audio-output').addEventListener('change', renderAudio);
+  $('audio-apply').onclick = () => {
+    if (!sessionAvailable() || audioState !== 'ready' || !audioOutputs.some(output => output.id === $('audio-output').value)) return;
+    audioState = 'routing';
+    sendAudio('audio_route', { output: $('audio-output').value });
+    renderAudio();
+  };
+  $('audio-stop').onclick = () => { stopAudio(); renderAudio(); };
   function canSpotifyRequest(memberId) {
-    return spotifyAvailable() && spotify.connected && spotifyAnnounced && view.session?.spotifyReady === true &&
+    return sessionAvailable() && spotify.connected && spotifyAnnounced && view.session?.spotifyReady === true &&
       localGrants.get(memberId)?.includes('spotify_request') &&
       view.session?.members.some(g => g.id === memberId && g.role === 'guest' && g.connected &&
         g.capabilities.includes('spotify_request'));
@@ -103,7 +198,7 @@
     $('spotify-player-feedback').textContent = '';
   }
   function renderSpotify() {
-    const available = spotifyAvailable();
+    const available = sessionAvailable();
     if (!available && (spotify.connected || spotify.busy || spotifyTimer !== null)) resetSpotify();
     $('spotify-settings').hidden = !available;
     $('spotify-player').hidden = !available || !spotify.connected;
@@ -120,14 +215,14 @@
   }
   $('spotify-redirect').value = spotify.redirectUri;
   $('spotify-connect').onclick = async () => {
-    if (!spotifyAvailable() || spotify.busy || spotify.connected) return;
+    if (!sessionAvailable() || spotify.busy || spotify.connected) return;
     const revision = ++spotifyRevision;
     $('spotify-feedback').textContent = '';
     const pending = spotify.connect($('spotify-client-id').value.trim());
     renderSpotify();
     try {
       await pending;
-      if (revision !== spotifyRevision || !spotifyAvailable()) return;
+      if (revision !== spotifyRevision || !sessionAvailable()) return;
       $('spotify-feedback').textContent = t('spotifyConnected');
       // Token lifetime is capped at an hour; reauthorization is intentional.
       spotifyTimer = setTimeout(() => {
@@ -147,7 +242,7 @@
   };
   $('spotify-disconnect').onclick = () => { resetSpotify(); render(); };
   async function playSpotify(action, uri) {
-    if (!spotifyAvailable() || !spotify.connected || spotify.busy) return;
+    if (!sessionAvailable() || !spotify.connected || spotify.busy) return;
     const revision = spotifyRevision;
     $('spotify-player-feedback').textContent = '';
     const pending = action === 'track' ? spotify.queueTrack(uri) : spotify.command(action);
@@ -308,6 +403,8 @@
   function closePort() {
     const current = port;
     port = null;
+    if (audioState === 'stopping') audioState = 'idle';
+    stopAudio();
     current?.disconnect();
   }
   function makeGuest(id) {
@@ -377,7 +474,7 @@
         checkbox.checked = (localGrants.get(guest.id) || []).includes(key) && guest.capabilities.includes(key);
         label.hidden = key === 'spotify_request' && !spotify.connected && !guest.capabilities.includes(key);
         checkbox.disabled = busy || !active || ending || (key === 'spotify_request' && !checkbox.checked &&
-          (!spotifyAvailable() || !spotify.connected || !view.session?.spotifyReady));
+          (!sessionAvailable() || !spotify.connected || !view.session?.spotifyReady));
       }
       entry.revoke.disabled = busy || !active || ending;
     }
@@ -424,6 +521,7 @@
       clearInvite();
     }
     renderSpotify();
+    renderAudio();
     renderGuests(active);
     renderSpeech();
   }
@@ -452,6 +550,8 @@
     current.onDisconnect.addListener(() => {
       if (port !== current) return;
       port = null;
+      if (audioState === 'stopping') audioState = 'idle';
+      stopAudio();
       clearPrivateMessage();
       targetReady = false;
       $('target').textContent = t('tabDisconnected');
@@ -464,6 +564,7 @@
       const timer = setTimeout(() => reject(new Error('target_unavailable')), 3000);
       current.onMessage.addListener(msg => {
         if (port !== current) return;
+        if (msg.type === 'audio_result') audioResult(msg);
         if (msg.type === 'ready') { clearTimeout(timer); resolve(); }
         if (msg.type === 'rejected') { clearTimeout(timer); reject(new Error(msg.code)); }
         if (msg.type === 'action') $('action').textContent = msg.accepted ?
