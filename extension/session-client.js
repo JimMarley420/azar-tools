@@ -44,6 +44,8 @@
     async open(type, payload) {
       const socket = new this.Socket(this.url);
       this.socket = socket;
+      // The close handler owns transport failure and pending-request cleanup.
+      socket.addEventListener('error', () => {});
       socket.addEventListener('message', event => {
         if (this.socket === socket) this.receive(event.data);
       });
