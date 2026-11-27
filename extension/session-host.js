@@ -50,7 +50,8 @@
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.addEventListener('change', () => {
-        const granted = localGrants.get(id) || [];
+        const serverGrants = view.session?.members.find(member => member.id === id)?.capabilities || [];
+        const granted = (localGrants.get(id) || []).filter(key => serverGrants.includes(key));
         const capabilities = checkbox.checked ? [...granted, key] : granted.filter(value => value !== key);
         run(async () => {
           localGrants.set(id, granted.filter(value => capabilities.includes(value)));
@@ -92,7 +93,7 @@
       entry.name.textContent = 'Invité ' + guest.id.slice(0, 8);
       entry.state.textContent = guest.connected ? 'Connecté' : 'Hors ligne';
       for (const { key, checkbox } of entry.checks) {
-        checkbox.checked = (localGrants.get(guest.id) || []).includes(key);
+        checkbox.checked = (localGrants.get(guest.id) || []).includes(key) && guest.capabilities.includes(key);
         checkbox.disabled = busy || !active || ending;
       }
       entry.revoke.disabled = busy || !active || ending;
@@ -233,8 +234,8 @@
   };
   $('pause').onclick = async () => {
     if (pauseBusy || ending || !view.session) return;
-    const paused = !(locallyPaused && view.session.paused);
-    if (paused) locallyPaused = true;
+    const paused = !view.session.paused;
+    locallyPaused = true;
     if (view.state !== 'active') { render(); return; }
     pauseBusy = true;
     message = '';
