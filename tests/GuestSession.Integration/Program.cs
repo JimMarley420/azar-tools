@@ -1,0 +1,241 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text.Json;
+using azarSkip.UI.Core;
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new Exception(message);
+}
+
+static async Task<GuestState> WaitState(GuestSessionClient client, Func<GuestState, bool> predicate)
+{
+    var completion = new TaskCompletionSource<GuestState>(TaskCreationOptions.RunContinuationsAsynchronously);
+    void Observe(GuestState state) { if (predicate(state)) completion.TrySetResult(state); }
+    client.StateChanged += Observe;
+    try
+    {
+        Observe(client.State);
+        return await completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+    finally { client.StateChanged -= Observe; }
+}
+
+static async Task ExpectCode(Func<Task> operation, string code)
+{
+    try { await operation(); }
+    catch (SessionProtocolException ex) when (ex.Message == code) { return; }
+    throw new Exception("Expected protocol error: " + code);
+}
+
+foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example.com/v2", "wss://example.com/v2?token=x", "wss://example.com/v2#x", "wss://example.com/legacy" })
+{
+    try { _ = new GuestSessionClient(endpoint); }
+    catch (SessionProtocolException ex) when (ex.Message == "invalid_endpoint") { continue; }
+    throw new Exception("Accepted unsafe endpoint");
+}
+Console.WriteLine("PASS: endpoint validation");
+
+var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
+start.ArgumentList.Add(Path.GetFullPath(args[0]));
+start.Environment["V2_PORT"] = "0";
+using var relay = Process.Start(start) ?? throw new Exception("Unable to start relay");
+try
+{
+    var line = await relay.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    Check(line?.StartsWith("v2 development relay listening on 127.0.0.1:") == true, "Relay failed to start");
+    var port = int.Parse(line![(line.LastIndexOf(':') + 1)..]);
+    var direct = $"ws://127.0.0.1:{port}/v2";
+    using var host = new Wire();
+    await host.Open(direct);
+    await host.Request("create");
+    var invitation = (await host.Request("invite")).GetProperty("token").GetString()!;
+
+    await using var proxy = new RelayProxy(port);
+    var guest = new GuestSessionClient($"ws://127.0.0.1:{proxy.Port}/v2");
+    using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+    var run = guest.RunAsync(invitation, lifetime.Token);
+    try
+    {
+        var active = await WaitState(guest, s => s.Status == "active");
+        var memberId = active.MemberId!;
+        Check(!active.CanCommand("next"), "Guest had default permission");
+        await ExpectCode(() => guest.CommandAsync("next"), "forbidden");
+        await host.Request("permissions", new { memberId, capabilities = new[] { "next" } });
+        await WaitState(guest, s => s.CanCommand("next"));
+        Check(!guest.State.CanCommand("start"), "Unrelated permission granted");
+        await guest.CommandAsync("next");
+        var command = await host.Next(m => m.GetProperty("type").GetString() == "command");
+        Check(command.GetProperty("memberId").GetString() == memberId && command.GetProperty("action").GetString() == "next", "Wrong command");
+        await host.Request("pause", new { paused = true });
+        await WaitState(guest, s => s.Session?.Paused == true);
+        await ExpectCode(() => guest.CommandAsync("next"), "forbidden");
+        await host.Request("pause", new { paused = false });
+        await WaitState(guest, s => s.CanCommand("next"));
+        Console.WriteLine("PASS: join, permissions, command, pause");
+
+        var reconnecting = WaitState(guest, s => s.Status == "reconnecting");
+        proxy.Drop();
+        await reconnecting;
+        var resumed = await WaitState(guest, s => s.Status == "active");
+        Check(resumed.MemberId == memberId && resumed.Session?.Id == active.Session?.Id, "Membership changed after resume");
+        Check(resumed.CanCommand("next"), "Permission lost after resume");
+        await host.Request("snapshot");
+        Check(host.UnexpectedCommands == 0, "A command was replayed");
+        await guest.CommandAsync("next");
+        await host.Next(m => m.GetProperty("type").GetString() == "command");
+        Console.WriteLine("PASS: automatic resume without command replay");
+
+        await host.Request("revoke", new { memberId });
+        await WaitState(guest, s => s.Status == "idle" && s.Error == "revoked");
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(guest.State.Session is null && guest.State.MemberId is null, "Revoked membership remained");
+        Console.WriteLine("PASS: revocation clears guest state");
+
+        var rejected = new GuestSessionClient(direct);
+        await rejected.RunAsync(invitation, lifetime.Token).WaitAsync(TimeSpan.FromSeconds(10));
+        Check(rejected.State.Status == "idle" && rejected.State.Error == "invalid_invite", "Used invitation accepted or wrong error");
+        Console.WriteLine("PASS: invitation reuse rejected");
+
+        var secondToken = (await host.Request("invite")).GetProperty("token").GetString()!;
+        var second = new GuestSessionClient(direct);
+        using var secondLifetime = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var secondRun = second.RunAsync(secondToken, secondLifetime.Token);
+        try
+        {
+            var joined = await WaitState(second, s => s.Status == "active");
+            await second.LeaveAsync();
+            var snap = await host.Request("snapshot");
+            Check(!snap.GetProperty("session").GetProperty("members").EnumerateArray()
+                .Any(m => m.GetProperty("id").GetString() == joined.MemberId), "Explicit leave did not remove member");
+        }
+        finally
+        {
+            secondLifetime.Cancel();
+            await secondRun;
+        }
+        Console.WriteLine("PASS: explicit leave removes membership");
+    }
+    finally
+    {
+        lifetime.Cancel();
+        await run;
+    }
+}
+finally
+{
+    if (!relay.HasExited) relay.Kill(entireProcessTree: true);
+    await relay.WaitForExitAsync();
+}
+
+sealed class Wire : IDisposable
+{
+    private readonly ClientWebSocket _socket = new();
+    public int UnexpectedCommands { get; private set; }
+
+    public Task Open(string url) => _socket.ConnectAsync(new Uri(url), CancellationToken.None)
+        .WaitAsync(TimeSpan.FromSeconds(5));
+
+    public async Task<JsonElement> Request(string type, object? payload = null)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var request = new Dictionary<string, object?> { ["id"] = id, ["type"] = type };
+        if (payload is not null)
+            foreach (var field in JsonSerializer.SerializeToElement(payload).EnumerateObject())
+                request.Add(field.Name, field.Value.Clone());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await _socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(request).AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
+        var response = await Next(m => m.TryGetProperty("id", out var value) && value.GetString() == id);
+        if (response.GetProperty("type").GetString() != "result") throw new Exception(response.ToString());
+        return response;
+    }
+
+    public async Task<JsonElement> Next(Func<JsonElement, bool> predicate)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var buffer = new byte[8192];
+        while (true)
+        {
+            using var frame = new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer), timeout.Token);
+                if (result.MessageType == WebSocketMessageType.Close) throw new Exception("Host connection closed");
+                frame.Write(buffer, 0, result.Count);
+            } while (!result.EndOfMessage);
+            using var document = JsonDocument.Parse(frame.ToArray());
+            var value = document.RootElement;
+            if (predicate(value)) return value.Clone();
+            if (value.GetProperty("type").GetString() == "command") UnexpectedCommands++;
+        }
+    }
+
+    public void Dispose() => _socket.Dispose();
+}
+
+sealed class RelayProxy : IAsyncDisposable
+{
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly object _gate = new();
+    private readonly Task _loop;
+    private TcpClient? _downstream;
+    private TcpClient? _upstream;
+    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    public RelayProxy(int targetPort)
+    {
+        _listener.Start();
+        _loop = Loop(targetPort);
+    }
+
+    private async Task Loop(int port)
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var down = await _listener.AcceptTcpClientAsync(_stop.Token);
+                using var up = new TcpClient();
+                lock (_gate) { _downstream = down; _upstream = up; }
+                try
+                {
+                    await up.ConnectAsync(IPAddress.Loopback, port, _stop.Token);
+                    var forward = down.GetStream().CopyToAsync(up.GetStream(), _stop.Token);
+                    var backward = up.GetStream().CopyToAsync(down.GetStream(), _stop.Token);
+                    await Task.WhenAny(forward, backward);
+                    down.Dispose();
+                    up.Dispose();
+                    try { await Task.WhenAll(forward, backward); }
+                    catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException) { }
+                }
+                finally { lock (_gate) { _downstream = null; _upstream = null; } }
+            }
+            catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+            {
+                if (_stop.IsCancellationRequested) return;
+            }
+        }
+    }
+
+    public void Drop()
+    {
+        lock (_gate)
+        {
+            _downstream?.Dispose();
+            _upstream?.Dispose();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        _listener.Stop();
+        Drop();
+        await _loop;
+        _stop.Dispose();
+    }
+}
