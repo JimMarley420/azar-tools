@@ -47,6 +47,7 @@
     overlayWanted = overlayCreating = overlayCueBusy = false;
     clearOverlayLink();
     $('overlay-feedback').textContent = '';
+    overlayStopping = false;
     if (view.state !== 'active' || !current) return;
     overlayStopping = true;
     current.request('overlay_stop').catch(() => {
@@ -67,6 +68,7 @@
       $('overlay-feedback').textContent = t('overlayEnded');
     }
     if (view.session?.overlayConnected) clearOverlayLink();
+    if (!available && view.state !== 'active') overlayStopping = false;
     $('overlay-settings').hidden = !available;
     $('overlay-enable').disabled = overlayWanted || overlayStopping;
     $('overlay-active').hidden = !overlayWanted && !overlayStopping;
@@ -648,7 +650,8 @@
     $('reveal').disabled = !active || ending;
     $('speech-option').hidden = !speechSupported || !hasSession;
     $('speech-hint').hidden = !speechSupported || !hasSession;
-    $('speech-enabled').disabled = !active || ending;
+    $('speech-enabled').disabled = !sessionAvailable();
+    if (!sessionAvailable()) $('speech-enabled').checked = false;
     if (idle) {
       $('speech-enabled').checked = false;
       clearPrivateMessage();

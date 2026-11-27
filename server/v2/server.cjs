@@ -114,6 +114,7 @@ function createServer({
     room.members.delete(member.id);
     if (room.host === member) {
       resetOverlay(room);
+      resetSpotify(room);
       sessions.delete(room.id);
       for (const key of room.invites) forgetInvite(key);
       for (const guest of room.members.values()) {
@@ -144,7 +145,9 @@ function createServer({
 
   function pruneRoom(room) {
     if (room.expiresAt <= now() || expired(room.host)) {
-      detach(room.host);
+      const host = room.host;
+      detach(host);
+      send(host, { type: 'session_closed' });
       return false;
     }
     for (const member of room.members.values()) {
