@@ -1,0 +1,174 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const extension = path.join(__dirname, '..', 'extension');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function event() {
+  const listeners = [];
+  return {
+    addListener: fn => listeners.push(fn),
+    emit: value => listeners.forEach(fn => fn(value)),
+  };
+}
+function element() {
+  return {
+    children: [], dataset: {}, value: '', textContent: '', type: '', hidden: false,
+    disabled: false, checked: false,
+    append(...children) { this.children.push(...children); },
+    remove() { this.removed = true; },
+    addEventListener(type, fn) { this['on' + type] = fn; },
+  };
+}
+function load(name, context) {
+  const html = fs.readFileSync(path.join(extension, name + '.html'), 'utf8');
+  const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], element()]));
+  if (ids.has('endpoint')) ids.get('endpoint').value = 'ws://127.0.0.1:4051/v2';
+  const document = {
+    getElementById(id) {
+      assert.ok(ids.has(id), 'Unknown element: ' + id);
+      return ids.get(id);
+    },
+    createElement: element,
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(extension, name + '.js'), 'utf8'),
+    { document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
+  return id => document.getElementById(id);
+}
+
+async function host(t) {
+  const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
+  const session = { id: 'room', paused: false, members: [guest] };
+  const requests = [], commands = [];
+  const port = {
+    onDisconnect: event(), onMessage: event(),
+    postMessage: msg => commands.push(msg.action),
+    disconnect() { this.onDisconnect.emit(); },
+  };
+  let client;
+  class FakeClient {
+    constructor(options) { this.options = options; client = this; }
+    publish(state = 'active') {
+      this.options.onState({ state, session: state === 'idle' ? null : session });
+    }
+    async start() { this.publish('connecting'); this.publish(); }
+    request(type, payload) {
+      return new Promise((resolve, reject) => requests.push({ type, payload, resolve, reject }));
+    }
+    async leave() { this.publish('idle'); }
+    stop() { this.publish('idle'); }
+    command(action = 'next') { this.options.onCommand({ action, memberId: guest.id }); }
+  }
+  const $ = load('session-host', {
+    location: { search: '?tab=7' },
+    window: { addEventListener() {} },
+    navigator: { clipboard: { async writeText() {} } },
+    chrome: {
+      tabs: {
+        async get(id) { assert.equal(id, 7); return { url: 'https://azarlive.com/' }; },
+        connect() { queueMicrotask(() => port.onMessage.emit({ type: 'ready' })); return port; },
+      },
+      storage: { local: { async get() { return { connected: false }; } } },
+    },
+    SessionClient: FakeClient,
+  });
+  await tick();
+  assert.equal($('create').disabled, false);
+  await $('create').onclick();
+  t.after(() => client.stop());
+  // The first guest's first checkbox represents the next action.
+  const row = $('members').children[0];
+  const checkbox = row.children[2].children[0].children[0];
+  return { $, client, guest, session, requests, commands, row, checkbox };
+}
+
+test('launcher rejects unrelated sites and opens the selected Azar tab', async () => {
+  for (const [url, allowed] of [['https://azarlive.com.evil.test/', false], ['https://azarlive.com/', true]]) {
+    const opened = [];
+    const $ = load('launcher', {
+      chrome: {
+        tabs: { async query() { return [{ id: 7, url }]; }, async create(arg) { opened.push(arg.url); } },
+        storage: { local: { async get() { return { connected: false }; } } },
+        runtime: { getURL: name => 'chrome-extension://test/' + name },
+      },
+      window: { close() {} },
+    });
+    // The fake element starts enabled; HTML supplies the initial disabled attribute.
+    $('open-session').disabled = true;
+    await tick();
+    assert.equal($('open-session').disabled, !allowed);
+    await $('open-session').onclick();
+    assert.deepEqual(opened, allowed ? ['chrome-extension://test/session-host.html?tab=7'] : []);
+  }
+});
+
+test('permissions deny by default, wait for acknowledgement and revoke locally before reply', async t => {
+  const { $, client, guest, requests, commands, row, checkbox } = await host(t);
+  client.command();
+  assert.deepEqual(commands, []);
+  checkbox.checked = true;
+  checkbox.onchange();
+  assert.equal(requests[0].type, 'permissions');
+  assert.equal(requests[0].payload.capabilities.join(','), 'next');
+  guest.capabilities = ['next'];
+  client.publish();
+  client.command();
+  assert.deepEqual(commands, []);
+  requests.shift().resolve({});
+  await tick();
+  assert.equal($('members').children[0], row);
+  assert.equal(checkbox.checked, true);
+  client.command();
+  assert.deepEqual(commands, ['next']);
+  checkbox.checked = false;
+  checkbox.onchange();
+  client.command();
+  assert.deepEqual(commands, ['next']);
+  requests.shift().reject(new Error('request_timeout'));
+  await tick();
+  assert.equal(checkbox.checked, false);
+  client.command();
+  assert.deepEqual(commands, ['next']);
+});
+
+test('pause blocks immediately during an invitation request and failed resume remains paused', async t => {
+  const { $, client, guest, session, requests, commands, checkbox } = await host(t);
+  checkbox.checked = true;
+  checkbox.onchange();
+  guest.capabilities = ['next'];
+  client.publish();
+  requests.shift().resolve({});
+  await tick();
+  const invite = $('invite').onclick();
+  assert.equal($('pause').disabled, false);
+  const pause = $('pause').onclick();
+  client.command();
+  assert.deepEqual(commands, []);
+  assert.deepEqual(requests.map(r => r.type), ['invite', 'pause']);
+  session.paused = true;
+  client.publish();
+  requests.pop().resolve({});
+  await pause;
+  requests.shift().resolve({ token: 'secret', expiresAt: Date.now() + 60000 });
+  await invite;
+  assert.equal($('token').type, 'password');
+  assert.equal($('invitation').hidden, false);
+  const resume = $('pause').onclick();
+  session.paused = false;
+  client.publish();
+  client.command();
+  assert.deepEqual(commands, []);
+  requests.shift().reject(new Error('request_timeout'));
+  await resume;
+  client.command();
+  assert.deepEqual(commands, []);
+  assert.equal($('status').textContent, 'Contrôle suspendu');
+  client.publish('reconnecting');
+  assert.equal($('token').value, '');
+  assert.equal($('invitation').hidden, true);
+  await $('leave').onclick();
+  assert.equal($('status').textContent, 'Hors ligne');
+});

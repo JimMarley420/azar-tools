@@ -3,43 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Azar Remote — Session v2</title>
-<style>
-:root { color-scheme: light dark; font: 15px system-ui, sans-serif; }
-body { max-width: 720px; margin: 32px auto; padding: 0 20px; }
-h1 { font-size: 24px; margin-bottom: 8px; }
-section { border-top: 1px solid GrayText; padding: 18px 0; }
-button, input { font: inherit; padding: 8px; }
-input { box-sizing: border-box; width: 100%; margin: 6px 0; }
-input[type=checkbox] { width: auto; }
-button { margin: 5px 8px 5px 0; }
-article { margin: 12px 0; padding: 12px; border: 1px solid GrayText; border-radius: 6px; }
-label { display: block; }
-small { display: block; color: GrayText; }
-[hidden] { display: none !important; }
-</style>
+<title>Azar Remote — Session</title>
+<link rel="stylesheet" href="session-theme.css">
 </head>
 <body>
-<h1>Créer une session</h1>
-<p>Partagez les commandes de l’onglet Azar sélectionné uniquement avec les invités que vous autorisez.</p>
-<p id="status" role="status">Hors ligne</p>
-<section>
-<label for="endpoint">Serveur de développement</label>
-<input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false">
-<button id="create">Créer la session</button>
-<button id="leave" disabled>Terminer la session</button>
-</section>
-<section id="controls" hidden>
-<h2>Invitations</h2>
-<button id="invite">Générer une invitation</button>
-<input id="token" readonly aria-label="Invitation à usage unique">
-<button id="copy" disabled>Copier</button>
-<small id="expiry"></small>
-<h2>Permissions des invités</h2>
-<button id="pause">Suspendre le contrôle</button>
-<div id="members"></div>
-<p id="action" role="status"></p>
-</section>
+<header class="bar"><div class="bar-inner">
+  <div class="brand"><img src="icons/icon48.png" alt="">Azar Remote</div>
+  <div class="status" id="status" role="status" data-state="idle">Hors ligne</div>
+</div></header>
+<main class="workspace">
+  <div class="intro"><h1>Votre session</h1><p>Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
+  <div class="stack">
+    <section class="panel stack" aria-labelledby="setup-title">
+      <div class="section-head"><h2 id="setup-title">Connexion</h2><span id="target" class="status">Vérification de l’onglet…</span></div>
+      <p id="session-description">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
+      <div class="actions">
+        <button id="create" class="primary" disabled>Créer la session</button>
+        <button id="pause" hidden>Suspendre le contrôle</button>
+        <button id="leave" class="danger" hidden>Terminer la session</button>
+      </div>
+      <p id="feedback" class="feedback" role="status"></p>
+      <details><summary>Paramètres avancés</summary><div class="field">
+        <label for="endpoint">Adresse du serveur</label>
+        <input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false" autocomplete="off">
+        <small>Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
+      </div></details>
+    </section>
+    <div id="controls" class="columns" hidden>
+      <section class="panel stack" aria-labelledby="invite-title">
+        <h2 id="invite-title">Inviter quelqu’un</h2>
+        <p>Chaque invitation est valable pour une seule connexion. Partagez-la en privé.</p>
+        <button id="invite" class="primary">Générer une invitation</button>
+        <div id="invitation" class="stack" hidden>
+          <div class="field"><label for="token">Code d’invitation</label><input id="token" type="password" readonly autocomplete="off"></div>
+          <div class="actions"><button id="copy" disabled>Copier le code</button><button id="reveal">Afficher</button></div>
+          <small id="expiry"></small>
+        </div>
+      </section>
+      <section class="panel stack" aria-labelledby="guests-title">
+        <div class="section-head"><h2 id="guests-title">Invités et permissions</h2><small id="guest-count"></small></div>
+        <p>Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.</p>
+        <p id="empty-guests">Aucun invité pour le moment.</p>
+        <div id="members"></div>
+        <p id="action" class="feedback" role="status"></p>
+      </section>
+    </div>
+  </div>
+</main>
 <script src="session-client.js"></script>
 <script src="session-host.js"></script>
 </body>
