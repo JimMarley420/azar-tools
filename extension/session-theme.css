@@ -77,3 +77,7 @@ select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); backg
 
 .private-message { padding-top: 16px; border-top: 1px solid var(--line); }
 #private-message { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#spotify-track-query { overflow-wrap: anywhere; }
+#spotify-track-results { min-width: 0; width: 100%; }
+#spotify-track-link { color: var(--accent); }

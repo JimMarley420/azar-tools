@@ -608,7 +608,12 @@ test('track search requires a host gesture, and only a selected result can be qu
   await $('spotify-track-search').onclick();
   assert.equal(calls.length, 2);
   assert.equal(new URL(calls[1]).searchParams.get('q'), 'Song & Artist');
-  assert.equal($('spotify-track-results').children[0].textContent, 'Song <text> — Artist');
+  assert.equal($('spotify-track-results').children[1].textContent, 'Song <text> — Artist');
+  assert.equal($('spotify-request-accept').disabled, true);
+  assert.equal($('spotify-track-link').hidden, true);
+  $('spotify-track-results').value = uri;
+  $('spotify-track-results').onchange();
+  assert.equal($('spotify-request-accept').disabled, false);
   assert.equal($('spotify-track-link').href, 'https://open.spotify.com/track/' + 'a'.repeat(22));
   $('spotify-track-results').value = 'spotify:track:' + 'b'.repeat(22);
   await $('spotify-request-accept').onclick();
@@ -625,6 +630,8 @@ test('track search requires a host gesture, and only a selected result can be qu
   assert.equal(new URL(calls[2]).searchParams.get('uri'), uri);
   client.spotifyRequest('track', undefined, 'Another song');
   await $('spotify-track-search').onclick();
+  $('spotify-track-results').value = uri;
+  $('spotify-track-results').onchange();
   const stale = $('spotify-request-accept').onclick();
   const revoked = requests.shift();
   guest.capabilities = [];

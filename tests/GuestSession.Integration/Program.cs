@@ -208,6 +208,18 @@ try
         try
         {
             var joined = await WaitState(second, s => s.Status == "active");
+            await ExpectCode(() => second.RequestSpotifyTrackAsync("A & B"), "forbidden");
+            await host.Request("permissions", new { memberId = joined.MemberId, capabilities = new[] { "spotify_request" } });
+            await host.Request("spotify_ready", new { ready = true });
+            await WaitState(second, s => s.CanCommand("spotify_request"));
+            await second.RequestSpotifyTrackAsync("  A & B  ");
+            var track = await host.Next(m => m.GetProperty("type").GetString() == "command");
+            Check(track.GetProperty("action").GetString() == "spotify_request" &&
+                track.GetProperty("operation").GetString() == "track" &&
+                track.GetProperty("query").GetString() == "A & B" &&
+                track.GetProperty("memberId").GetString() == joined.MemberId, "Track proposal not relayed");
+            await host.Request("spotify_decide", new { memberId = joined.MemberId,
+                requestId = track.GetProperty("requestId").GetString(), accept = false });
             await second.LeaveAsync();
             var snap = await host.Request("snapshot");
             Check(!snap.GetProperty("session").GetProperty("members").EnumerateArray()

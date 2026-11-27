@@ -90,7 +90,7 @@
       const params = new URLSearchParams({ q: query.trim(), type: 'track', limit: '5' });
       const data = await this.#request('GET', '/search?' + params, true);
       if (!Array.isArray(data?.tracks?.items)) throw new Error('spotify_failed');
-      return data.tracks.items.slice(0, 5).filter(item => item && trackUri.test(item.uri) &&
+      return data.tracks.items.slice(0, 5).filter(item => item && typeof item.uri === 'string' && trackUri.test(item.uri) &&
         typeof item.name === 'string' && Array.isArray(item.artists) &&
         item.artists.every(artist => typeof artist?.name === 'string') &&
         item.is_local !== true && item.is_playable !== false).map(item => ({

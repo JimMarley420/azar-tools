@@ -3,6 +3,7 @@ const SessionLanguage = (() => {
   const strings = {
   "spotifyTrack": ["Proposition de morceau","Track request"],
   "spotifySearch": ["Rechercher sur Spotify","Search Spotify"],
+  "spotifySelectTrack": ["Sélectionner un morceau","Select a track"],
   "spotifyResults": ["Résultats Spotify","Spotify results"],
   "spotifyOpenTrack": ["Ouvrir le morceau sur Spotify","Open track on Spotify"],
   "spotifyQueue": ["Ajouter à la file","Add to queue"],

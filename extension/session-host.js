@@ -183,13 +183,17 @@
       const tracks = await pending;
       if (revision !== spotifyRevision || spotifyPending.values().next().value !== request || !canSpotifyRequest(request.memberId)) return;
       request.tracks = tracks;
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = t('spotifySelectTrack');
+      $('spotify-track-results').append(placeholder);
       for (const item of tracks) {
         const option = document.createElement('option');
         option.value = item.uri;
         option.textContent = item.name + ' — ' + item.artists;
         $('spotify-track-results').append(option);
       }
-      $('spotify-track-results').value = tracks[0]?.uri || '';
+      $('spotify-track-results').value = '';
       $('spotify-track-feedback').textContent = tracks.length ? '' : t('spotifyNoTracks');
     } catch (error) {
       if (revision !== spotifyRevision) return;
