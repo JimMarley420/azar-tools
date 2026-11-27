@@ -9,6 +9,7 @@ namespace azarSkip.UI;
 public partial class MainWindow : FluentWindow
 {
     private readonly MainViewModel _vm;
+    private bool _openingV2;
 
     public MainWindow()
     {
@@ -23,9 +24,18 @@ public partial class MainWindow : FluentWindow
 
     private async void OpenV2Session_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.IsConnecting) return;
-        await _vm.DisconnectCommand.ExecuteAsync(null);
-        new GuestSessionWindow { Owner = this }.ShowDialog();
+        if (_openingV2 || _vm.IsConnecting || _vm.DisconnectCommand.IsRunning) return;
+        _openingV2 = true;
+        try
+        {
+            await _vm.DisconnectCommand.ExecuteAsync(null);
+            new GuestSessionWindow { Owner = this }.ShowDialog();
+        }
+        catch (Exception)
+        {
+            System.Windows.MessageBox.Show(this, "Impossible d’ouvrir la session.", "Azar Remote");
+        }
+        finally { _openingV2 = false; }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)

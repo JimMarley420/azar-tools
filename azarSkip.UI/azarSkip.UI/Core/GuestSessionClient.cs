@@ -72,11 +72,14 @@ public sealed class GuestSessionClient
                     if (resumeToken is null)
                     {
                         resumeToken = response.GetProperty("resumeToken").GetString();
-                        if (string.IsNullOrEmpty(resumeToken)) throw new SessionProtocolException("invalid_response");
+                        if (resumeToken is not { Length: 64 } || !resumeToken.All(Uri.IsHexDigit))
+                            throw new SessionProtocolException("invalid_response");
                         invitation = string.Empty;
                     }
                     memberId = response.GetProperty("memberId").GetString();
                     var session = ReadSnapshot(response);
+                    if (memberId is null || !session.Members.Any(m => m.Id == memberId && m.Role == "guest" && m.Connected))
+                        throw new SessionProtocolException("invalid_response");
                     lock (_gate)
                     {
                         _active = connection;
@@ -94,7 +97,8 @@ public sealed class GuestSessionClient
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
                 catch (Exception ex) when (ex is SessionProtocolException or WebSocketException or IOException or OperationCanceledException or JsonException or InvalidOperationException or KeyNotFoundException)
                 {
-                    if (resumeToken is null)
+                    if (cancellation.IsCancellationRequested) break;
+                    if (resumeToken is null || ex is SessionProtocolException { Message: "invalid_response" })
                     {
                         failure = ex is SessionProtocolException protocol ? protocol.Message : "connection_failed";
                         break;
@@ -172,9 +176,17 @@ public sealed class GuestSessionClient
             await connection.RequestAsync("leave", null).ConfigureAwait(false);
     }
 
-    private static SessionSnapshot ReadSnapshot(JsonElement message) =>
-        message.GetProperty("session").Deserialize<SessionSnapshot>(Json)
-        ?? throw new SessionProtocolException("invalid_response");
+    private static SessionSnapshot ReadSnapshot(JsonElement message)
+    {
+        var snapshot = message.GetProperty("session").Deserialize<SessionSnapshot>(Json);
+        if (snapshot is null || string.IsNullOrEmpty(snapshot.Id) || snapshot.Members is null ||
+            snapshot.Members.Length > 9 ||
+            snapshot.Members.Any(m => m is null || string.IsNullOrEmpty(m.Id) || m.Capabilities is null ||
+                m.Role is not ("guest" or "host")) ||
+            snapshot.Members.Count(m => m.Role == "host") != 1)
+            throw new SessionProtocolException("invalid_response");
+        return snapshot;
+    }
 
     private sealed class Connection : IDisposable
     {

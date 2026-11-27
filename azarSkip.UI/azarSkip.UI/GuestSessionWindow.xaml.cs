@@ -12,6 +12,7 @@ public partial class GuestSessionWindow : Window
     private CancellationTokenSource? _lifetime;
     private Task? _run;
     private bool _busy;
+    private bool _leaving;
     private bool _closing;
     private bool _canClose;
 
@@ -59,7 +60,7 @@ public partial class GuestSessionWindow : Window
 
     private async void Command_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _closing || _client is not { } client || sender is not Button { Tag: string action }) return;
+        if (_busy || _leaving || _closing || _client is not { } client || sender is not Button { Tag: string action }) return;
         _busy = true;
         FeedbackText.Text = "";
         Render(client.State);
@@ -78,11 +79,15 @@ public partial class GuestSessionWindow : Window
     private async Task LeaveAsync()
     {
         if (_client is not { } client || _lifetime is not { } lifetime) return;
-        LeaveButton.IsEnabled = false;
+        if (_leaving) { if (_run is { } pending) await pending; return; }
+        _leaving = true;
+        Render(client.State);
         try { await client.LeaveAsync(); }
         catch (Exception) { FeedbackText.Text = "Déconnexion locale ; le serveur peut conserver brièvement la session."; }
         finally { if (_lifetime == lifetime) lifetime.Cancel(); }
-        if (_run is { } run) await run;
+        try { if (_run is { } run) await run; }
+        catch (Exception) { FeedbackText.Text = "Connexion interrompue."; }
+        finally { _leaving = false; Render(_client?.State ?? client.State); }
     }
 
     protected override async void OnClosing(CancelEventArgs e)
@@ -99,13 +104,13 @@ public partial class GuestSessionWindow : Window
     private void Render(GuestState state)
     {
         var idle = state.Status == "idle";
-        JoinButton.IsEnabled = idle && _run is null && !_closing;
+        JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing;
         EndpointBox.IsEnabled = idle && !_closing;
         InvitationBox.IsEnabled = idle && !_closing;
-        LeaveButton.IsEnabled = !idle && !_closing;
-        NextButton.IsEnabled = !_busy && !_closing && state.CanCommand("next");
-        StartButton.IsEnabled = !_busy && !_closing && state.CanCommand("start");
-        StopButton.IsEnabled = !_busy && !_closing && state.CanCommand("stop");
+        LeaveButton.IsEnabled = !idle && !_leaving && !_closing;
+        NextButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("next");
+        StartButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("start");
+        StopButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("stop");
         StatusText.Text = state.Error is { } error ? ErrorText(error) : state.Status switch
         {
             "connecting" => "Connexion…",
