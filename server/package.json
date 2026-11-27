@@ -8,7 +8,8 @@
     "restart": "pm2 restart ecosystem.config.js",
     "rebuild": "npm install",
     "start:local": "node server.js",
-    "test": "node --test tests/foundation.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "start:v2": "node v2/server.cjs"
   },
   "dependencies": {
     "dotenv": "^16.6.1",

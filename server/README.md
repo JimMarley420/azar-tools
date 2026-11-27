@@ -28,3 +28,7 @@ The older top-level `test-*.js` scripts are manual diagnostics; some target the 
 See [the client release plan](https://github.com/JimMarley420/azar-tools/blob/main/docs/v2-plan.md). The legacy protocol remains unchanged in this phase. The next phase must introduce independent session ownership, invitations, explicit capabilities, bounded resource usage and strict session isolation before public deployment. Review licensing and third-party permissions before publication.
 
 The current implementation is not a public API contract.
+
+## v2 development relay
+
+The separate loopback-only relay is available via `npm run start:v2`. See [the v2 protocol](v2/README.md) for its implemented contract. It is not yet compatible with the current clients.
