@@ -73,6 +73,7 @@
     $('overlay-copy').hidden = !overlayLink;
     $('overlay-cue').disabled = !available || !overlayWanted || !view.session?.overlayConnected || overlayCueBusy;
     $('overlay-stop').disabled = overlayStopping;
+    $('overlay-feedback').hidden = !$('overlay-feedback').textContent;
     $('overlay-status').textContent = t(overlayStopping ? 'overlayStopping' : overlayCreating ? 'overlayCreating' :
       view.session?.overlayConnected ? 'overlayConnected' : 'overlayWaiting');
   }
@@ -116,7 +117,7 @@
       if (revision === overlayRevision) $('overlay-feedback').textContent = t('overlayCopied');
     } catch {
       if (revision === overlayRevision) $('overlay-feedback').textContent = t('overlayFailed');
-    }
+    } finally { renderOverlay(); }
   };
   $('overlay-cue').onclick = async () => {
     if (!sessionAvailable() || !overlayWanted || !view.session?.overlayConnected || overlayCueBusy) return;

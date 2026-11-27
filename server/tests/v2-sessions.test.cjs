@@ -456,9 +456,8 @@ test('OBS uses a single-use read-only credential, isolated cues and a fixed per-
   await assert.rejects(connect('https://untrusted.example', '/v2/overlay'));
   assert.equal((await a.host.request('overlay_cue', { duration: 60000, color: 'white' })).type, 'result');
   assert.deepEqual(await viewerA.next(m => m.type === 'cue'), { type: 'cue' });
-  await b.host.request('overlay_cue');
-  assert.deepEqual(await viewerB.next(m => m.type === 'cue'), { type: 'cue' });
-  assert.equal(viewerB.inbox.length, 0);
+  assert.equal((await b.host.request('overlay_stop')).type, 'result');
+  assert.deepEqual(await viewerB.next(() => true), { type: 'clear' });
   assert.equal((await a.host.request('overlay_cue')).code, 'overlay_rate');
   const closedA = once(viewerA.ws, 'close', { signal: AbortSignal.timeout(3000) });
   await a.host.request('overlay_stop');
@@ -471,6 +470,8 @@ test('OBS uses a single-use read-only credential, isolated cues and a fixed per-
   time += 10000;
   assert.equal((await a.host.request('overlay_cue')).type, 'result');
   await viewer2.next(m => m.type === 'cue');
+  await a.host.next(m => m.type === 'session' && m.session.overlayConnected);
+  a.host.inbox.length = 0;
   const closed2 = once(viewer2.ws, 'close', { signal: AbortSignal.timeout(3000) });
   viewer2.ws.send(JSON.stringify({ type: 'create', id: 'illegal' }));
   assert.equal((await closed2)[0], 1008);
