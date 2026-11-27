@@ -17,7 +17,9 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   const bytes = Buffer.from('test fixture, not an executable');
   fs.writeFileSync(installer, bytes);
   const hash = crypto.createHash('sha256').update(bytes).digest('hex');
-  const receipt = { version, commit: 'a'.repeat(40), workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: '123', size: bytes.length, sha256: hash };
+  const receipt = { version, commit: 'a'.repeat(40), workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: '123', size: bytes.length, sha256: hash,
+    updateBaseUrl: 'https://updates.example/v2/',
+    updateKeySha256: crypto.createHash('sha256').update(publicKey.export({ format: 'der', type: 'spki' })).digest('hex') };
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   const key = at('test.pem'), preview = at('preview.json'), stable = at('stable.json');
   const read = file => {
@@ -26,6 +28,9 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
     assert.ok(crypto.verify('sha256', payload, { key: publicKey, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, Buffer.from(envelope.signature, 'base64')));
     return JSON.parse(payload);
   };
+  fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateKeySha256: null }));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /signing key/);
+  fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   fs.writeFileSync(installer, Buffer.from('different'));
   await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /differs/);
   assert.equal(fs.existsSync(preview), false);

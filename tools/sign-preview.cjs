@@ -71,9 +71,15 @@ async function signPreview(installer, keyPath, receiptPath, output) {
       !/^[1-9][0-9]*$/.test(String(receipt.job))) throw Error('Missing Windows candidate receipt');
   const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
   if (receipt.version !== version) throw Error('Receipt version does not match checkout');
+  const key = privateKey(keyPath);
+  const fingerprint = crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex');
+  if (receipt.updateKeySha256 !== fingerprint) throw Error('Candidate was not built for this update signing key');
+  const endpoint = new URL(receipt.updateBaseUrl);
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
   const file = await artifact(installer, version);
   sameArtifact(receipt, file);
-  writeSigned(output, privateKey(keyPath), 'preview', version, file);
+  writeSigned(output, key, 'preview', version, file);
 }
 async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output) {
   const key = privateKey(keyPath);

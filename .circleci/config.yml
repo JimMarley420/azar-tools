@@ -135,6 +135,13 @@ workflows:
     jobs:
       - validate-installer
 ) { throw 'Missing source commit' }
+            $KeyHash = $null
+            if ($env:V2UpdatePublicKey) {
+              $Sha = [Security.Cryptography.SHA256]::Create()
+              try {
+                $KeyHash = ([BitConverter]::ToString($Sha.ComputeHash([Convert]::FromBase64String($env:V2UpdatePublicKey)))).Replace('-', '').ToLowerInvariant()
+              } finally { $Sha.Dispose() }
+            }
             [ordered]@{
               version = $Version
               commit = $Commit
@@ -142,6 +149,8 @@ workflows:
               job = $env:CIRCLE_BUILD_NUM
               sha256 = (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash.ToLowerInvariant()
               size = (Get-Item -LiteralPath $Setup).Length
+              updateBaseUrl = $env:V2UpdateBaseUrl
+              updateKeySha256 = $KeyHash
             } | ConvertTo-Json | Set-Content dist/installer-artifacts/candidate.json -Encoding ASCII
       - store_artifacts:
           path: dist/installer-artifacts
