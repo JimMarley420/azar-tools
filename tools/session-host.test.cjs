@@ -70,7 +70,7 @@ async function host(t) {
     }
     async leave() { this.publish('idle'); }
     stop() { this.publish('idle'); }
-    command(action = 'next') { this.options.onCommand({ action, memberId: guest.id }); }
+    command(action = 'next', text) { this.options.onCommand({ action, memberId: guest.id, text }); }
   }
   const $ = load('session-host', {
     location: { search: '?tab=7' },
@@ -295,4 +295,45 @@ test('launcher saves only the selected language and applies it on next open', as
   assert.equal($('language').value, 'en');
   assert.equal($('open-session').textContent, 'Open session');
   assert.equal($('target-status').textContent, 'Azar tab selected.');
+});
+
+test('private messages are opt-in, displayed as text only and cleared on revocation or pause', async t => {
+  const { $, client, guest, session, requests, commands, row } = await host(t);
+  const text = '<img src=x onerror=alert(1)>';
+  client.command('message', text);
+  assert.equal($('private-message-panel').hidden, true);
+  const checkbox = row.children[2].children[3].children[0];
+  checkbox.checked = true;
+  checkbox.onchange();
+  guest.capabilities = ['message'];
+  client.publish();
+  client.command('message', text);
+  assert.equal($('private-message-panel').hidden, true);
+  requests.shift().resolve({});
+  await tick();
+  client.command('message', text);
+  assert.equal($('private-message').textContent, text);
+  assert.equal($('private-message-panel').hidden, false);
+  assert.deepEqual(commands, []);
+  $('dismiss-message').onclick();
+  assert.equal($('private-message-panel').hidden, true);
+  client.command('message', 'another');
+  checkbox.checked = false;
+  checkbox.onchange();
+  assert.equal($('private-message').textContent, '');
+  assert.equal($('private-message-panel').hidden, true);
+  requests.shift().reject(new Error('request_timeout'));
+  await tick();
+  client.command('message', text);
+  assert.equal($('private-message-panel').hidden, true);
+  checkbox.checked = true;
+  checkbox.onchange();
+  requests.shift().resolve({});
+  await tick();
+  client.command('message', text);
+  assert.equal($('private-message-panel').hidden, false);
+  session.paused = true;
+  client.publish();
+  assert.equal($('private-message').textContent, '');
+  assert.deepEqual(commands, []);
 });

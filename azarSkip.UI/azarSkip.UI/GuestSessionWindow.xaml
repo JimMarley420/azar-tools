@@ -96,6 +96,15 @@
         <Button x:Name="StopButton" Tag="stop" Content="{DynamicResource L_stop}" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="44" Margin="4,0,0,0" IsEnabled="False"/>
        </UniformGrid>
        <TextBlock x:Name="ControlHint" Style="{StaticResource BodyText}" FontSize="12" Margin="0,10,0,0"/>
+       <Border x:Name="MessagePanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,16,0,0" Visibility="Collapsed">
+        <StackPanel>
+         <TextBlock Text="{DynamicResource L_messageTitle}" Style="{StaticResource SectionHeading}"/>
+         <TextBlock Text="{DynamicResource L_messageHint}" Style="{StaticResource BodyText}" Margin="0,6,0,10"/>
+         <Label Content="{DynamicResource L_messageLabel}" Target="{Binding ElementName=MessageBox}" Foreground="{DynamicResource Ink}" Padding="0,0,0,4"/>
+         <TextBox x:Name="MessageBox" MaxLength="240" Padding="8" MinHeight="38" AutomationProperties.Name="{DynamicResource L_messageLabel}"/>
+         <Button x:Name="SendMessageButton" Content="{DynamicResource L_sendMessage}" Click="SendMessage_Click" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" HorizontalAlignment="Left" IsEnabled="False"/>
+        </StackPanel>
+       </Border>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">

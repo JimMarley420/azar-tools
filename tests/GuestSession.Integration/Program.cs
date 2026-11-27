@@ -151,6 +151,19 @@ try
         await host.Next(m => m.GetProperty("type").GetString() == "command");
         Console.WriteLine("PASS: automatic resume without command replay");
 
+        await ExpectCode(() => guest.SendMessageAsync("private"), "forbidden");
+        await host.Request("permissions", new { memberId, capabilities = new[] { "message" } });
+        await WaitState(guest, s => s.CanCommand("message"));
+        Check(guest.State.HasCapability("message") && !guest.State.CanCommand("next"), "Message grant incorrectly enables other controls");
+        await ExpectCode(() => guest.SendMessageAsync(" "), "invalid_text");
+        await guest.SendMessageAsync("private");
+        var privateMessage = await host.Next(m => m.GetProperty("type").GetString() == "command");
+        Check(privateMessage.GetProperty("action").GetString() == "message" &&
+            privateMessage.GetProperty("text").GetString() == "private", "Private message not relayed");
+        await host.Request("pause", new { paused = true });
+        await WaitState(guest, s => s.Session?.Paused == true);
+        await ExpectCode(() => guest.SendMessageAsync("paused"), "forbidden");
+        Console.WriteLine("PASS: optional private messages");
         await host.Request("revoke", new { memberId });
         await WaitState(guest, s => s.Status == "idle" && s.Error == "revoked");
         await run.WaitAsync(TimeSpan.FromSeconds(10));

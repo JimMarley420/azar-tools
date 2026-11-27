@@ -4,6 +4,13 @@ public static class SessionLanguage
 {
     private static readonly Dictionary<string, (string French, string English)> Strings = new()
     {
+        ["messageTitle"] = ("Message privé", "Private message"),
+        ["messageHint"] = ("Visible uniquement dans l’interface de l’hôte. Aucun envoi sur Azar.", "Visible only in the host workspace. Never posted to Azar."),
+        ["messageLabel"] = ("Message (240 caractères maximum)", "Message (240 characters maximum)"),
+        ["sendMessage"] = ("Envoyer", "Send"),
+        ["messageSent"] = ("Message transmis au relais.", "Message sent to the relay."),
+        ["invalidText"] = ("Saisissez un message de 1 à 240 caractères, sur une seule ligne.", "Enter a single-line message of 1 to 240 characters."),
+        ["messageRate"] = ("Attendez deux secondes entre les messages.", "Wait two seconds between messages."),
         ["sharedControl"] = ("Contrôle partagé", "Shared control"),
         ["settings"] = ("Paramètres", "Settings"),
         ["about"] = ("À propos", "About"),
