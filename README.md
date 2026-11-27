@@ -19,7 +19,23 @@ On Windows, install the .NET 10 SDK. From the repository root:
 dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
 ```
 
-To build an installer locally, install Inno Setup 6 and run `Installer/build.ps1` in PowerShell. Generated installers belong in `dist/` and must not be committed.
+### Private Windows preview
+
+Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShell:
+
+```powershell
+.\Installer\build-v2.ps1
+```
+
+The setup and SHA-256 checksum are generated under `dist/windows-v2`. The version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The legacy dialog is unavailable in the v2 distribution build (legacy code still compiles). The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
+
+The regular CI produces private Chromium and Windows ZIP previews. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
+
+```powershell
+.\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
+```
+
+The checksum is for integrity comparison, not publisher authentication. Authenticated update metadata, stable promotion and rollback are separate release gates. Generated installers belong in `dist/` and must not be committed.
 
 The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
 
