@@ -39,6 +39,7 @@ The relay binds to loopback; it is not configured for public internet access. A 
 | `azarSkip.UI/` | Windows guest, session transport, presentation and preferences |
 | `extension/` | Chromium host workspace, content scripts and local integrations |
 | `server/v2/` | Local relay, session authorization and OBS source |
+| `website/` | Static English and French landing pages |
 | `Installer/` | Windows installer, candidate build and smoke tests |
 | `tests/`, `server/tests/`, `tools/` | Integration tests, packaging and release verification |
 | `.circleci/`, `tools/auto-labeler/` | CI and repository automation |
@@ -75,6 +76,17 @@ Run `node tools/package-extension.cjs` from the repository root. The packaging c
 
 The [relay guide](../server/v2/README.md) covers local pairing and optional integrations. The original server repository retains its pre-monorepo history; server licensing remains a publication blocker.
 
+## Landing page
+
+Serve the static site from the repository root and open `http://localhost:8000/`. The French page is linked in the main navigation.
+
+```sh
+python3 -m http.server 8000 --directory website
+python3 .circleci/check_website.py
+```
+
+Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
+
 ## Validation
 
 Run from the repository root, with Node.js 22 and the .NET 10 SDK:
@@ -89,6 +101,6 @@ npm test --prefix server
 dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
 ```
 
-CircleCI reports `validate-extension`, `validate-server`, `validate-windows`, `validate-pr-title` and `validate-update-label`. Application validation is scoped to changed inputs on PRs; `main` and pipelines with `full-validation: true` run all application jobs. See [repository governance](governance.md). The Windows job builds the WPF application, exercises the guest transport against the real Node relay, checks update verification and inspects the distribution assembly. The optional `validate-installer` job runs on Windows. Cross-compilation and protocol tests are not a substitute for a real browser and desktop usability test.
+CircleCI reports `validate-extension`, `validate-server`, `validate-windows`, `validate-website`, `validate-pr-title` and `validate-update-label`. Application validation is scoped to changed inputs on PRs; `main` and pipelines with `full-validation: true` run all application jobs. See [repository governance](governance.md). The Windows job builds the WPF application, exercises the guest transport against the real Node relay, checks update verification and inspects the distribution assembly. The optional `validate-installer` job runs on Windows. Cross-compilation and protocol tests are not a substitute for a real browser and desktop usability test.
 
 Keep build outputs out of Git. Do not deploy or publish from a development branch. See the [release plan](v2-plan.md) and [publication blockers](publication-audit.md).

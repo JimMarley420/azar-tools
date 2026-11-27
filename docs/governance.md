@@ -12,7 +12,7 @@ After editing a title or label, rerun the affected checks (or rerun the workflow
 
 ## Validation scope
 
-All five check contexts remain independent. Application jobs stop before dependency installation and compilation when their inputs are unaffected. Chromium and Windows changes also run the relay tests; server, CI configuration, scope logic and unknown paths run all application jobs. Documentation and labeler-only changes run metadata and governance tests without application builds. The release-promotion tests and governance tests always run in validate-extension.
+The six check contexts run independently. Application jobs stop before dependency installation and compilation when their inputs are unaffected. Chromium and Windows changes also run the relay tests; server, CI configuration, scope logic and unknown paths run all application jobs. Website inputs run `validate-website` without application builds unless the PR also touches application inputs. The shared product icon also triggers Chromium and relay validation. Website-linked guides are checked for link validity. Other documentation and labeler-only changes run metadata and governance tests without application builds. The release-promotion tests and governance tests always run in validate-extension.
 
 Main, installer builds and pipelines triggered with `full-validation: true` run the full suite. Missing or inconsistent PR metadata also selects full validation. A not-applicable job logs its decision and produces no application artifact. Scope is determined from the exact open PR and both rename paths.
 

@@ -5,7 +5,10 @@ import subprocess
 import sys
 from check_pr import github, pages, matching_prs, changed_paths
 
-ALL = frozenset({"extension", "server", "windows"})
+APPLICATION = frozenset({"extension", "server", "windows"})
+ALL = APPLICATION | {"website"}
+WEBSITE_INPUTS = {".circleci/check_website.py", "docs/development.md",
+                  "server/v2/README.md", "extension/icons/icon128.png"}
 DOCUMENTATION = {
     "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE.txt",
     "Installer/updates.md", "server/README.md", "server/v2/README.md",
@@ -18,6 +21,10 @@ RELEASE_TOOLS = {"tools/sign-preview.cjs", "tools/release-promotion.test.cjs"}
 def lanes(paths):
     selected = set()
     for path in paths:
+        if path.startswith("website/") or path in WEBSITE_INPUTS:
+            selected.add("website")
+        if path.startswith("website/") or path == ".circleci/check_website.py":
+            continue
         if (path in DOCUMENTATION or path in GOVERNANCE or path in RELEASE_TOOLS
                 or path.startswith((".github/ISSUE_TEMPLATE/", "tools/auto-labeler/"))
                 or (path.startswith("docs/") and path.endswith(".md"))):
@@ -29,7 +36,7 @@ def lanes(paths):
         elif path.startswith(("azarSkip.UI/", "Installer/", "tests/GuestSession.Integration/")):
             selected.update(("windows", "server"))
         elif path.startswith("server/"):
-            return ALL
+            selected.update(APPLICATION)
         else:
             return ALL
     return frozenset(selected)
