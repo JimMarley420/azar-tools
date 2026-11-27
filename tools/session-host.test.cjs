@@ -463,10 +463,20 @@ test('Spotify host controls are opt-in and authorization is discarded on pause',
   client.publish();
   requests.shift().resolve({});
   await pause;
+  // A local pause remains authoritative until the host explicitly resumes.
+  assert.equal($('spotify-connect').disabled, true);
+  const resume = $('pause').onclick();
+  assert.equal(requests[0].type, 'pause');
+  assert.equal(requests[0].payload.paused, false);
   session.paused = false;
   client.publish();
+  assert.equal($('spotify-connect').disabled, true);
+  assert.equal($('spotify-player').hidden, true);
+  requests.shift().resolve({});
+  await resume;
   assert.equal($('spotify-player').hidden, true);
   assert.equal($('spotify-connect').disabled, false);
+  assert.equal(calls.length, 2);
   await $('leave').onclick();
   assert.equal($('spotify-settings').hidden, true);
 });
