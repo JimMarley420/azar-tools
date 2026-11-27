@@ -24,24 +24,11 @@ The regular CI produces private Chromium and Windows ZIP previews. For an actual
 
 The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and saves a verified installer without executing it. [Release trust and promotion](../Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
 
-The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
+## Chromium package
 
-```sh
-node tools/check-extension.cjs
-node tools/package-extension.cjs
-```
+Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension; disable any separate legacy installation. The archived legacy manifest and scripts are excluded from the package.
 
-Load `dist/extension-v2` as an unpacked extension. The packaging command requires a fresh output directory. Disable the previously installed legacy extension before testing v2. Legacy source is retained for private maintenance, with its original configuration archived as `extension/manifest.legacy.json`; it is excluded from the v2 package.
-
-Run the server's local integration tests with Node.js 22:
-
-```sh
-cd server
-npm ci
-npm test
-```
-
-See [server setup](../server/README.md) for details. A normal checkout contains all source components; no submodule setup is needed. The original server repository retains the pre-monorepo history. The Apache license statement below applies to the original client and extension; server licensing must be confirmed before public distribution.
+The [relay guide](../server/v2/README.md) covers local pairing and optional integrations. The original server repository retains its pre-monorepo history; server licensing remains a publication blocker.
 
 ## Validation
 
