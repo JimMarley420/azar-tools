@@ -139,7 +139,8 @@
         try { await this.open('resume', { token }); }
         catch (error) {
           if (this.resumeToken !== token) return;
-          if (error.message === 'invalid_resume') { this.stop('resume_expired'); return; }
+          // The previous socket may still be considered active by the relay.
+          // Retry within the original deadline; never create a new membership.
           const failed = this.socket;
           this.socket = null;
           failed?.close();
