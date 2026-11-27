@@ -21,6 +21,13 @@ public partial class MainWindow : FluentWindow
         Loaded += OnLoaded;
     }
 
+    private async void OpenV2Session_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm.IsConnecting) return;
+        await _vm.DisconnectCommand.ExecuteAsync(null);
+        new GuestSessionWindow { Owner = this }.ShowDialog();
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         await UpdateChecker.CheckAndPromptAsync(this);
