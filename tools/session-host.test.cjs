@@ -27,6 +27,13 @@ function load(name, context) {
   const html = fs.readFileSync(path.join(extension, name + '.html'), 'utf8');
   const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], element()]));
   if (ids.has('endpoint')) ids.get('endpoint').value = 'ws://127.0.0.1:4051/v2';
+  const translated = [...html.matchAll(/<([a-z][a-z0-9]*)\b([^<>]*data-i18n="([^"]+)"[^<>]*)>([^<]+)<\/\1>/g)].map(match => {
+    const id = match[2].match(/\bid="([^"]+)"/)?.[1];
+    const node = id ? ids.get(id) : element();
+    node.dataset.i18n = match[3];
+    node.textContent = match[4];
+    return node;
+  });
   const document = {
     getElementById(id) {
       assert.ok(ids.has(id), 'Unknown element: ' + id);
@@ -34,7 +41,7 @@ function load(name, context) {
     },
     createElement: element,
     documentElement: {},
-    querySelectorAll() { return []; },
+    querySelectorAll(selector) { assert.equal(selector, '[data-i18n]'); return translated; },
   };
   const sandbox = vm.createContext({ document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
   vm.runInContext(fs.readFileSync(path.join(extension, 'session-language.js'), 'utf8'), sandbox);
@@ -239,6 +246,8 @@ test('English host state and guide preserve French fallback on invalid settings'
     });
     await tick();
     assert.equal($('status').textContent, expected);
+    assert.equal($('guide-title').textContent, language === 'en' ? 'First session' : 'Première session');
+    assert.equal($('create').textContent, language === 'en' ? 'Create session' : 'Créer la session');
     assert.equal($('target').textContent, language === 'en' ? 'Azar tab selected' : 'Onglet Azar sélectionné');
     assert.equal($('create').disabled, false);
   }
@@ -257,4 +266,33 @@ test('all static translation references resolve in both languages', () => {
       }
     }
   }
+});
+
+test('launcher saves only the selected language and applies it on next open', async () => {
+  const stored = {};
+  const writes = [];
+  let reloads = 0;
+  const context = {
+    location: { reload() { reloads++; } },
+    window: { close() {} },
+    chrome: {
+      tabs: { async query() { return [{ id: 7, url: 'https://azarlive.com/' }]; } },
+      storage: { local: {
+        async get(key) { return { [key]: stored[key] }; },
+        async set(values) { writes.push(JSON.parse(JSON.stringify(values))); Object.assign(stored, values); },
+      } },
+    },
+  };
+  let $ = load('launcher', context);
+  await tick();
+  assert.equal($('language').value, 'fr');
+  $('language').value = 'en';
+  await $('language').onchange();
+  assert.equal(reloads, 1);
+  assert.deepEqual(writes, [{ v2Language: 'en' }]);
+  $ = load('launcher', context);
+  await tick();
+  assert.equal($('language').value, 'en');
+  assert.equal($('open-session').textContent, 'Open session');
+  assert.equal($('target-status').textContent, 'Azar tab selected.');
 });
