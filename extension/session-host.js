@@ -26,6 +26,116 @@
   function sessionAvailable() {
     return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
   }
+  let overlayWanted = false, overlayCreating = false, overlayStopping = false, overlayCueBusy = false;
+  let overlayRevision = 0, overlayLink = '', overlayTimer = null;
+  function overlayEndpoint() {
+    try {
+      const url = new URL($('endpoint').value.trim());
+      if (url.protocol !== 'ws:' || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.pathname !== '/v2') return null;
+      return 'http://' + url.host + '/v2/overlay';
+    } catch { return null; }
+  }
+  function clearOverlayLink() {
+    clearTimeout(overlayTimer);
+    overlayTimer = null;
+    overlayLink = '';
+  }
+  function disableOverlay() {
+    if (!overlayWanted) return;
+    const revision = ++overlayRevision;
+    const current = client;
+    overlayWanted = overlayCreating = overlayCueBusy = false;
+    clearOverlayLink();
+    $('overlay-feedback').textContent = '';
+    if (view.state !== 'active' || !current) return;
+    overlayStopping = true;
+    current.request('overlay_stop').catch(() => {
+      if (current === client && view.state === 'active') current.stop('disconnected');
+    }).finally(() => {
+      if (revision === overlayRevision) {
+        overlayStopping = false;
+        renderOverlay();
+      }
+    });
+  }
+  function renderOverlay() {
+    const available = sessionAvailable() && !!overlayEndpoint();
+    if (!available) disableOverlay();
+    if (overlayWanted && !overlayCreating && !view.session?.overlayEnabled) {
+      overlayWanted = false;
+      clearOverlayLink();
+      $('overlay-feedback').textContent = t('overlayEnded');
+    }
+    if (view.session?.overlayConnected) clearOverlayLink();
+    $('overlay-settings').hidden = !available;
+    $('overlay-enable').disabled = overlayWanted || overlayStopping;
+    $('overlay-active').hidden = !overlayWanted && !overlayStopping;
+    $('overlay-copy').hidden = !overlayLink;
+    $('overlay-cue').disabled = !available || !overlayWanted || !view.session?.overlayConnected || overlayCueBusy;
+    $('overlay-stop').disabled = overlayStopping;
+    $('overlay-feedback').hidden = !$('overlay-feedback').textContent;
+    $('overlay-status').textContent = t(overlayStopping ? 'overlayStopping' : overlayCreating ? 'overlayCreating' :
+      view.session?.overlayConnected ? 'overlayConnected' : 'overlayWaiting');
+  }
+  $('overlay-enable').onclick = async () => {
+    const endpoint = overlayEndpoint();
+    if (!sessionAvailable() || !endpoint || overlayWanted || overlayStopping) return;
+    const revision = ++overlayRevision;
+    overlayWanted = overlayCreating = true;
+    $('overlay-feedback').textContent = '';
+    renderOverlay();
+    try {
+      const result = await client.request('overlay_create');
+      if (revision !== overlayRevision || !sessionAvailable()) return;
+      if (typeof result.token !== 'string' || !/^[a-f0-9]{64}$/.test(result.token) ||
+          !Number.isFinite(result.expiresAt) || result.expiresAt <= Date.now()) {
+        disableOverlay();
+        $('overlay-feedback').textContent = t('overlayFailed');
+        return;
+      }
+      overlayLink = endpoint + '#' + result.token;
+      overlayTimer = setTimeout(() => {
+        if (revision !== overlayRevision) return;
+        clearOverlayLink();
+        renderOverlay();
+      }, Math.max(0, Math.min(300000, result.expiresAt - Date.now())));
+    } catch {
+      if (revision === overlayRevision) {
+        disableOverlay();
+        $('overlay-feedback').textContent = t('overlayFailed');
+      }
+    } finally {
+      if (revision === overlayRevision) overlayCreating = false;
+      renderOverlay();
+    }
+  };
+  $('overlay-copy').onclick = async () => {
+    if (!sessionAvailable() || !overlayWanted || !overlayLink) return;
+    const revision = overlayRevision;
+    try {
+      await navigator.clipboard.writeText(overlayLink);
+      if (revision === overlayRevision) $('overlay-feedback').textContent = t('overlayCopied');
+    } catch {
+      if (revision === overlayRevision) $('overlay-feedback').textContent = t('overlayFailed');
+    } finally { renderOverlay(); }
+  };
+  $('overlay-cue').onclick = async () => {
+    if (!sessionAvailable() || !overlayWanted || !view.session?.overlayConnected || overlayCueBusy) return;
+    const revision = overlayRevision;
+    overlayCueBusy = true;
+    $('overlay-feedback').textContent = '';
+    renderOverlay();
+    try {
+      await client.request('overlay_cue');
+      if (revision === overlayRevision) $('overlay-feedback').textContent = t('overlaySent');
+    } catch (error) {
+      if (revision === overlayRevision) $('overlay-feedback').textContent = t(error.message === 'overlay_rate' ? 'overlayRate' : 'overlayFailed');
+    } finally {
+      if (revision === overlayRevision) overlayCueBusy = false;
+      renderOverlay();
+    }
+  };
+  $('overlay-stop').onclick = () => { disableOverlay(); renderOverlay(); };
   let audioState = 'idle', audioSequence = 0, audioExpected = 0;
   let audioOutputs = [], audioTimer = null;
   const audioErrors = {
@@ -552,6 +662,7 @@
     }
     renderSpotify();
     renderAudio();
+    renderOverlay();
     renderGuests(active);
     renderSpeech();
   }
@@ -722,7 +833,7 @@
   $('dismiss-guide').onclick = () => setGuideDismissed(true);
   $('show-guide').onclick = () => setGuideDismissed(false);
   loadGuide();
-  window.addEventListener('pagehide', () => { resetSpotify(); clearPrivateMessage(); closePort(); client?.stop(); });
+  window.addEventListener('pagehide', () => { disableOverlay(); resetSpotify(); clearPrivateMessage(); closePort(); client?.stop(); });
   clearPrivateMessage();
   render();
   verifyTarget().then(() => {

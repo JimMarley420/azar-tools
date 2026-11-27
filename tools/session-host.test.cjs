@@ -58,7 +58,7 @@ function load(name, context) {
 async function host(t, speechWindow = {}, spotifyContext = {}) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, spotifyReady: false, members: [guest] };
-  const requests = [], commands = [], audio = [];
+  const requests = [], commands = [], audio = [], clipboard = [];
   const port = {
     onDisconnect: event(), onMessage: event(),
     postMessage: msg => msg.type === 'command' ? commands.push(msg.action) : audio.push(msg),
@@ -89,7 +89,7 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
   const $ = load('session-host', {
     location: { search: '?tab=7' },
     window: { addEventListener() {}, ...speechWindow },
-    navigator: { clipboard: { async writeText() {} } },
+    navigator: { clipboard: { async writeText(value) { clipboard.push(value); } } },
     chrome: {
       tabs: {
         async get(id) { assert.equal(id, 7); return { url: 'https://azarlive.com/' }; },
@@ -108,7 +108,7 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
   // The first guest's first checkbox represents the next action.
   const row = $('members').children[0];
   const checkbox = row.children[2].children[0].children[0];
-  return { $, client, guest, session, requests, commands, row, checkbox, audio, port };
+  return { $, client, guest, session, requests, commands, row, checkbox, audio, port, clipboard };
 }
 
 test('launcher rejects unrelated sites and opens the selected Azar tab', async () => {
@@ -708,4 +708,48 @@ test('audio stop invalidates late route replies and restoration failure is not r
   assert.equal(retry.type, 'audio_stop');
   port.onMessage.emit({ type: 'audio_result', id: retry.id });
   assert.equal($('audio-active').hidden, true);
+});
+
+test('OBS is opt-in, cue is host-only, and pause invalidates the source without replay', async t => {
+  const { $, client, session, requests, clipboard, commands } = await host(t);
+  assert.equal($('overlay-active').hidden, true);
+  await $('overlay-cue').onclick();
+  assert.deepEqual(requests, []);
+  const enable = $('overlay-enable').onclick();
+  assert.equal(requests[0].type, 'overlay_create');
+  session.overlayEnabled = true;
+  client.publish();
+  requests.shift().resolve({ token: 'a'.repeat(64), expiresAt: Date.now() + 300000 });
+  await enable;
+  assert.equal($('overlay-cue').disabled, true);
+  await $('overlay-copy').onclick();
+  assert.equal(clipboard[0], 'http://127.0.0.1:4051/v2/overlay#' + 'a'.repeat(64));
+  session.overlayConnected = true;
+  client.publish();
+  assert.equal($('overlay-copy').hidden, true);
+  assert.equal($('overlay-cue').disabled, false);
+  const cue = $('overlay-cue').onclick();
+  assert.equal(requests[0].type, 'overlay_cue');
+  requests.shift().resolve({});
+  await cue;
+  client.command('overlay_cue');
+  assert.deepEqual(commands, []);
+  const pause = $('pause').onclick();
+  assert.equal(requests[0].type, 'overlay_stop');
+  assert.equal(requests[1].type, 'pause');
+  session.overlayEnabled = session.overlayConnected = false;
+  session.paused = true;
+  client.publish();
+  requests.shift().resolve({});
+  requests.shift().resolve({});
+  await pause;
+  await tick();
+  assert.equal($('overlay-active').hidden, true);
+  const resume = $('pause').onclick();
+  session.paused = false;
+  client.publish();
+  requests.shift().resolve({});
+  await resume;
+  assert.deepEqual(requests, []);
+  assert.equal($('overlay-active').hidden, true);
 });

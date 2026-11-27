@@ -39,6 +39,10 @@
         <div class="actions"><button id="show-guide" disabled data-i18n="reviewGuide">Revoir le guide de démarrage</button></div>
         <label id="speech-option" hidden><input type="checkbox" id="speech-enabled" disabled> <span data-i18n="speechEnable">Lecture vocale locale</span></label>
         <small id="speech-hint" hidden data-i18n="speechHint">Lecture manuelle des messages privés, avec une voix installée sur votre appareil.</small>
+        <details id="overlay-settings" hidden><summary data-i18n="overlayTitle">Overlay OBS</summary><div class="field">
+          <small data-i18n="overlayConsent">Affichez un signal discret dans OBS. Informez les personnes concernées avant de l’activer. Aucun flash intense ou répété.</small>
+          <button id="overlay-enable" data-i18n="overlayEnable">Créer une source OBS</button>
+        </div></details>
         <details id="audio-settings" hidden><summary data-i18n="audioTitle">Sortie audio de l’onglet</summary><div class="field">
           <small data-i18n="audioConsent">Modifiez uniquement la sortie locale des médias actuels de l’onglet Azar. Choisissez un périphérique d’écoute privé ; ne transmettez pas le son sans accord.</small>
           <button id="audio-enable" data-i18n="audioEnable">Choisir une sortie audio</button>
@@ -59,6 +63,19 @@
       </div></details>
       <p id="guide-feedback" class="feedback" role="status"></p>
     </section>
+    <section id="overlay-active" class="panel stack" hidden aria-labelledby="overlay-title">
+      <div class="section-head">
+        <h2 id="overlay-title" data-i18n="overlayTitle">Overlay OBS</h2>
+        <button id="overlay-stop" class="danger" data-i18n="overlayStop">Désactiver</button>
+      </div>
+      <p id="overlay-status" role="status"></p>
+      <p data-i18n="overlayHint">Ajoutez le lien comme source navigateur dans OBS. Le lien est à usage unique et expire après cinq minutes.</p>
+      <div class="actions">
+        <button id="overlay-copy" hidden data-i18n="overlayCopy">Copier le lien privé</button>
+        <button id="overlay-cue" disabled data-i18n="overlayCue">Signal visuel</button>
+      </div>
+    </section>
+    <p id="overlay-feedback" class="feedback" role="status"></p>
     <section id="audio-active" class="panel stack" hidden aria-labelledby="audio-active-title">
       <div class="section-head">
         <h2 id="audio-active-title" data-i18n="audioTitle">Sortie audio de l’onglet</h2>
