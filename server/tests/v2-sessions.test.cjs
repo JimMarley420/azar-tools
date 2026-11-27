@@ -11,8 +11,8 @@ async function fixture(t, options = {}) {
   const url = 'ws://127.0.0.1:' + app.address().port + '/v2';
   const clients = [];
   t.after(() => clients.forEach(ws => ws.terminate()));
-  return async (origin) => {
-    const ws = new WebSocket(url, origin ? { origin } : {});
+  return async (origin, endpoint = '/v2') => {
+    const ws = new WebSocket(new URL(endpoint, url), origin ? { origin } : {});
     clients.push(ws);
     const inbox = [];
     let wake;
@@ -420,4 +420,116 @@ test('track requests carry bounded text only to the host and share the Spotify a
   const third = await a.host.next(m => m.action === 'spotify_request');
   await a.host.request('permissions', { memberId, capabilities: [] });
   assert.equal((await a.host.request('spotify_decide', { memberId, requestId: third.requestId, accept: true })).code, 'spotify_request_gone');
+});
+
+async function attachOverlay(connect, host, token) {
+  const origin = new URL(host.ws.url);
+  origin.protocol = 'http:';
+  const viewer = await connect(origin.origin, '/v2/overlay');
+  viewer.ws.send(JSON.stringify({ type: 'attach', token }));
+  return viewer;
+}
+
+test('OBS uses a single-use read-only credential, isolated cues and a fixed per-room rate limit', async t => {
+  let time = 100000;
+  const connect = await fixture(t, { now: () => time });
+  const a = await pair(connect), b = await pair(connect);
+  assert.equal((await a.guest.request('overlay_create')).code, 'forbidden');
+  assert.equal((await a.guest.request('overlay_cue')).code, 'forbidden');
+  assert.equal((await a.guest.request('overlay_stop')).code, 'forbidden');
+  assert.equal((await a.host.request('overlay_cue')).code, 'overlay_unavailable');
+  const keyA = await a.host.request('overlay_create');
+  const keyB = await b.host.request('overlay_create');
+  assert.match(keyA.token, /^[a-f0-9]{64}$/);
+  assert.notEqual(keyA.token, keyB.token);
+  assert.equal(keyA.expiresAt, time + 300000);
+  const viewerA = await attachOverlay(connect, a.host, keyA.token);
+  const viewerB = await attachOverlay(connect, b.host, keyB.token);
+  assert.deepEqual(await viewerA.next(m => m.type === 'ready'), { type: 'ready' });
+  await viewerB.next(m => m.type === 'ready');
+  const snap = await a.guest.request('snapshot');
+  assert.equal(snap.session.overlayConnected, true);
+  assert.equal(JSON.stringify(snap).includes(keyA.token), false);
+  assert.equal(viewerA.inbox.length, 0);
+  const replay = await attachOverlay(connect, a.host, keyA.token);
+  assert.equal((await once(replay.ws, 'close', { signal: AbortSignal.timeout(3000) }))[0], 1008);
+  await assert.rejects(connect('https://untrusted.example', '/v2/overlay'));
+  assert.equal((await a.host.request('overlay_cue', { duration: 60000, color: 'white' })).type, 'result');
+  assert.deepEqual(await viewerA.next(m => m.type === 'cue'), { type: 'cue' });
+  await b.host.request('overlay_cue');
+  assert.deepEqual(await viewerB.next(m => m.type === 'cue'), { type: 'cue' });
+  assert.equal(viewerB.inbox.length, 0);
+  assert.equal((await a.host.request('overlay_cue')).code, 'overlay_rate');
+  const closedA = once(viewerA.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  await a.host.request('overlay_stop');
+  assert.deepEqual(await viewerA.next(m => m.type === 'clear'), { type: 'clear' });
+  await closedA;
+  const key2 = await a.host.request('overlay_create');
+  const viewer2 = await attachOverlay(connect, a.host, key2.token);
+  await viewer2.next(m => m.type === 'ready');
+  assert.equal((await a.host.request('overlay_cue')).code, 'overlay_rate');
+  time += 10000;
+  assert.equal((await a.host.request('overlay_cue')).type, 'result');
+  await viewer2.next(m => m.type === 'cue');
+  const closed2 = once(viewer2.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  viewer2.ws.send(JSON.stringify({ type: 'create', id: 'illegal' }));
+  assert.equal((await closed2)[0], 1008);
+  await a.host.next(m => m.type === 'session' && !m.session.overlayEnabled);
+  assert.equal((await a.host.request('snapshot')).session.overlayConnected, false);
+});
+
+test('OBS pairing expires and is invalidated by pause, host suspension and session expiry', async t => {
+  let time = 100000;
+  const connect = await fixture(t, { now: () => time, sessionTtlMs: 600000 });
+  const a = await pair(connect);
+  let key = await a.host.request('overlay_create');
+  time += 300001;
+  const expired = await attachOverlay(connect, a.host, key.token);
+  assert.equal((await once(expired.ws, 'close', { signal: AbortSignal.timeout(3000) }))[0], 1008);
+  key = await a.host.request('overlay_create');
+  let viewer = await attachOverlay(connect, a.host, key.token);
+  await viewer.next(m => m.type === 'ready');
+  let closed = once(viewer.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  await a.host.request('pause', { paused: true });
+  await viewer.next(m => m.type === 'clear');
+  await closed;
+  assert.equal((await a.host.request('overlay_create')).code, 'paused');
+  await a.host.request('pause', { paused: false });
+  assert.equal((await a.host.request('overlay_cue')).code, 'overlay_unavailable');
+  key = await a.host.request('overlay_create');
+  viewer = await attachOverlay(connect, a.host, key.token);
+  await viewer.next(m => m.type === 'ready');
+  closed = once(viewer.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  a.host.ws.close();
+  await viewer.next(m => m.type === 'clear');
+  await closed;
+  await a.guest.next(m => m.type === 'session' && m.session.members.some(x => x.role === 'host' && !x.connected));
+  const replacement = await connect();
+  const resumed = await replacement.request('resume', { token: a.created.resumeToken });
+  assert.equal(resumed.session.overlayEnabled, false);
+  key = await replacement.request('overlay_create');
+  viewer = await attachOverlay(connect, replacement, key.token);
+  await viewer.next(m => m.type === 'ready');
+  closed = once(viewer.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  time += 300000;
+  assert.equal((await replacement.request('overlay_cue')).code, 'not_joined');
+  await viewer.next(m => m.type === 'clear');
+  await closed;
+});
+
+test('OBS source HTTP serves static credential-free content with restrictive headers', async t => {
+  const connect = await fixture(t);
+  const a = await pair(connect);
+  const url = new URL(a.host.ws.url);
+  url.protocol = 'http:';
+  const response = await fetch(new URL('/v2/overlay', url));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.match(await response.text(), /<div id="cue" aria-hidden="true" hidden>/);
+  const script = await fetch(new URL('/v2/overlay.js', url));
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type'), /javascript/);
+  assert.equal((await fetch(new URL('/v2/overlay?token=secret', url))).status, 404);
 });

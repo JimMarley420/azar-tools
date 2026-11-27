@@ -302,6 +302,7 @@ function createServer({
     ws.on('pong', () => { viewer.alive = true; });
     ws.on('error', () => ws.terminate());
     ws.on('message', (raw, binary) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
       if (viewer.room || binary) { ws.close(1008, 'Read only'); return; }
       let msg;
       try { msg = JSON.parse(raw.toString()); } catch { ws.close(1008, 'Invalid authorization'); return; }

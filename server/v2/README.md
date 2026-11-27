@@ -19,9 +19,12 @@ WebSocket path: `/v2`. Text JSON requests carry a caller-generated string `id` a
 | command | action (next/start/stop/message/spotify_request), text for message, operation for Spotify, query for track proposals | guest with explicit capability |
 | spotify_ready | ready (boolean) | host |
 | spotify_decide | memberId, requestId, accept (boolean) | host |
+| overlay_create | none | host |
+| overlay_stop | none | host |
+| overlay_cue | none | host |
 | leave | none | member |
 
-Create and join return memberId, session and resumeToken. Resume returns the original memberId and current session. The opaque resume credential is a secret scoped to one membership; keep it in protected local storage or memory, never in URLs or logs. It is reusable only after that member disconnects, and is invalidated by explicit leave, revocation, expiry or session termination. Invite returns a single-use secret token and expiresAt (Unix milliseconds). Session snapshots contain an id, paused, spotifyReady and members (id, role, connected, capabilities). The server derives membership from the connection, never from a supplied sessionId or role. Guests begin with no capabilities.
+Create and join return memberId, session and resumeToken. Resume returns the original memberId and current session. The opaque resume credential is a secret scoped to one membership; keep it in protected local storage or memory, never in URLs or logs. It is reusable only after that member disconnects, and is invalidated by explicit leave, revocation, expiry or session termination. Invite returns a single-use secret token and expiresAt (Unix milliseconds). Session snapshots contain an id, paused, spotifyReady, overlayEnabled, overlayConnected and members (id, role, connected, capabilities). The server derives membership from the connection, never from a supplied sessionId or role. Guests begin with no capabilities.
 
 Events: session (updated snapshot), command (action and memberId, host only), revoked, session_closed. A successful command reply means the relay queued an event, not that a host performed the action. The Windows guest reports relay acknowledgement only; it does not claim third-party execution.
 
