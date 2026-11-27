@@ -14,6 +14,15 @@
 <main class="workspace">
   <div class="intro"><h1>Votre session</h1><p>Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
   <div class="stack">
+    <section id="guide" class="panel stack" aria-labelledby="guide-title" hidden>
+      <h2 id="guide-title">Première session</h2>
+      <ol class="guide-steps">
+        <li>Créez une session depuis cet onglet.</li>
+        <li>Générez une invitation et partagez-la en privé avec votre ami.</li>
+        <li>Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.</li>
+      </ol>
+      <div class="actions"><button id="dismiss-guide" disabled>Compris</button></div>
+    </section>
     <section class="panel stack" aria-labelledby="setup-title">
       <div class="section-head"><h2 id="setup-title">Connexion</h2><span id="target" class="status">Vérification de l’onglet…</span></div>
       <p id="session-description">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
@@ -27,6 +36,8 @@
         <label for="endpoint">Adresse du serveur</label>
         <input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false" autocomplete="off">
         <small>Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
+        <div class="actions"><button id="show-guide" disabled>Revoir le guide de démarrage</button></div>
+        <p id="guide-feedback" class="feedback" role="status"></p>
       </div></details>
     </section>
     <div id="controls" class="columns" hidden>

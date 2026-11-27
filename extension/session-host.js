@@ -247,6 +247,38 @@
       message = errorText(error.message);
     } finally { pauseBusy = false; render(); }
   };
+  const guideKey = 'v2GuideDismissed';
+  function setGuideBusy(value) {
+    $('dismiss-guide').disabled = value;
+    $('show-guide').disabled = value;
+  }
+  async function loadGuide() {
+    setGuideBusy(true);
+    try {
+      const settings = await chrome.storage.local.get(guideKey);
+      $('guide').hidden = settings[guideKey] === true;
+    } catch {
+      $('guide').hidden = false;
+      $('guide-feedback').textContent = 'Impossible de lire les préférences.';
+    } finally {
+      setGuideBusy(false);
+    }
+  }
+  async function setGuideDismissed(dismissed) {
+    setGuideBusy(true);
+    $('guide').hidden = dismissed;
+    $('guide-feedback').textContent = '';
+    try {
+      await chrome.storage.local.set({ [guideKey]: dismissed });
+    } catch {
+      $('guide-feedback').textContent = 'Impossible d’enregistrer cette préférence.';
+    } finally {
+      setGuideBusy(false);
+    }
+  }
+  $('dismiss-guide').onclick = () => setGuideDismissed(true);
+  $('show-guide').onclick = () => setGuideDismissed(false);
+  loadGuide();
   window.addEventListener('pagehide', () => { closePort(); client?.stop(); });
   render();
   verifyTarget().then(() => {

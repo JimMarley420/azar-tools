@@ -38,6 +38,34 @@ foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example
 }
 Console.WriteLine("PASS: endpoint validation");
 
+var preferencesDirectory = Path.Combine(Path.GetTempPath(), "azar-preferences-" + Guid.NewGuid().ToString("N"));
+var preferencesPath = Path.Combine(preferencesDirectory, "preferences.json");
+try
+{
+    var defaults = SessionPreferences.Load(preferencesPath, out var loadedDefaults);
+    Check(loadedDefaults && !defaults.AlwaysOnTop && !defaults.GuideDismissed, "Wrong first-run defaults");
+    var selected = new SessionPreferences(true, true);
+    Check(selected.TrySave(preferencesPath), "Preference write failed");
+    Check(SessionPreferences.Load(preferencesPath, out var loadedSaved) == selected && loadedSaved, "Preferences did not survive reload");
+    using (var stored = JsonDocument.Parse(File.ReadAllText(preferencesPath)))
+    {
+        var names = stored.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray();
+        Check(names.SequenceEqual(new[] { "AlwaysOnTop", "GuideDismissed" }), "Unexpected persisted fields");
+    }
+    var reopened = selected with { GuideDismissed = false };
+    Check(reopened.TrySave(preferencesPath), "Second preference write failed");
+    Check(SessionPreferences.Load(preferencesPath, out var loadedReopened) == reopened && loadedReopened, "Reopened guide not persisted");
+    Check(Directory.GetFiles(preferencesDirectory).Length == 1, "Temporary files remain");
+    File.WriteAllText(preferencesPath, "{broken");
+    Check(SessionPreferences.Load(preferencesPath, out var loadedCorrupt) == defaults && !loadedCorrupt, "Corrupt preferences not handled");
+    Check(!selected.TrySave(preferencesDirectory), "Invalid destination reported success");
+}
+finally
+{
+    if (Directory.Exists(preferencesDirectory)) Directory.Delete(preferencesDirectory, recursive: true);
+}
+Console.WriteLine("PASS: local preferences defaults, reload, schema and failure handling");
+
 var owner = new SessionMember("host", "host", true, []);
 var member = new SessionMember("guest", "guest", true, []);
 var room = new SessionSnapshot("session", false, [owner, member]);

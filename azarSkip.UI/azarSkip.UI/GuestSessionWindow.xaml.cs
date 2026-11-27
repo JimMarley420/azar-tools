@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Text.RegularExpressions;
@@ -19,6 +20,9 @@ public partial class GuestSessionWindow : Window
     private bool _closing;
     private bool _canClose;
 
+    private readonly string _preferencesPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "v2-preferences.json");
+    private SessionPreferences _preferences = new();
     private bool _compact;
     private bool _openingLegacy;
     private double _normalWidth = 860;
@@ -33,6 +37,11 @@ public partial class GuestSessionWindow : Window
         InitializeComponent();
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         ApplyContrast();
+        _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
+        PinCheck.IsChecked = _preferences.AlwaysOnTop;
+        Topmost = _preferences.AlwaysOnTop;
+        GuidePanel.Visibility = _preferences.GuideDismissed ? Visibility.Collapsed : Visibility.Visible;
+        if (!loaded) PreferencesFeedback.Text = "Préférences illisibles. Les valeurs par défaut sont utilisées.";
         SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
         var version = UpdateChecker.GetCurrentVersion();
         VersionText.Text = version == "0.0.0" ? "Version de développement" : "Version " + version;
@@ -115,7 +124,34 @@ public partial class GuestSessionWindow : Window
         }
     }
 
-    private void Pin_Click(object sender, RoutedEventArgs e) => Topmost = PinCheck.IsChecked == true;
+    private void SavePreferences()
+    {
+        PreferencesFeedback.Text = _preferences.TrySave(_preferencesPath)
+            ? "" : "Impossible d’enregistrer les préférences sur cet appareil.";
+    }
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = PinCheck.IsChecked == true;
+        _preferences = _preferences with { AlwaysOnTop = Topmost };
+        SavePreferences();
+    }
+
+    private void DismissGuide_Click(object sender, RoutedEventArgs e)
+    {
+        GuidePanel.Visibility = Visibility.Collapsed;
+        _preferences = _preferences with { GuideDismissed = true };
+        SavePreferences();
+        if (InvitationBox.IsEnabled) InvitationBox.Focus();
+    }
+
+    private void ShowGuide_Click(object sender, RoutedEventArgs e)
+    {
+        GuidePanel.Visibility = Visibility.Visible;
+        _preferences = _preferences with { GuideDismissed = false };
+        SavePreferences();
+        ShowPage("session");
+    }
 
     private void Legacy_Click(object sender, RoutedEventArgs e)
     {

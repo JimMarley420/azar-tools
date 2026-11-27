@@ -172,3 +172,54 @@ test('pause blocks immediately during an invitation request and failed resume re
   await $('leave').onclick();
   assert.equal($('status').textContent, 'Hors ligne');
 });
+
+test('onboarding is shown once, can be reopened and never persists session data', async () => {
+  const stored = {};
+  const writes = [];
+  const context = {
+    location: { search: '?tab=7' },
+    window: { addEventListener() {} },
+    chrome: {
+      tabs: { async get() { return { url: 'https://azarlive.com/' }; } },
+      storage: { local: {
+        async get(key) { return { [key]: stored[key] }; },
+        async set(values) { writes.push(JSON.parse(JSON.stringify(values))); Object.assign(stored, values); },
+      } },
+    },
+  };
+  let $ = load('session-host', context);
+  await tick();
+  assert.equal($('guide').hidden, false);
+  await $('dismiss-guide').onclick();
+  assert.equal($('guide').hidden, true);
+  $ = load('session-host', context);
+  await tick();
+  assert.equal($('guide').hidden, true);
+  await $('show-guide').onclick();
+  assert.equal($('guide').hidden, false);
+  $ = load('session-host', context);
+  await tick();
+  assert.equal($('guide').hidden, false);
+  assert.deepEqual(writes, [{ v2GuideDismissed: true }, { v2GuideDismissed: false }]);
+});
+
+test('onboarding remains usable when preference storage fails', async () => {
+  const $ = load('session-host', {
+    location: { search: '?tab=7' },
+    window: { addEventListener() {} },
+    chrome: {
+      tabs: { async get() { return { url: 'https://azarlive.com/' }; } },
+      storage: { local: {
+        async get(key) { if (key === 'connected') return {}; throw new Error('read failed'); },
+        async set() { throw new Error('write failed'); },
+      } },
+    },
+  });
+  await tick();
+  assert.equal($('guide').hidden, false);
+  assert.equal($('create').disabled, false);
+  await $('dismiss-guide').onclick();
+  assert.equal($('guide').hidden, true);
+  assert.match($('guide-feedback').textContent, /Impossible/);
+  assert.equal($('show-guide').disabled, false);
+});
