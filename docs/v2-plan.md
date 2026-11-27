@@ -15,7 +15,7 @@ Optional integrations are hidden when disabled, not merely disabled visually. Th
 5. Extension UX: guided host setup, visible connection state and permission controls.
 6. Integrations: isolated Spotify authorization, audio routing, consent-aware messaging and safe optional OBS effects; English and French.
 7. Distribution: (A) separate private v2 packages and Windows installer/smoke pipeline; (B) authenticated update metadata and client verification; (C) manual prerelease promotion of the exact approved installer, separate stable/preview feeds, and forward rollback. See [release procedure](../Installer/updates.md). No stable or public release before all gates pass.
-8. Public repository: (A) publication audit and build isolation; (B) bilingual documentation, contribution templates and vulnerability reporting; (C) website and external beta. See [publication blockers](publication-audit.md).
+8. Public repository: (A) publication audit and build isolation; (B) bilingual documentation, contribution templates and vulnerability reporting; (C) [repository governance](governance.md); (D) website and external beta. See [publication blockers](publication-audit.md).
 
 ## Release gates
 

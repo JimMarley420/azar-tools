@@ -6,7 +6,7 @@ The repository is private during v2 development. Contributions are limited to au
 
 Start from current `main` and use a dedicated branch. Keep each pull request focused on one behavior or bug. Describe the affected components, the expected behavior and the actual verification. Use the [development guide](docs/development.md) for test commands. Include a regression test when changing protocol, authorization or update verification behavior. Do not weaken tests to pass CI.
 
-All three required CircleCI jobs must pass on the proposed commit. Changes to installer behavior also require the optional native Windows job before distribution. The maintainer reviews and merges; a green pipeline does not authorize a release or deployment.
+The three application checks and both metadata checks must pass on the proposed commit. Use the [repository governance policy](docs/governance.md) for Conventional Commit titles, update labels and reruns after metadata edits. Changes to installer behavior also require the optional native Windows job before distribution. The maintainer reviews and merges; a green pipeline does not authorize a release or deployment.
 
 ## Boundaries
 
