@@ -8,14 +8,14 @@ Optional integrations are hidden when disabled, not merely disabled visually. Th
 
 ## Delivery order
 
-1. Foundation: reproducible source checkout, remove tracked installers, baseline checks.
+1. Foundation: single repository with the server source, reproducible checkout, remove tracked installers, baseline checks.
 2. Server: versioned protocol, session ownership, expiring invitations, role and capability authorization, per-session state, abuse controls, negative integration tests.
 3. Client and extension protocol migration: pairing, reconnect, revocation, actual state, compatibility errors.
 4. Desktop UX: first-run onboarding, session view, compact mode, optional modules, settings, accessibility.
 5. Extension UX: guided host setup, visible connection state and permission controls.
 6. Integrations: isolated Spotify authorization, audio routing, consent-aware messaging and safe optional OBS effects; English and French.
 7. Distribution: Windows build/test CI, installer smoke tests, signed or authenticated update metadata, prerelease promotion, rollback plan.
-8. Public repository: documentation, contribution templates, license review, release artifacts, website, external beta.
+8. Public repository: documentation, contribution templates, server license review, release artifacts, website, external beta.
 
 ## Release gates
 

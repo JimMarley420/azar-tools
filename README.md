@@ -9,7 +9,7 @@ A Windows desktop application and Chromium extension for sharing selected sessio
 - `azarSkip.UI/`: WPF desktop application (.NET 10).
 - `extension/`: Chromium Manifest V3 extension.
 - `Installer/`: Inno Setup installer.
-- `server/`: pinned Git submodule for the [WebSocket server](https://github.com/JimMarley420/azar-tools-server).
+- `server/`: Node.js WebSocket server and OBS overlays.
 
 ## Development
 
@@ -27,11 +27,19 @@ The extension can be inspected independently. Run the syntax and manifest checks
 node tools/check-extension.cjs
 ```
 
-The server is maintained separately. Its submodule revision is a compatibility snapshot, not necessarily the latest server commit.
+Run the server's local integration tests with Node.js 22:
+
+```sh
+cd server
+npm ci
+npm test
+```
+
+See [server setup](server/README.md) for details. A normal checkout contains all source components; no submodule setup is needed. The original server repository retains the pre-monorepo history. The Apache license statement below applies to the original client and extension; server licensing must be confirmed before public distribution.
 
 ## v2 development
 
-See [the release plan](docs/v2-plan.md). Keep the repositories private until the publication gates have been met. Existing third-party integrations are not endorsed by the respective platforms.
+See [the release plan](docs/v2-plan.md). Keep the repository private until the publication gates have been met. Existing third-party integrations are not endorsed by the respective platforms.
 
 ## License
 

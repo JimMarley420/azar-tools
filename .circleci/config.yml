@@ -11,7 +11,24 @@ jobs:
           name: Check extension syntax and manifest references
           command: node tools/check-extension.cjs
 
+  validate-server:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install locked dependencies
+          command: cd server && npm ci
+      - run:
+          name: Check server syntax
+          command: node --check server/server.js
+      - run:
+          name: Run local integration tests
+          command: cd server && npm test
+
 workflows:
   validation:
     jobs:
       - validate-extension
+      - validate-server

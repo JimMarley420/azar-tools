@@ -1,0 +1,13 @@
+# Secrets & fichiers locaux
+.env
+.env.*
+!.env.example
+.spotify-token.json
+*.pem
+
+# Dépendances
+node_modules/
+
+# Logs / OS
+*.log
+.DS_Store
