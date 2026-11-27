@@ -14,7 +14,7 @@ Optional integrations are hidden when disabled, not merely disabled visually. Th
 4. Desktop UX: first-run onboarding, session view, compact mode, optional modules, settings, accessibility.
 5. Extension UX: guided host setup, visible connection state and permission controls.
 6. Integrations: isolated Spotify authorization, audio routing, consent-aware messaging and safe optional OBS effects; English and French.
-7. Distribution: Windows build/test CI, installer smoke tests, signed or authenticated update metadata, prerelease promotion, rollback plan.
+7. Distribution: (A) separate private v2 packages and Windows installer/smoke pipeline; (B) authenticated update metadata and client verification; (C) prerelease promotion and rollback. No stable or public release before all gates pass.
 8. Public repository: documentation, contribution templates, server license review, release artifacts, website, external beta.
 
 ## Release gates

@@ -1,5 +1,10 @@
 version: 2.1
 
+parameters:
+  build-installer:
+    type: boolean
+    default: false
+
 jobs:
   validate-extension:
     docker:
@@ -10,6 +15,14 @@ jobs:
       - run:
           name: Check extension syntax and manifest references
           command: node tools/check-extension.cjs
+      - run:
+          name: Package isolated Chromium preview
+          command: |
+            node tools/package-extension.cjs
+            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-Chromium-preview', 'zip', 'dist/extension-v2')"
+      - store_artifacts:
+          path: /tmp/AzarRemote-Chromium-preview.zip
+          destination: AzarRemote-Chromium-preview.zip
 
   validate-server:
     docker:
@@ -50,12 +63,59 @@ jobs:
       - run:
           name: Package private Windows preview
           command: |
-            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -o /tmp/AzarRemote-preview
-            test -f /tmp/AzarRemote-preview/AzarRemote.exe
-            python3 -m zipfile -c /tmp/AzarRemote-preview.zip /tmp/AzarRemote-preview
+            VERSION="$(cat Installer/v2-version.txt | tr -d '\r')"
+            [[ "$VERSION" =~ ^2\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.[1-9][0-9]*$ ]]
+            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:V2Distribution=true "-p:Version=$VERSION" -o /tmp/AzarRemote-preview
+            test -s /tmp/AzarRemote-preview/AzarRemote.exe
+            printf 'Version=%s\n' "$VERSION" > /tmp/AzarRemote-preview/version.txt
+            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-preview', 'zip', '/tmp/AzarRemote-preview')"
       - store_artifacts:
           path: /tmp/AzarRemote-preview.zip
           destination: AzarRemote-preview.zip
+
+  validate-installer:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    shell: powershell.exe -ExecutionPolicy Bypass
+    steps:
+      - checkout
+      - run:
+          name: Install pinned .NET SDK
+          command: |
+            $ErrorActionPreference = 'Stop'
+            Invoke-WebRequest -UseBasicParsing https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:TEMP\dotnet-install.ps1"
+            & "$env:TEMP\dotnet-install.ps1" -Version 10.0.404 -InstallDir "$env:USERPROFILE\.dotnet"
+            if (-not (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe")) { throw 'SDK installation failed' }
+      - run:
+          name: Install signed Inno Setup 6.7.4
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $Installer = "$env:TEMP\innosetup-6.7.4.exe"
+            Invoke-WebRequest -UseBasicParsing https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile $Installer
+            $Signature = Get-AuthenticodeSignature -FilePath $Installer
+            if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=Pyrsys B\.V\.(?:,|$)') { throw 'Invalid Inno Setup publisher signature' }
+            $Process = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=C:\InnoSetup6' -Wait -PassThru
+            if ($Process.ExitCode -ne 0) { throw "Inno Setup install failed: $($Process.ExitCode)" }
+      - run:
+          name: Build and smoke-test private installer
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $env:PATH = "$env:USERPROFILE\.dotnet;$env:PATH"
+            & .\Installer\build-v2.ps1 -Iscc C:\InnoSetup6\ISCC.exe
+            & .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
+      - run:
+          name: Collect validated installer artifacts
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $Version = (Get-Content Installer/v2-version.txt -Raw).Trim()
+            New-Item -ItemType Directory dist/installer-artifacts | Out-Null
+            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe" dist/installer-artifacts
+            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe.sha256" dist/installer-artifacts
+            Copy-Item dist/windows-v2/*.log dist/installer-artifacts
+      - store_artifacts:
+          path: dist/installer-artifacts
+          destination: windows-v2-private
 
 workflows:
   validation:
@@ -63,3 +123,8 @@ workflows:
       - validate-extension
       - validate-server
       - validate-windows
+
+  installer-preview:
+    when: << pipeline.parameters.build-installer >>
+    jobs:
+      - validate-installer

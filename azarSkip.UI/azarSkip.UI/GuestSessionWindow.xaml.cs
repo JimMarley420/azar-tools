@@ -21,7 +21,13 @@ public partial class GuestSessionWindow : Window
     private bool _canClose;
 
     private readonly string _preferencesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "v2-preferences.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+#if V2_DISTRIBUTION
+        "AzarRemotePreview",
+#else
+        "AzarRemote",
+#endif
+        "v2-preferences.json");
     private SessionPreferences _preferences = new();
     private bool _compact;
     private bool _openingLegacy;
@@ -35,6 +41,9 @@ public partial class GuestSessionWindow : Window
     public GuestSessionWindow()
     {
         InitializeComponent();
+#if V2_DISTRIBUTION
+        LegacySettings.Visibility = Visibility.Collapsed;
+#endif
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         ApplyContrast();
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
@@ -181,11 +190,13 @@ public partial class GuestSessionWindow : Window
 
     private void Legacy_Click(object sender, RoutedEventArgs e)
     {
+#if !V2_DISTRIBUTION
         if (_run is not null || _openingLegacy || _leaving || _closing) return;
         _openingLegacy = true;
         try { new MainWindow(checkUpdates: false) { Owner = this }.ShowDialog(); }
         catch (Exception) { FeedbackText.Text = L("legacyError"); }
         finally { _openingLegacy = false; }
+#endif
     }
 
     private void Repository_Click(object sender, RoutedEventArgs e)
