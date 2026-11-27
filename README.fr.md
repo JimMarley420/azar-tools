@@ -1,69 +1,42 @@
-<p align="center">
-  <img src="extension/icons/icon128.png" width="76" alt="">
-</p>
-
 <h1 align="center">Azar Remote</h1>
 
-<p align="center">Partagez certaines commandes de votre session avec des personnes de confiance.</p>
+<p align="center">Partagez le contrôle de votre session Azar avec vos amis.</p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
+  <a href="README.md">English</a> · <strong>Français</strong>
 </p>
 
-> **Préversion de développement privée.** Aucune version publique n'est disponible. Le relais v2 est destiné aux essais locaux et la distribution reste soumise à la [revue de publication](docs/publication-audit.md).
+<p align="center">
+  <a href="docs/development.md#local-setup">Installation locale</a> ·
+  <a href="docs/development.md">Développement</a> ·
+  <a href="https://github.com/JimMarley420/azar-tools/issues">Bugs et suggestions</a>
+</p>
 
-## Fonctionnement
+## Présentation
 
-L'hôte ouvre l'extension Chromium sur un onglet Azar et crée une session. L'invité rejoint cette session depuis l'application Windows à l'aide d'une invitation à usage unique et à durée limitée. L'hôte définit les actions autorisées pour chaque invité et peut suspendre le contrôle ou retirer un accès à tout moment.
+Azar Remote associe une extension Chromium à une application Windows. L'hôte crée une session dans son navigateur et invite ses amis, qui peuvent demander certaines actions depuis leur ordinateur.
 
-| Composant | Rôle |
-| --- | --- |
-| [Extension Chromium](extension/) | Espace hôte, invitations, autorisations et intégrations locales facultatives |
-| [Application Windows](azarSkip.UI/) | Session invité, commandes autorisées et état de connexion |
-| [Relais Node.js](server/v2/) | Sessions temporaires, contrôle des autorisations et reconnexion |
+L'hôte choisit les commandes autorisées pour chaque invité et peut suspendre le contrôle ou retirer un accès à tout moment.
 
-Le relais confirme la transmission d'une demande à l'hôte, pas l'exécution de l'action sur le site tiers.
+- Invitations à usage unique et reconnexion automatique après une brève coupure.
+- Commandes autorisées pour lancer, arrêter ou passer une conversation.
+- Messages privés à l'hôte, avec lecture vocale locale facultative.
+- Demandes de lecture et de titres Spotify, soumises à l'approbation de l'hôte.
+- Choix de la sortie audio locale et indicateur OBS local.
+- Mode compact sous Windows, avec interfaces en français et en anglais.
 
-Les fonctions facultatives comprennent les messages privés de l'invité vers l'hôte, la lecture vocale locale déclenchée par l'hôte, les demandes Spotify soumises à son approbation, le choix de la sortie audio locale et un petit indicateur OBS local. Elles ne sont pas nécessaires pour ouvrir une session. L'extension v2 ne collecte ni adresse IP du partenaire ni géolocalisation, ne récupère pas les conversations du site tiers et ne relaie aucun flux multimédia.
+Les clients v2 ne collectent ni l'adresse IP ni la localisation des interlocuteurs, ne lisent pas leurs conversations et ne transmettent aucun flux multimédia.
 
-## Essais locaux
+## Disponibilité
 
-Prérequis : Node.js 22, SDK .NET 10, Windows pour l'application de bureau et un navigateur Chromium.
+Azar Remote v2 est en développement privé. Aucun installeur public ni version distribuée sur une boutique d'extensions n'est disponible. Le relais de développement fonctionne en local ; le [guide d'installation locale](docs/development.md#local-setup) explique comment tester ensemble l'extension et l'application Windows.
 
-Depuis la racine du dépôt :
+## Documentation
 
-```sh
-npm ci --prefix server
-node tools/package-extension.cjs
-```
+[Compiler depuis les sources](docs/development.md#build-from-source) · [Protocole du relais](server/v2/README.md) · [Contribution](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
 
-Chargez `dist/extension-v2` comme extension non empaquetée depuis la page des extensions du navigateur, en mode développeur. Désactivez toute extension historique installée séparément. Copiez l'identifiant de la nouvelle extension.
+Documentation technique en anglais.
 
-Dans PowerShell :
+Développé avec C#, .NET 10, WPF, Chromium et Node.js. Le code d'origine de l'application Windows et de l'extension est sous licence [Apache 2.0](LICENSE.txt) ; la licence du serveur importé reste soumise à la [revue de publication](docs/publication-audit.md).
 
-```powershell
-$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"
-npm run start:v2 --prefix server
-```
-
-Dans un autre terminal, compilez et démarrez l'application invité :
-
-```powershell
-dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj -p:V2Distribution=true
-```
-
-Ouvrez l'extension depuis un onglet Azar, choisissez **Ouvrir la session**, créez une session et collez son invitation dans l'application invité. Les deux clients utilisent le relais local `ws://127.0.0.1:4051/v2`. Gardez la page de session de l'hôte ouverte.
-
-Le relais local écoute uniquement sur l'interface de boucle locale. Ne l'exposez pas directement à Internet. Le [guide du protocole et des intégrations](server/v2/README.md) (en anglais) détaille les origines, les autorisations et les limites des modules.
-
-## Compilation et tests
-
-Le [guide de développement](docs/development.md) (en anglais) décrit les tests, l'installeur Windows privé et les jobs CircleCI. La [procédure de publication](Installer/updates.md) couvre les métadonnées signées, la promotion manuelle et la récupération après incident.
-
-## Contribution
-
-Consultez [CONTRIBUTING.md](CONTRIBUTING.md) avant de proposer une modification. Signalez les vulnérabilités en privé selon [SECURITY.md](SECURITY.md). N'incluez jamais d'invitation, de jeton, de message privé, de donnée personnelle de tiers ou de journal non anonymisé dans une issue.
-
-## Licence et affiliation
-
-Le code d'origine de l'application Windows et de l'extension est sous licence [Apache 2.0](LICENSE.txt). Les droits relatifs au serveur importé et à l'identité visuelle doivent être confirmés avant toute distribution publique. Ce projet indépendant n'est pas approuvé par Azar, Spotify ou OBS. Les autorisations et conditions des plateformes tierces restent applicables.
+Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.
