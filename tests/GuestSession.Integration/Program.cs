@@ -30,6 +30,8 @@ static async Task ExpectCode(Func<Task> operation, string code)
     throw new Exception("Expected protocol error: " + code);
 }
 
+await UpdateVerificationTests.RunAsync();
+
 foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example.com/v2", "wss://example.com/v2?token=x", "wss://example.com/v2#x", "wss://example.com/legacy" })
 {
     try { _ = new GuestSessionClient(endpoint); }

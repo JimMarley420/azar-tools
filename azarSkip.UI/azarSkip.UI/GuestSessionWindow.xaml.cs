@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Input;
@@ -31,6 +32,9 @@ public partial class GuestSessionWindow : Window
     private SessionPreferences _preferences = new();
     private bool _compact;
     private bool _openingLegacy;
+    private CancellationTokenSource? _updateCancellation;
+    private string? _updateBaseUrl, _updatePublicKey;
+    private string? _previewVersion;
     private double _normalWidth = 860;
     private double _normalHeight = 600;
     private WindowState _normalState;
@@ -43,6 +47,12 @@ public partial class GuestSessionWindow : Window
         InitializeComponent();
 #if V2_DISTRIBUTION
         LegacySettings.Visibility = Visibility.Collapsed;
+        UpdatePanel.Visibility = Visibility.Visible;
+        var assembly = typeof(GuestSessionWindow).Assembly;
+        _previewVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+        var metadata = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray();
+        _updateBaseUrl = metadata.FirstOrDefault(x => x.Key == "V2UpdateBaseUrl")?.Value;
+        _updatePublicKey = metadata.FirstOrDefault(x => x.Key == "V2UpdatePublicKey")?.Value;
 #endif
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         ApplyContrast();
@@ -64,7 +74,9 @@ public partial class GuestSessionWindow : Window
     {
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(_preferences.Language));
-        var version = UpdateChecker.GetCurrentVersion();
+        var version = _previewVersion ?? UpdateChecker.GetCurrentVersion();
+        if (UpdatePanel.Visibility == Visibility.Visible && !UpdatesConfigured)
+            UpdateFeedback.Text = L("updateNotConfigured");
         VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
         AboutVersion.Text = VersionText.Text;
         CompactButton.Content = L(_compact ? "expand" : "compact");
@@ -199,6 +211,48 @@ public partial class GuestSessionWindow : Window
 #endif
     }
 
+    private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updateBaseUrl) &&
+        !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (!UpdatesConfigured || _updateCancellation is not null || _run is not null || _closing) return;
+        using var cancellation = new CancellationTokenSource();
+        _updateCancellation = cancellation;
+        Render(_client?.State ?? new("idle"));
+        try
+        {
+            UpdateFeedback.Text = L("updateChecking");
+            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!);
+            var available = await updates.CheckAsync(cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (available is null) { UpdateFeedback.Text = L("updateCurrent"); return; }
+            UpdateFeedback.Text = string.Format(L("updateAvailable"), available.Version);
+            var folder = new Microsoft.Win32.OpenFolderDialog { Title = L("updateFolder") };
+            if (folder.ShowDialog(this) != true) return;
+            cancellation.Token.ThrowIfCancellationRequested();
+            UpdateFeedback.Text = L("updateDownloading");
+            var destination = Path.Combine(folder.FolderName, available.FileName);
+            await updates.DownloadAsync(available, destination, cancellation.Token);
+            UpdateFeedback.Text = string.Format(L("updateSaved"), available.FileName);
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateFeedback.Text = cancellation.IsCancellationRequested ? L("updateCancelled") : L("updateFailed");
+        }
+        catch (Exception)
+        {
+            UpdateFeedback.Text = L("updateFailed");
+        }
+        finally
+        {
+            _updateCancellation = null;
+            Render(_client?.State ?? new("idle"));
+        }
+    }
+
+    private void CancelUpdate_Click(object sender, RoutedEventArgs e) => _updateCancellation?.Cancel();
+
     private void Repository_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("https://github.com/JimMarley420/azar-tools") { UseShellExecute = true }); }
@@ -216,7 +270,7 @@ public partial class GuestSessionWindow : Window
 
     private async void Join_Click(object sender, RoutedEventArgs e)
     {
-        if (_run is not null || _closing) return;
+        if (_run is not null || _closing || _updateCancellation is not null) return;
         var token = InvitationBox.Password.Trim();
         if (!Regex.IsMatch(token, "^[a-f0-9]{64}$"))
         {
@@ -328,6 +382,7 @@ public partial class GuestSessionWindow : Window
 
     protected override async void OnClosing(CancelEventArgs e)
     {
+        if (_updateCancellation is not null) _updateCancellation.Cancel();
         if (_canClose) { base.OnClosing(e); return; }
         if (_run is null) { base.OnClosing(e); return; }
         e.Cancel = true;
@@ -340,7 +395,9 @@ public partial class GuestSessionWindow : Window
     private void Render(GuestState state)
     {
         var idle = state.Status == "idle";
-        JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing;
+        JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing && _updateCancellation is null;
+        CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null;
+        CancelUpdateButton.Visibility = _updateCancellation is null ? Visibility.Collapsed : Visibility.Visible;
         EndpointBox.IsEnabled = idle && !_closing;
         InvitationBox.IsEnabled = idle && !_closing;
         LeaveButton.IsEnabled = !idle && !_leaving && !_closing;

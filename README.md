@@ -35,7 +35,7 @@ The regular CI produces private Chromium and Windows ZIP previews. For an actual
 .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
 ```
 
-The checksum is for integrity comparison, not publisher authentication. Authenticated update metadata, stable promotion and rollback are separate release gates. Generated installers belong in `dist/` and must not be committed.
+The checksum is for integrity comparison, not publisher authentication. The preview now supports manually checking a signed update manifest and saving a verified installer; it never launches the installer. See [update trust configuration](Installer/updates.md). Stable promotion and rollback remain separate release gates. Generated installers belong in `dist/` and must not be committed.
 
 The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
 
