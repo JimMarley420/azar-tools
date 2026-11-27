@@ -49,7 +49,7 @@ function load(name, context) {
   return id => document.getElementById(id);
 }
 
-async function host(t) {
+async function host(t, speechWindow = {}) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, members: [guest] };
   const requests = [], commands = [];
@@ -74,7 +74,7 @@ async function host(t) {
   }
   const $ = load('session-host', {
     location: { search: '?tab=7' },
-    window: { addEventListener() {} },
+    window: { addEventListener() {}, ...speechWindow },
     navigator: { clipboard: { async writeText() {} } },
     chrome: {
       tabs: {
@@ -336,4 +336,80 @@ test('private messages are opt-in, displayed as text only and cleared on revocat
   client.publish();
   assert.equal($('private-message').textContent, '');
   assert.deepEqual(commands, []);
+});
+
+test('local speech is opt-in and manual, rejects cloud voices, cancels and never forwards audio', async t => {
+  const spoken = [];
+  let cancels = 0;
+  let voices = [{ lang: 'fr-FR', localService: false }];
+  const synth = {
+    getVoices: () => voices,
+    speak: item => spoken.push(item),
+    cancel: () => { cancels++; },
+  };
+  const { $, client, guest, session, requests, commands, row } = await host(t, {
+    speechSynthesis: synth,
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  });
+  const grant = row.children[2].children[3].children[0];
+  grant.checked = true;
+  grant.onchange();
+  guest.capabilities = ['message'];
+  client.publish();
+  requests.shift().resolve({});
+  await tick();
+  client.command('message', 'first');
+  assert.equal($('read-message').hidden, true);
+  $('read-message').onclick();
+  assert.equal(spoken.length, 0);
+  $('speech-enabled').checked = true;
+  $('speech-enabled').onchange();
+  assert.equal($('read-message').hidden, false);
+  $('read-message').onclick();
+  assert.equal(spoken.length, 0);
+  assert.match($('speech-feedback').textContent, /Aucune voix locale/);
+  const local = { lang: 'fr-CH', localService: true };
+  voices = [...voices, local];
+  $('read-message').onclick();
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].voice, local);
+  assert.equal(spoken[0].text, 'first');
+  assert.equal($('stop-speech').hidden, false);
+  $('read-message').onclick();
+  assert.equal(spoken.length, 1);
+  client.command('message', 'second');
+  assert.equal(cancels, 1);
+  assert.equal(spoken.length, 1);
+  $('read-message').onclick();
+  assert.equal(spoken[1].text, 'second');
+  spoken[0].onend({ type: 'end' });
+  assert.equal($('stop-speech').hidden, false);
+  $('stop-speech').onclick();
+  assert.equal(cancels, 2);
+  $('read-message').onclick();
+  session.paused = true;
+  client.publish();
+  assert.equal(cancels, 3);
+  assert.equal($('read-message').hidden, true);
+  assert.equal($('private-message').textContent, '');
+  $('read-message').onclick();
+  assert.equal(spoken.length, 3);
+  assert.deepEqual(commands, []);
+  session.paused = false;
+  client.publish();
+  client.command('message', 'third');
+  $('read-message').onclick();
+  $('speech-enabled').checked = false;
+  $('speech-enabled').onchange();
+  assert.equal(cancels, 4);
+  assert.equal($('read-message').hidden, true);
+  assert.equal($('private-message').textContent, 'third');
+  await $('leave').onclick();
+  assert.equal($('speech-enabled').checked, false);
+});
+
+test('speech controls are unavailable when synthesis is unsupported', async t => {
+  const { $ } = await host(t);
+  assert.equal($('speech-option').hidden, true);
+  assert.equal($('read-message').hidden, true);
 });

@@ -39,7 +39,7 @@ V2_ALLOWED_ORIGINS=chrome-extension://YOUR_EXTENSION_ID npm run start:v2
 
 On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Session v2 (développement)**. Disable legacy control first. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.
 
-The new protocol carries no partner IP, location, message scraping, audio or Spotify data. Private guest messages are displayed only in the host workspace, with no history, speech or third-party posting. Do not expose the relay publicly.
+The new protocol carries no partner IP, location, message scraping, audio or Spotify data. Private guest messages are displayed only in the host workspace, with no history or third-party posting. Hosts may explicitly enable manual local speech playback in the session's advanced settings; only installed voices matching the interface language are used. Playback is never initiated by a guest and does not access the microphone, alter audio routing or send speech to the relay. Do not expose the relay publicly.
 
 ## Windows development guest
 
