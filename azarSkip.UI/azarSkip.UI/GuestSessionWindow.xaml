@@ -52,18 +52,18 @@
    <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid Margin="24,24,24,24">
      <StackPanel x:Name="SessionPage">
+      <Border x:Name="GuidePanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,16" Visibility="Collapsed">
+       <StackPanel>
+        <TextBlock Text="Première session" Style="{StaticResource SectionHeading}"/>
+        <TextBlock Text="1. Demandez à votre ami de créer une session dans l’extension." Style="{StaticResource BodyText}" Margin="0,8,0,4"/>
+        <TextBlock Text="2. Collez ici son invitation à usage unique." Style="{StaticResource BodyText}" Margin="0,0,0,4"/>
+        <TextBlock Text="3. Attendez que l’hôte vous autorise à utiliser les commandes." Style="{StaticResource BodyText}" Margin="0,0,0,12"/>
+        <Button x:Name="DismissGuideButton" Content="Compris" Click="DismissGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
+       </StackPanel>
+      </Border>
       <StackPanel x:Name="JoinPanel" MaxWidth="500" HorizontalAlignment="Left">
        <TextBlock Text="Rejoindre une session" Style="{StaticResource PageHeading}"/>
        <TextBlock Text="Contrôlez la conversation d’un ami depuis votre PC." Style="{StaticResource BodyText}" Margin="0,8,0,24"/>
-       <Border x:Name="GuidePanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,16" Visibility="Collapsed">
-        <StackPanel>
-         <TextBlock Text="Première session" Style="{StaticResource SectionHeading}"/>
-         <TextBlock Text="1. Demandez à votre ami de créer une session dans l’extension." Style="{StaticResource BodyText}" Margin="0,8,0,4"/>
-         <TextBlock Text="2. Collez ici son invitation à usage unique." Style="{StaticResource BodyText}" Margin="0,0,0,4"/>
-         <TextBlock Text="3. Attendez que l’hôte vous autorise à utiliser les commandes." Style="{StaticResource BodyText}" Margin="0,0,0,12"/>
-         <Button Content="Compris" Click="DismissGuide_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"/>
-        </StackPanel>
-       </Border>
        <Border Style="{StaticResource SectionSurface}" Padding="18">
         <StackPanel>
          <Label Content="_Invitation" Target="{Binding ElementName=InvitationBox}" Padding="0,0,0,7" Foreground="{DynamicResource Ink}" FontWeight="SemiBold"/>

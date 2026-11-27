@@ -126,8 +126,9 @@ public partial class GuestSessionWindow : Window
 
     private void SavePreferences()
     {
-        PreferencesFeedback.Text = _preferences.TrySave(_preferencesPath)
-            ? "" : "Impossible d’enregistrer les préférences sur cet appareil.";
+        var saved = _preferences.TrySave(_preferencesPath);
+        PreferencesFeedback.Text = saved ? "" : "Impossible d’enregistrer les préférences sur cet appareil.";
+        if (!saved) FeedbackText.Text = PreferencesFeedback.Text;
     }
 
     private void Pin_Click(object sender, RoutedEventArgs e)
@@ -151,6 +152,7 @@ public partial class GuestSessionWindow : Window
         _preferences = _preferences with { GuideDismissed = false };
         SavePreferences();
         ShowPage("session");
+        DismissGuideButton.Focus();
     }
 
     private void Legacy_Click(object sender, RoutedEventArgs e)
