@@ -10,7 +10,7 @@ public static class SessionLanguage
         ["spotifyPlay"] = ("Lecture", "Play"),
         ["spotifyPause"] = ("Pause", "Pause"),
         ["spotifyNext"] = ("Suivant", "Next"),
-        ["spotifyRequestSent"] = ("Demande transmise. En attente de l’hôte.", "Request sent. Awaiting the host."),
+        ["spotifyRequestSent"] = ("Demande transmise à l’hôte. Lecture non confirmée.", "Request sent to the host. Playback unconfirmed."),
         ["spotifyUnavailable"] = ("Les demandes Spotify sont indisponibles.", "Spotify requests are unavailable."),
         ["spotifyRequestRate"] = ("Attendez cinq secondes entre les demandes Spotify.", "Wait five seconds between Spotify requests."),
         ["spotifyPending"] = ("Une demande est déjà en attente.", "A request is already pending."),

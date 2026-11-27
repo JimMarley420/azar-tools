@@ -361,6 +361,10 @@ test('Spotify pending requests are cleared on permission loss, expiry, pause and
   await ready();
   assert.equal((await decide(a.host, event)).code, 'spotify_request_gone');
   event = await ask(a.guest);
+  await a.host.request('spotify_ready', { ready: false });
+  await ready();
+  assert.equal((await decide(a.host, event)).code, 'spotify_request_gone');
+  event = await ask(a.guest);
   a.guest.ws.close();
   await a.host.next(m => m.type === 'session' && m.session.members.some(x => x.id === memberId && !x.connected));
   const replacement = await connect();

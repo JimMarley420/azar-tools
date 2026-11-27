@@ -50,7 +50,10 @@
   function receiveSpotifyRequest(msg) {
     if (!canSpotifyRequest(msg.memberId) || !Object.hasOwn(spotifyLabels, msg.operation) ||
         typeof msg.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(msg.requestId) ||
-        spotifyPending.has(msg.memberId) || spotifyPending.size >= 8) return;
+        spotifyPending.get(msg.memberId)?.requestId === msg.requestId) return;
+    // A new relay-issued ID supersedes an expired request even if its local timer has not fired yet.
+    removeSpotifyRequest(msg.memberId);
+    if (spotifyPending.size >= 8) return;
     const timer = setTimeout(() => {
       removeSpotifyRequest(msg.memberId);
       renderSpotifyRequests();
@@ -67,7 +70,7 @@
       const current = client;
       current.request('spotify_ready', { ready: false }).catch(() => {
         // A relay that cannot confirm disablement must not retain a live host.
-        if (client === current && view.state === 'active' && !spotifyAnnounced) current.stop('disconnected');
+        if (client === current && view.state === 'active' && !spotifyAnnounced && view.session?.spotifyReady === true) current.stop('disconnected');
       });
     }
     clearTimeout(spotifyTimer);
