@@ -43,13 +43,17 @@ function load(name, context) {
     documentElement: {},
     querySelectorAll(selector) { assert.equal(selector, '[data-i18n]'); return translated; },
   };
-  const sandbox = vm.createContext({ document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
+  const sandbox = vm.createContext({ document, URL, URLSearchParams, setTimeout, clearTimeout, AbortController, AbortSignal, TextEncoder, btoa, ...context });
   vm.runInContext(fs.readFileSync(path.join(extension, 'session-language.js'), 'utf8'), sandbox);
+  sandbox.chrome.runtime ??= { id: 'test' };
+  sandbox.fetch ??= async () => { throw new Error('Unexpected Spotify request'); };
+  sandbox.crypto ??= require('node:crypto').webcrypto;
+  vm.runInContext(fs.readFileSync(path.join(extension, 'session-spotify.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(extension, name + '.js'), 'utf8'), sandbox);
   return id => document.getElementById(id);
 }
 
-async function host(t, speechWindow = {}) {
+async function host(t, speechWindow = {}, spotifyContext = {}) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, members: [guest] };
   const requests = [], commands = [];
@@ -82,7 +86,9 @@ async function host(t, speechWindow = {}) {
         connect() { queueMicrotask(() => port.onMessage.emit({ type: 'ready' })); return port; },
       },
       storage: { local: { async get() { return { connected: false }; } } },
+      ...spotifyContext.chrome,
     },
+    fetch: spotifyContext.fetch,
     SessionClient: FakeClient,
   });
   await tick();
@@ -412,4 +418,65 @@ test('speech controls are unavailable when synthesis is unsupported', async t =>
   const { $ } = await host(t);
   assert.equal($('speech-option').hidden, true);
   assert.equal($('read-message').hidden, true);
+});
+
+test('Spotify host controls are opt-in and authorization is discarded on pause', async t => {
+  const calls = [];
+  const redirect = 'https://test.chromiumapp.org/spotify';
+  let prompts = 0;
+  const { $, client, session, requests, commands } = await host(t, {}, {
+    chrome: {
+      runtime: { id: 'test' },
+      permissions: { async request() { prompts++; return true; } },
+      identity: {
+        getRedirectURL: () => redirect,
+        async launchWebAuthFlow({ url }) {
+          const state = new URL(url).searchParams.get('state');
+          return redirect + '?code=valid&state=' + state;
+        },
+      },
+    },
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith('/api/token') ?
+        { ok: true, json: async () => ({ access_token: 'local-token', token_type: 'Bearer', expires_in: 60, scope: 'user-modify-playback-state' }) } :
+        { ok: true, status: 204 };
+    },
+  });
+  assert.equal($('spotify-player').hidden, true);
+  assert.equal(prompts, 0);
+  $('spotify-client-id').value = 'a'.repeat(32);
+  await $('spotify-connect').onclick();
+  assert.equal(prompts, 1);
+  assert.equal($('spotify-player').hidden, false);
+  assert.equal($('spotify-redirect').value, redirect);
+  await $('spotify-next').onclick();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, 'https://api.spotify.com/v1/me/player/next');
+  client.command('spotify-next');
+  assert.deepEqual(commands, []);
+  const pause = $('pause').onclick();
+  assert.equal($('spotify-player').hidden, true);
+  await $('spotify-next').onclick();
+  assert.equal(calls.length, 2);
+  session.paused = true;
+  client.publish();
+  requests.shift().resolve({});
+  await pause;
+  // A local pause remains authoritative until the host explicitly resumes.
+  assert.equal($('spotify-connect').disabled, true);
+  const resume = $('pause').onclick();
+  assert.equal(requests[0].type, 'pause');
+  assert.equal(requests[0].payload.paused, false);
+  session.paused = false;
+  client.publish();
+  assert.equal($('spotify-connect').disabled, true);
+  assert.equal($('spotify-player').hidden, true);
+  requests.shift().resolve({});
+  await resume;
+  assert.equal($('spotify-player').hidden, true);
+  assert.equal($('spotify-connect').disabled, false);
+  assert.equal(calls.length, 2);
+  await $('leave').onclick();
+  assert.equal($('spotify-settings').hidden, true);
 });

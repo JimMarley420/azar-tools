@@ -10,6 +10,8 @@
     "128": "icons/icon128.png"
   },
   "permissions": ["storage", "clipboardWrite", "audioCapture"],
+  "optional_permissions": ["identity"],
+  "optional_host_permissions": ["https://accounts.spotify.com/*", "https://api.spotify.com/*"],
   "host_permissions": [
     "https://*.azarlive.com/*",
     "https://azarlive.com/*",

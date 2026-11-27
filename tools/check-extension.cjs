@@ -25,4 +25,4 @@ for (const file of references) {
   assert.ok(fs.statSync(path.join(root, file)).isFile(), `Missing manifest file: ${file}`);
 }
 console.log('Extension syntax and manifest references passed.');
-execFileSync(process.execPath, ['--test', path.join(__dirname, 'session-host.test.cjs')], { stdio: 'inherit' });
+execFileSync(process.execPath, ['--test', path.join(__dirname, 'session-host.test.cjs'), path.join(__dirname, 'session-spotify.test.cjs')], { stdio: 'inherit' });
