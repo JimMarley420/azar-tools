@@ -16,6 +16,9 @@ jobs:
           name: Check extension syntax and manifest references
           command: node tools/check-extension.cjs
       - run:
+          name: Verify offline release promotion
+          command: node --test tools/release-promotion.test.cjs
+      - run:
           name: Package isolated Chromium preview
           command: |
             node tools/package-extension.cjs

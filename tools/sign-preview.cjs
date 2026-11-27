@@ -2,30 +2,106 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-async function signPreview(installer, keyPath, output) {
-  const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
-  if (!/^2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-preview\.[1-9][0-9]{0,8}$/.test(version) ||
-      path.basename(installer) !== 'AzarRemote-' + version + '-Setup.exe') throw Error('Unexpected installer/version');
+const versionPattern = /^2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
+const pss = { padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 };
+const product = 'AzarRemote-win-x64';
+const maximum = 512 * 1024 * 1024;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+function readJson(file) {
+  if (fs.statSync(file).size > 16384) throw Error('Metadata too large');
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+function privateKey(keyPath) {
   const key = crypto.createPrivateKey(fs.readFileSync(keyPath));
   if (key.asymmetricKeyType !== 'rsa' || ![3072, 4096].includes(key.asymmetricKeyDetails.modulusLength))
     throw Error('Expected RSA 3072 or 4096 private key');
+  return key;
+}
+function validate(data, channel, requireFresh = true) {
+  if (data.schema !== 1 || data.product !== product || data.channel !== channel ||
+      typeof data.version !== 'string' || !versionPattern.test(data.version) ||
+      !Number.isSafeInteger(data.size) || data.size <= 0 || data.size > maximum ||
+      typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(data.sha256) ||
+      !Number.isSafeInteger(data.expires) ||
+      (requireFresh && (data.expires <= nowSeconds() || data.expires > nowSeconds() + 7 * 86400)))
+    throw Error('Invalid signed release metadata');
+  return data;
+}
+function readSigned(file, key, channel, requireFresh = true) {
+  const envelope = readJson(file);
+  const payload = Buffer.from(envelope.payload, 'base64');
+  const signature = Buffer.from(envelope.signature, 'base64');
+  if (!crypto.verify('sha256', payload, { key: crypto.createPublicKey(key), ...pss }, signature))
+    throw Error('Invalid release signature');
+  return validate(JSON.parse(payload.toString('utf8')), channel, requireFresh);
+}
+async function artifact(installer, version) {
+  if (!versionPattern.test(version) || path.basename(installer) !== 'AzarRemote-' + version + '-Setup.exe')
+    throw Error('Unexpected installer/version');
   const hash = crypto.createHash('sha256');
   let size = 0;
   for await (const chunk of fs.createReadStream(installer)) {
     size += chunk.length;
-    if (size > 512 * 1024 * 1024) throw Error('Installer too large');
+    if (size > maximum) throw Error('Installer too large');
     hash.update(chunk);
   }
   if (!size) throw Error('Empty installer');
-  const payload = Buffer.from(JSON.stringify({
-    schema: 1, product: 'AzarRemote-win-x64', channel: 'preview', version, size,
-    sha256: hash.digest('hex'), expires: Math.floor(Date.now() / 1000) + 3 * 86400,
-  }));
-  const signature = crypto.sign('sha256', payload, { key, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 });
+  return { size, sha256: hash.digest('hex') };
+}
+function sameArtifact(expected, actual) {
+  if (expected.size !== actual.size || expected.sha256 !== actual.sha256)
+    throw Error('Installer differs from validated artifact');
+}
+function writeSigned(output, key, channel, version, file) {
+  const data = validate({ schema: 1, product, channel, version, ...file, expires: nowSeconds() + 3 * 86400 }, channel);
+  const payload = Buffer.from(JSON.stringify(data));
+  const signature = crypto.sign('sha256', payload, { key, ...pss });
   fs.writeFileSync(output, JSON.stringify({ payload: payload.toString('base64'), signature: signature.toString('base64') }) + '\n', { flag: 'wx' });
 }
-if (require.main === module) {
-  if (process.argv.length !== 5) throw Error('Usage: node tools/sign-preview.cjs <installer> <private-key.pem> <preview.json>');
-  signPreview(...process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
+function compare(a, b) {
+  const left = a.split('.').map(Number), right = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] - right[i];
+  return 0;
 }
-module.exports = { signPreview };
+async function signPreview(installer, keyPath, receiptPath, output) {
+  const receipt = readJson(receiptPath);
+  if (typeof receipt.commit !== 'string' || !/^[0-9a-f]{40}$/.test(receipt.commit) ||
+      typeof receipt.workflow !== 'string' || !/^[0-9a-f-]{36}$/.test(receipt.workflow) ||
+      !/^[1-9][0-9]*$/.test(String(receipt.job))) throw Error('Missing Windows candidate receipt');
+  const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
+  if (receipt.version !== version) throw Error('Receipt version does not match checkout');
+  const file = await artifact(installer, version);
+  sameArtifact(receipt, file);
+  writeSigned(output, privateKey(keyPath), 'preview', version, file);
+}
+async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output) {
+  const key = privateKey(keyPath);
+  const preview = readSigned(previewPath, key, 'preview');
+  if (preview.sha256 !== approvedSha256) throw Error('Tester-approved digest does not match');
+  if (previousStablePath !== '--first-release') {
+    const previous = readSigned(previousStablePath, key, 'stable', false);
+    if (compare(preview.version, previous.version) <= 0) throw Error('Stable version must increase');
+  }
+  const file = await artifact(installer, preview.version);
+  sameArtifact(preview, file);
+  writeSigned(output, key, 'stable', preview.version, file);
+}
+async function renewStable(installer, keyPath, previousStablePath, output) {
+  const key = privateKey(keyPath);
+  const previous = readSigned(previousStablePath, key, 'stable', false);
+  const file = await artifact(installer, previous.version);
+  sameArtifact(previous, file);
+  writeSigned(output, key, 'stable', previous.version, file);
+}
+if (require.main === module) {
+  const [mode, ...args] = process.argv.slice(2);
+  const operations = { preview: [signPreview, 4], promote: [promote, 6], renew: [renewStable, 4] };
+  if (!Object.hasOwn(operations, mode) || args.length !== operations[mode][1]) {
+    console.error('Usage:\n  preview <installer> <private-key.pem> <candidate.json> <output>\n  promote <installer> <private-key.pem> <preview.json> <approved-sha256> <previous-stable.json|--first-release> <output>\n  renew <installer> <private-key.pem> <previous-stable.json> <output>');
+    process.exitCode = 1;
+  } else {
+    operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
+  }
+}
+module.exports = { signPreview, promote, renewStable };
