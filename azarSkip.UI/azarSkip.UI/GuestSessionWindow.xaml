@@ -105,6 +105,18 @@
          <Button x:Name="SendMessageButton" Content="{DynamicResource L_sendMessage}" Click="SendMessage_Click" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" HorizontalAlignment="Left" IsEnabled="False"/>
         </StackPanel>
        </Border>
+       <Border x:Name="SpotifyPanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,16,0,0" Visibility="Collapsed">
+        <StackPanel>
+         <TextBlock Text="{DynamicResource L_spotifyTitle}" Style="{StaticResource SectionHeading}"/>
+         <TextBlock Text="{DynamicResource L_spotifyHint}" Style="{StaticResource BodyText}" Margin="0,6,0,10"/>
+         <UniformGrid Columns="2">
+          <Button x:Name="SpotifyPreviousButton" Tag="previous" Content="{DynamicResource L_spotifyPrevious}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,4,8" MinHeight="40" IsEnabled="False"/>
+          <Button x:Name="SpotifyNextButton" Tag="next" Content="{DynamicResource L_spotifyNext}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="4,0,0,8" MinHeight="40" IsEnabled="False"/>
+          <Button x:Name="SpotifyPlayButton" Tag="play" Content="{DynamicResource L_spotifyPlay}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" MinHeight="40" IsEnabled="False"/>
+          <Button x:Name="SpotifyPauseButton" Tag="pause" Content="{DynamicResource L_spotifyPause}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="4,0,0,0" MinHeight="40" IsEnabled="False"/>
+         </UniformGrid>
+        </StackPanel>
+       </Border>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">

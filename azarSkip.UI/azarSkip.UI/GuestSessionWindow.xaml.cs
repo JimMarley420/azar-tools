@@ -277,6 +277,23 @@ public partial class GuestSessionWindow : Window
         finally { _busy = false; Render(_client?.State ?? new("idle")); }
     }
 
+    private async void SpotifyRequest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _leaving || _closing || _client is not { } client ||
+            sender is not Button { Tag: string operation } || !client.State.CanCommand("spotify_request")) return;
+        _busy = true;
+        FeedbackText.Text = "";
+        Render(client.State);
+        try
+        {
+            await client.RequestSpotifyAsync(operation);
+            FeedbackText.Text = L("spotifyRequestSent");
+        }
+        catch (SessionProtocolException ex) { FeedbackText.Text = ErrorText(ex.Message); }
+        catch (Exception) { FeedbackText.Text = L("unconfirmed"); }
+        finally { _busy = false; Render(_client?.State ?? new("idle")); }
+    }
+
     private async void Leave_Click(object sender, RoutedEventArgs e) => await LeaveAsync();
 
     private async Task LeaveAsync()
@@ -318,6 +335,10 @@ public partial class GuestSessionWindow : Window
         MessagePanel.Visibility = showMessage ? Visibility.Visible : Visibility.Collapsed;
         MessageBox.IsEnabled = SendMessageButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("message");
         if (!showMessage) MessageBox.Clear();
+        var showSpotify = !idle && state.Session?.SpotifyReady == true && state.HasCapability("spotify_request");
+        SpotifyPanel.Visibility = showSpotify ? Visibility.Visible : Visibility.Collapsed;
+        SpotifyPreviousButton.IsEnabled = SpotifyNextButton.IsEnabled = SpotifyPlayButton.IsEnabled = SpotifyPauseButton.IsEnabled =
+            !_busy && !_leaving && !_closing && state.CanCommand("spotify_request");
         var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
@@ -339,6 +360,9 @@ public partial class GuestSessionWindow : Window
 
     private string ErrorText(string code) => code switch
     {
+        "spotify_unavailable" => L("spotifyUnavailable"),
+        "spotify_request_rate" => L("spotifyRequestRate"),
+        "spotify_pending" => L("spotifyPending"),
         "invalid_text" => L("invalidText"),
         "message_rate" => L("messageRate"),
         "invalid_endpoint" => L("invalidEndpoint"),

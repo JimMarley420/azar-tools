@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace azarSkip.UI.Core;
 
 public sealed record SessionMember(string Id, string Role, bool Connected, string[] Capabilities);
-public sealed record SessionSnapshot(string Id, bool Paused, SessionMember[] Members);
+public sealed record SessionSnapshot(string Id, bool Paused, SessionMember[] Members, bool SpotifyReady = false);
 public sealed record GuestState(string Status, SessionSnapshot? Session = null, string? MemberId = null, string? Error = null)
 {
     public bool HasCapability(string action) =>
@@ -15,6 +15,7 @@ public sealed record GuestState(string Status, SessionSnapshot? Session = null, 
 
     public bool CanCommand(string action) =>
         Status == "active" && Session is { Paused: false } session &&
+        (action != "spotify_request" || session.SpotifyReady) &&
         session.Members.Any(m => m.Role == "host" && m.Connected) &&
         session.Members.Any(m => m.Id == MemberId && m.Role == "guest" && m.Connected && m.Capabilities.Contains(action));
 }
@@ -166,6 +167,13 @@ public sealed class GuestSessionClient
         if (text.Length > 240 || string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl))
             throw new SessionProtocolException("invalid_text");
         return SendCommandAsync("message", new { action = "message", text = text.Trim() });
+    }
+
+    public Task RequestSpotifyAsync(string operation)
+    {
+        if (operation is not ("play" or "pause" or "next" or "previous"))
+            throw new SessionProtocolException("spotify_action");
+        return SendCommandAsync("spotify_request", new { action = "spotify_request", operation });
     }
 
     private async Task SendCommandAsync(string action, object payload)
