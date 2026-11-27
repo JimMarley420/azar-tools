@@ -36,8 +36,9 @@ public sealed class AuthenticatedUpdates : IDisposable
 
     public sealed class VerifiedUpdate
     {
-        internal VerifiedUpdate(PreviewVersion version, long size, string sha256, DateTimeOffset expires)
-        { Version = version; Size = size; Sha256 = sha256; Expires = expires; }
+        internal VerifiedUpdate(AuthenticatedUpdates owner, PreviewVersion version, long size, string sha256, DateTimeOffset expires)
+        { Owner = owner; Version = version; Size = size; Sha256 = sha256; Expires = expires; }
+        internal AuthenticatedUpdates Owner { get; }
         public PreviewVersion Version { get; }
         public long Size { get; }
         public string Sha256 { get; }
@@ -102,7 +103,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         if (size <= 0 || size > MaxInstallerBytes || !Regex.IsMatch(sha, @"\A[0-9a-f]{64}\z") ||
             expires <= now || expires > now.AddDays(7))
             throw new InvalidDataException("Invalid or expired update metadata.");
-        return new VerifiedUpdate(version, size, sha, expires);
+        return new VerifiedUpdate(this, version, size, sha, expires);
     }
 
     public async Task<VerifiedUpdate?> CheckAsync(CancellationToken cancellationToken = default)
@@ -128,7 +129,7 @@ public sealed class AuthenticatedUpdates : IDisposable
 
     public async Task DownloadAsync(VerifiedUpdate update, string destination, CancellationToken cancellationToken = default)
     {
-        if (update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
+        if (!ReferenceEquals(update.Owner, this) || update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
             throw new InvalidDataException("Update is no longer eligible.");
         var fullPath = Path.GetFullPath(destination);
         if (!string.Equals(Path.GetFileName(fullPath), update.FileName, StringComparison.Ordinal))

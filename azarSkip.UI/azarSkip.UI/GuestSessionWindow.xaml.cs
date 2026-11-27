@@ -382,7 +382,12 @@ public partial class GuestSessionWindow : Window
 
     protected override async void OnClosing(CancelEventArgs e)
     {
-        if (_updateCancellation is not null) _updateCancellation.Cancel();
+        if (_updateCancellation is not null)
+        {
+            _updateCancellation.Cancel();
+            e.Cancel = true;
+            return;
+        }
         if (_canClose) { base.OnClosing(e); return; }
         if (_run is null) { base.OnClosing(e); return; }
         e.Cancel = true;
