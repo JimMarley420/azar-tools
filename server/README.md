@@ -25,10 +25,10 @@ The older top-level `test-*.js` scripts are manual diagnostics; some target the 
 
 ## v2 migration
 
-See [the client release plan](https://github.com/JimMarley420/azar-tools/blob/main/docs/v2-plan.md). The legacy protocol remains unchanged in this phase. The next phase must introduce independent session ownership, invitations, explicit capabilities, bounded resource usage and strict session isolation before public deployment. Review licensing and third-party permissions before publication.
+See [the client release plan](https://github.com/JimMarley420/azar-tools/blob/main/docs/v2-plan.md). The legacy protocol is retained for private maintenance. The separate v2 relay implements session ownership, invitations, capabilities and resource limits; public deployment remains blocked pending licensing, platform authorization and publication review.
 
 The current implementation is not a public API contract.
 
 ## v2 development relay
 
-The separate loopback-only relay is available via `npm run start:v2`. See [the v2 protocol](v2/README.md) for its implemented contract. The extension has an opt-in development host page, and the Windows app has an opt-in v2 guest window.
+The separate loopback-only relay is available via `npm run start:v2`. See [the v2 protocol](v2/README.md) for its implemented contract. The extension package and Windows distribution target the v2 session workflow. Legacy server files remain in the private repository; they are not a public deployment target.

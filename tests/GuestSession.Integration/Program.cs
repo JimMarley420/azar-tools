@@ -30,6 +30,12 @@ static async Task ExpectCode(Func<Task> operation, string code)
     throw new Exception("Expected protocol error: " + code);
 }
 
+if (args.Length == 2 && args[0] == "--inspect-distribution")
+{
+    DistributionInspection.Run(args[1]);
+    return;
+}
+
 await UpdateVerificationTests.RunAsync();
 
 foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example.com/v2", "wss://example.com/v2?token=x", "wss://example.com/v2#x", "wss://example.com/legacy" })

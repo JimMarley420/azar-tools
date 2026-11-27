@@ -74,7 +74,11 @@ public partial class GuestSessionWindow : Window
     {
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(_preferences.Language));
-        var version = _previewVersion ?? UpdateChecker.GetCurrentVersion();
+#if V2_DISTRIBUTION
+        var version = _previewVersion ?? "0.0.0";
+#else
+        var version = UpdateChecker.GetCurrentVersion();
+#endif
         if (UpdatePanel.Visibility == Visibility.Visible && !UpdatesConfigured)
             UpdateFeedback.Text = L("updateNotConfigured");
         VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
