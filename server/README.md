@@ -31,4 +31,4 @@ The current implementation is not a public API contract.
 
 ## v2 development relay
 
-The separate loopback-only relay is available via `npm run start:v2`. See [the v2 protocol](v2/README.md) for its implemented contract. It is not yet compatible with the current clients.
+The separate loopback-only relay is available via `npm run start:v2`. See [the v2 protocol](v2/README.md) for its implemented contract. The extension has an opt-in development host page; the Windows client still uses the legacy protocol.

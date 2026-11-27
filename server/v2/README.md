@@ -1,6 +1,6 @@
 # v2 development relay
 
-The v2 relay is separate from the legacy server. It binds to loopback only, defaults to port 4051, and has no production deployment configuration. Start it with `npm run start:v2`. The current Windows client and extension still speak the legacy protocol.
+The v2 relay is separate from the legacy server. It binds to loopback only, defaults to port 4051, and has no production deployment configuration. Start it with `npm run start:v2`. The original clients still support the legacy protocol; the extension also has a separate development host page.
 
 ## Wire contract
 
@@ -25,6 +25,18 @@ Events: session (updated snapshot), command (action and memberId, host only), re
 
 ## Boundaries
 
-Sessions are ephemeral, single-process and expire after four hours. Unexpected transport disconnect (including socket close without a leave request) suspends membership for at most 60 seconds, bounded by session expiration. Host suspension blocks command delivery and new joins; outstanding invitations are not consumed by an offline-host rejection. Permissions and pause state remain unchanged. Resume never replaces an active socket or queues/replays missed commands. An explicit host leave ends the session immediately; an explicit guest leave removes membership immediately. Expired host suspension closes the session, and expired guest suspension frees its slot. Client integration and automatic reconnect are not implemented yet. Invitations expire after five minutes or session expiry, whichever is sooner; consumed invitations cannot be reused. No global password, external API credentials, geolocation, chat contents or Spotify data are accepted by this endpoint.
+Sessions are ephemeral, single-process and expire after four hours. Unexpected transport disconnect (including socket close without a leave request) suspends membership for at most 60 seconds, bounded by session expiration. Host suspension blocks command delivery and new joins; outstanding invitations are not consumed by an offline-host rejection. Permissions and pause state remain unchanged. Resume never replaces an active socket or queues/replays missed commands. An explicit host leave ends the session immediately; an explicit guest leave removes membership immediately. Expired host suspension closes the session, and expired guest suspension frees its slot. The extension development host page supports automatic reconnect; the Windows client migration remains pending. Invitations expire after five minutes or session expiry, whichever is sooner; consumed invitations cannot be reused. No global password, external API credentials, geolocation, chat contents or Spotify data are accepted by this endpoint.
 
 Development defaults: 64 sessions, 128 WebSocket connections, eight guests and eight outstanding invitations per session, 8 KiB messages and 40 requests per connection per second. Non-browser clients have no Origin header; browser origins are denied unless explicitly configured by the embedding process. These controls are not a public internet abuse-prevention guarantee. TLS termination, edge limits, deployment, client credential storage and authorized integrations must be reviewed before exposure.
+
+## Extension development host
+
+Load the unpacked extension in Chromium, copy its extension ID, and start the local relay from the server directory:
+
+```sh
+V2_ALLOWED_ORIGINS=chrome-extension://YOUR_EXTENSION_ID npm run start:v2
+```
+
+On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Session v2 (développement)**. Disable legacy control first. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.
+
+The new protocol carries no partner IP, location, message scraping, audio or Spotify data. Do not expose the relay publicly.
