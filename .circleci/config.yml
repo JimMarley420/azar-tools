@@ -118,23 +118,7 @@ jobs:
             Copy-Item dist/windows-v2/*.log dist/installer-artifacts
             $Setup = "dist/windows-v2/AzarRemote-$Version-Setup.exe"
             $Commit = (git rev-parse HEAD).Trim()
-            if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^[0-9a-f]{40}
-      - store_artifacts:
-          path: dist/installer-artifacts
-          destination: windows-v2-private
-
-workflows:
-  validation:
-    jobs:
-      - validate-extension
-      - validate-server
-      - validate-windows
-
-  installer-preview:
-    when: << pipeline.parameters.build-installer >>
-    jobs:
-      - validate-installer
-) { throw 'Missing source commit' }
+            if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Missing source commit' }
             $KeyHash = $null
             if ($env:V2UpdatePublicKey) {
               $Sha = [Security.Cryptography.SHA256]::Create()
