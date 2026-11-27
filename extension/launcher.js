@@ -14,10 +14,6 @@
         status.textContent = t('openAzar');
         return;
       }
-      if ((await chrome.storage.local.get('connected')).connected) {
-        status.textContent = t('disconnectLegacy');
-        return;
-      }
       targetId = tab.id;
       status.textContent = t('tabSelectedDot');
       open.disabled = false;

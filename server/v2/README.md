@@ -36,13 +36,13 @@ Development defaults: 64 sessions, 128 WebSocket connections, eight guests and e
 
 ## Extension development host
 
-Load the unpacked extension in Chromium, copy its extension ID, and start the local relay from the server directory:
+From the repository root, run `node tools/package-extension.cjs` into a fresh `dist/extension-v2` directory. Disable any separately installed legacy extension, then load that directory in Chromium, copy its extension ID, and start the local relay from the server directory:
 
 ```sh
 V2_ALLOWED_ORIGINS=chrome-extension://YOUR_EXTENSION_ID npm run start:v2
 ```
 
-On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Session v2 (développement)**. Disable legacy control first. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.
+On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Session v2 (développement)**. Do not run the separate legacy extension simultaneously. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.
 
 The new protocol carries no partner IP, location, message scraping, audio or Spotify account data. Private guest messages are displayed only in the host workspace, with no history or third-party posting. Hosts may explicitly enable manual local speech playback in the session's advanced settings; only installed voices matching the interface language are used. Playback is never initiated by a guest and does not access the microphone, alter audio routing or send speech to the relay. Do not expose the relay publicly.
 
@@ -67,3 +67,7 @@ The host can explicitly select an output device in the active session's advanced
 ### Optional local OBS overlay
 
 In an active, unpaused session on a local relay (`ws://127.0.0.1:4051/v2` or localhost), the host may explicitly create a browser source. Copy the private link into OBS as a browser source. The single-use credential expires after five minutes and is sent only in the WebSocket attach message, not in the HTTP request; it is separate from invitations and resume tokens. Only one read-only source can attach per session, and it receives no session data or guest messages. The host can send a small static muted-color marker for two seconds, at most once per ten seconds; there is no full-screen flash, animation or held-light mode. Reduced-motion preference suppresses the marker entirely. The host must inform affected viewers and can disable the source immediately; pause, host disconnect, session expiry or source disconnect invalidates pairing. Reloading the source requires a new link; no visual effects are replayed. A relay acknowledgement confirms delivery was queued, not that OBS rendered the marker. OBS itself and viewer display settings still require manual validation. The legacy overlay is not changed; it is not part of the v2 public-release contract.
+
+The v2 extension manifest loads only the dedicated session content script and audio router. Its allowlisted package does not include legacy content scripts, WebRTC hooks, cloud TTS, legacy popup or background worker, or legacy host permissions. The original legacy source and manifest remain in the private repository for maintenance; public release requires the separate history and privacy review in the release plan.
+
+On session expiry the relay notifies both host and guests with `session_closed`; the host clears its local integrations. The v2 content script accepts only the authenticated extension host port, uses no legacy network connection, and reports whether a visible enabled action button was actually clicked (not whether Azar completed the action). A paused or reconnecting session cannot forward guest commands. Local speech opt-in is reset when control is unavailable.

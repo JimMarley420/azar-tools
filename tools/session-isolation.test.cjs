@@ -1,0 +1,87 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { packageExtension } = require('./package-extension.cjs');
+const root = path.join(__dirname, '..', 'extension');
+test('v2 package excludes all legacy scripts, privileges and entry points', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-extension-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'v2');
+  packageExtension(output);
+  const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.permissions, ['storage', 'clipboardWrite']);
+  assert.deepEqual(manifest.host_permissions, ['https://*.azarlive.com/*', 'https://azarlive.com/*']);
+  assert.deepEqual(manifest.optional_permissions, ['identity']);
+  assert.deepEqual(manifest.optional_host_permissions, ['https://accounts.spotify.com/*', 'https://api.spotify.com/*']);
+  assert.equal(manifest.background, undefined);
+  assert.equal(manifest.action.default_popup, 'launcher.html');
+  assert.deepEqual(manifest.content_scripts.flatMap(script => script.js), ['session-audio.js', 'session-content.js']);
+  assert.ok(manifest.content_scripts.every(script => script.world !== 'MAIN' && !script.all_frames));
+  assert.deepEqual(fs.readdirSync(output).sort(), [
+    'icons', 'launcher.html', 'launcher.js', 'manifest.json', 'session-audio.js',
+    'session-client.js', 'session-content.js', 'session-host.html', 'session-host.js',
+    'session-language.js', 'session-spotify.js', 'session-theme.css',
+  ]);
+  assert.throws(() => packageExtension(output), /EEXIST/);
+  for (const file of fs.readdirSync(output).filter(name => /\.(js|html)$/.test(name))) {
+    const data = fs.readFileSync(path.join(output, file), 'utf8');
+    assert.doesNotMatch(data, /webrtc-ip\.js|ip\.multichat\.cloud|azar\.multichat\.cloud\/tts|href="popup\.html"|remote-ip/);
+  }
+});
+function event() {
+  const handlers = [];
+  return { addListener: fn => handlers.push(fn), emit: value => Promise.all(handlers.map(fn => fn(value))) };
+}
+test('isolated content script accepts only the selected host port and three explicit actions', async () => {
+  const connect = event();
+  let time = 0, clicks = 0;
+  const button = { innerText: 'Next Video Chat', disabled: false,
+    getBoundingClientRect: () => ({ width: 100, height: 20 }), getAttribute: () => null,
+    querySelector: () => null, click: () => { clicks++; } };
+  const context = vm.createContext({
+    chrome: { runtime: { id: 'test', getURL: name => 'chrome-extension://test/' + name, onConnect: connect } },
+    navigator: { mediaDevices: {} }, performance: { now: () => time }, console,
+    document: {
+      querySelectorAll: selector => selector.startsWith('button') ? [button] : [],
+      querySelector: () => null,
+    },
+  });
+  for (const file of ['session-audio.js', 'session-content.js'])
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
+  function port(id = 'test', page = 'session-host.html?tab=7') {
+    const inbox = [];
+    return { name: 'azar-v2-host', sender: { id, url: 'chrome-extension://test/' + page }, inbox,
+      onMessage: event(), onDisconnect: event(), postMessage: msg => inbox.push(JSON.parse(JSON.stringify(msg))) };
+  }
+  for (const invalid of [port('other'), port('test', 'launcher.html')]) {
+    await connect.emit(invalid);
+    await invalid.onMessage.emit({ type: 'command', action: 'next' });
+    assert.equal(invalid.inbox.length, 0);
+  }
+  const host = port();
+  await connect.emit(host);
+  assert.deepEqual(host.inbox.shift(), { type: 'ready' });
+  const extra = port();
+  await connect.emit(extra);
+  assert.equal(extra.inbox[0].type, 'rejected');
+  for (const action of ['chat', 'geo', 'spotify_request', 'constructor', 'audio_route', 'overlay_cue'])
+    await host.onMessage.emit({ type: 'command', action });
+  assert.equal(clicks, 0);
+  await host.onMessage.emit({ type: 'command', action: 'next' });
+  assert.deepEqual(host.inbox.shift(), { type: 'action', action: 'next', accepted: true });
+  await host.onMessage.emit({ type: 'command', action: 'next' });
+  assert.equal(host.inbox.shift().accepted, false);
+  time += 1500;
+  button.disabled = true;
+  await host.onMessage.emit({ type: 'command', action: 'next' });
+  assert.equal(host.inbox.shift().accepted, false);
+  button.disabled = false;
+  await host.onMessage.emit({ type: 'command', action: 'start' });
+  assert.equal(host.inbox.shift().accepted, false);
+  await host.onDisconnect.emit();
+  await host.onMessage.emit({ type: 'command', action: 'next' });
+  assert.equal(clicks, 1);
+});

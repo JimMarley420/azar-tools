@@ -21,11 +21,14 @@ dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
 
 To build an installer locally, install Inno Setup 6 and run `Installer/build.ps1` in PowerShell. Generated installers belong in `dist/` and must not be committed.
 
-The extension can be inspected independently. Run the syntax and manifest checks with Node.js 22:
+The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
 
 ```sh
 node tools/check-extension.cjs
+node tools/package-extension.cjs
 ```
+
+Load `dist/extension-v2` as an unpacked extension. The packaging command requires a fresh output directory. Disable the previously installed legacy extension before testing v2. Legacy source is retained for private maintenance, with its original configuration archived as `extension/manifest.legacy.json`; it is excluded from the v2 package.
 
 Run the server's local integration tests with Node.js 22:
 

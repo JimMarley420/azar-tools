@@ -534,3 +534,20 @@ test('OBS source HTTP serves static credential-free content with restrictive hea
   assert.match(script.headers.get('content-type'), /javascript/);
   assert.equal((await fetch(new URL('/v2/overlay?token=secret', url))).status, 404);
 });
+
+test('session expiry notifies the still-connected host so local integrations stop', async t => {
+  let time = 100000;
+  const connect = await fixture(t, { now: () => time, sessionTtlMs: 1000 });
+  const a = await pair(connect);
+  await a.host.request('spotify_ready', { ready: true });
+  const key = await a.host.request('overlay_create');
+  const viewer = await attachOverlay(connect, a.host, key.token);
+  await viewer.next(m => m.type === 'ready');
+  time += 1000;
+  assert.equal((await a.guest.request('snapshot')).code, 'not_joined');
+  assert.deepEqual(await a.host.next(m => m.type === 'session_closed'), { type: 'session_closed' });
+  assert.deepEqual(await a.guest.next(m => m.type === 'session_closed'), { type: 'session_closed' });
+  assert.deepEqual(await viewer.next(m => m.type === 'clear'), { type: 'clear' });
+  assert.equal((await a.host.request('overlay_cue')).code, 'not_joined');
+  assert.equal((await a.host.request('create')).session.spotifyReady, false);
+});
