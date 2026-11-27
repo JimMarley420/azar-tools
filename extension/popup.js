@@ -1,5 +1,9 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  $('openV2').addEventListener('click', async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id) await chrome.tabs.create({ url: chrome.runtime.getURL('session-host.html') + '?tab=' + tab.id });
+  });
   const roomEl = $('room');
   const powerEl = $('power');
   const spotifySub = $('spotifySub');

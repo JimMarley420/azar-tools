@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azar Remote — Session v2</title>
+<style>
+:root { color-scheme: light dark; font: 15px system-ui, sans-serif; }
+body { max-width: 720px; margin: 32px auto; padding: 0 20px; }
+h1 { font-size: 24px; margin-bottom: 8px; }
+section { border-top: 1px solid GrayText; padding: 18px 0; }
+button, input { font: inherit; padding: 8px; }
+input { box-sizing: border-box; width: 100%; margin: 6px 0; }
+input[type=checkbox] { width: auto; }
+button { margin: 5px 8px 5px 0; }
+article { margin: 12px 0; padding: 12px; border: 1px solid GrayText; border-radius: 6px; }
+label { display: block; }
+small { display: block; color: GrayText; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Créer une session</h1>
+<p>Partagez les commandes de l’onglet Azar sélectionné uniquement avec les invités que vous autorisez.</p>
+<p id="status" role="status">Hors ligne</p>
+<section>
+<label for="endpoint">Serveur de développement</label>
+<input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false">
+<button id="create">Créer la session</button>
+<button id="leave" disabled>Terminer la session</button>
+</section>
+<section id="controls" hidden>
+<h2>Invitations</h2>
+<button id="invite">Générer une invitation</button>
+<input id="token" readonly aria-label="Invitation à usage unique">
+<button id="copy" disabled>Copier</button>
+<small id="expiry"></small>
+<h2>Permissions des invités</h2>
+<button id="pause">Suspendre le contrôle</button>
+<div id="members"></div>
+<p id="action" role="status"></p>
+</section>
+<script src="session-client.js"></script>
+<script src="session-host.js"></script>
+</body>
+</html>

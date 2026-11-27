@@ -48,6 +48,33 @@
     });
   }
 
+  let v2Port = null;
+  chrome.runtime.onConnect.addListener(port => {
+    const senderUrl = port.sender?.url || '';
+    if (port.name !== 'azar-v2-host' || port.sender?.id !== chrome.runtime.id ||
+        senderUrl.split('?')[0] !== chrome.runtime.getURL('session-host.html')) return;
+    if (v2Port) { port.postMessage({ type: 'rejected', code: 'target_unavailable' }); return; }
+    v2Port = port;
+    port.onDisconnect.addListener(() => { if (v2Port === port) v2Port = null; });
+    chrome.storage.local.get('connected').then(({ connected }) => {
+      if (v2Port !== port) return;
+      if (connected) { port.postMessage({ type: 'rejected', code: 'legacy_active' }); port.disconnect(); return; }
+      port.postMessage({ type: 'ready' });
+    });
+    port.onMessage.addListener(async msg => {
+      if (v2Port !== port || msg?.type !== 'command') return;
+      const { connected } = await chrome.storage.local.get('connected');
+      if (v2Port !== port || connected) return;
+      const action = { next: 'skip', start: 'start', stop: 'esc' }[msg.action];
+      if (!['skip', 'start', 'esc'].includes(action)) return;
+      triggerAction(action);
+      port.postMessage({ type: 'action', action: msg.action, accepted: true });
+    });
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.connected?.newValue && v2Port) v2Port.disconnect();
+  });
+
   let sitePass = '';
 
   // --- Lecture TTS -----------------------------------------------------------

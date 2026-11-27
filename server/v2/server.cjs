@@ -347,7 +347,8 @@ function createServer({
 }
 
 if (require.main === module) {
-  const app = createServer();
+  const allowedOrigins = (process.env.V2_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const app = createServer({ allowedOrigins });
   app.listen(Number(process.env.V2_PORT ?? 4051)).then(() => {
     console.log('v2 development relay listening on 127.0.0.1:' + app.address().port);
   }).catch(err => {
