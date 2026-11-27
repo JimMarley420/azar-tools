@@ -4,6 +4,29 @@ parameters:
   build-installer:
     type: boolean
     default: false
+  full-validation:
+    type: boolean
+    default: false
+
+commands:
+  check-validation-scope:
+    parameters:
+      lane:
+        type: enum
+        enum: [extension, server, windows]
+    steps:
+      - run:
+          name: Determine affected validation scope
+          command: |
+            decision="$(python3 .circleci/ci_scope.py << parameters.lane >> --force << pipeline.parameters.full-validation >> --installer << pipeline.parameters.build-installer >>)"
+            case "$decision" in
+              run) echo "Applicable: << parameters.lane >> validation will run." ;;
+              skip)
+                echo "Not applicable: no inputs affecting << parameters.lane >> changed. No application tests or artifacts produced."
+                circleci-agent step halt
+                ;;
+              *) echo "Unexpected scope result; running full job." ;;
+            esac
 
 jobs:
   validate-pr-title:
@@ -29,9 +52,6 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Check extension syntax and manifest references
-          command: node tools/check-extension.cjs
-      - run:
           name: Verify offline release promotion
           command: node --test tools/release-promotion.test.cjs
       - run:
@@ -39,6 +59,11 @@ jobs:
           command: |
             python3 -m unittest discover -s .circleci -p 'test_*.py'
             node --test tools/auto-labeler/worker.test.mjs
+      - check-validation-scope:
+          lane: extension
+      - run:
+          name: Check extension syntax and manifest references
+          command: node tools/check-extension.cjs
       - run:
           name: Package isolated Chromium preview
           command: |
@@ -54,6 +79,8 @@ jobs:
     resource_class: small
     steps:
       - checkout
+      - check-validation-scope:
+          lane: server
       - run:
           name: Install locked dependencies
           command: cd server && npm ci
@@ -70,6 +97,8 @@ jobs:
     resource_class: medium
     steps:
       - checkout
+      - check-validation-scope:
+          lane: windows
       - run:
           name: Install .NET 10 SDK
           command: |
