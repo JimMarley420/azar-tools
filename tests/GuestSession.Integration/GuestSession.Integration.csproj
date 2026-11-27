@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/GuestSessionClient.cs" Link="GuestSessionClient.cs" />
     <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/SessionPresentation.cs" Link="SessionPresentation.cs" />
+    <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/SessionPreferences.cs" Link="SessionPreferences.cs" />
   </ItemGroup>
 </Project>

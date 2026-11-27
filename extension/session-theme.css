@@ -70,3 +70,5 @@ details > div { margin-top: 14px; }
   :focus-visible { outline-color: Highlight; }
   .status::before { background: CanvasText; forced-color-adjust: none; }
 }
+
+.guide-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; color: var(--muted); }
