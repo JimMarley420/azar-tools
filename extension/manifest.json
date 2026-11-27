@@ -48,7 +48,7 @@
         "https://*.azarlive.com/*",
         "https://azarlive.com/*"
       ],
-      "js": ["content.js"],
+      "js": ["session-audio.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

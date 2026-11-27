@@ -39,6 +39,14 @@
         <div class="actions"><button id="show-guide" disabled data-i18n="reviewGuide">Revoir le guide de démarrage</button></div>
         <label id="speech-option" hidden><input type="checkbox" id="speech-enabled" disabled> <span data-i18n="speechEnable">Lecture vocale locale</span></label>
         <small id="speech-hint" hidden data-i18n="speechHint">Lecture manuelle des messages privés, avec une voix installée sur votre appareil.</small>
+        <details id="audio-settings" hidden><summary data-i18n="audioTitle">Sortie audio de l’onglet</summary><div class="field">
+          <small data-i18n="audioConsent">Modifiez uniquement la sortie locale des médias actuels de l’onglet Azar. Choisissez un périphérique d’écoute privé ; ne transmettez pas le son sans accord.</small>
+          <button id="audio-enable" data-i18n="audioEnable">Choisir une sortie audio</button>
+          <label id="audio-output-label" for="audio-output" hidden data-i18n="audioOutput">Périphérique de sortie</label>
+          <select id="audio-output" hidden></select>
+          <button id="audio-apply" hidden disabled data-i18n="audioApply">Appliquer à l’onglet</button>
+          <p id="audio-feedback" role="status"></p>
+        </div></details>
         <details id="spotify-settings" hidden><summary>Spotify</summary><div class="field">
           <label for="spotify-client-id" data-i18n="spotifyClient">Identifiant client Spotify</label>
           <input id="spotify-client-id" maxlength="32" autocomplete="off" spellcheck="false">
@@ -50,6 +58,13 @@
         </div></details>
       </div></details>
       <p id="guide-feedback" class="feedback" role="status"></p>
+    </section>
+    <section id="audio-active" class="panel stack" hidden aria-labelledby="audio-active-title">
+      <div class="section-head">
+        <h2 id="audio-active-title" data-i18n="audioTitle">Sortie audio de l’onglet</h2>
+        <button id="audio-stop" class="danger" data-i18n="audioStop">Rétablir la sortie initiale</button>
+      </div>
+      <p id="audio-status" role="status"></p>
     </section>
     <section id="spotify-player" class="panel stack" hidden aria-labelledby="spotify-title">
       <h2 id="spotify-title">Spotify</h2>

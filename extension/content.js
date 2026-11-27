@@ -49,20 +49,57 @@
   }
 
   let v2Port = null;
+  const v2Audio = new SessionAudioRouter({ mediaDevices: navigator.mediaDevices,
+    elements: () => document.querySelectorAll('video, audio') });
   chrome.runtime.onConnect.addListener(port => {
     const senderUrl = port.sender?.url || '';
     if (port.name !== 'azar-v2-host' || port.sender?.id !== chrome.runtime.id ||
         senderUrl.split('?')[0] !== chrome.runtime.getURL('session-host.html')) return;
     if (v2Port) { port.postMessage({ type: 'rejected', code: 'target_unavailable' }); return; }
     v2Port = port;
-    port.onDisconnect.addListener(() => { if (v2Port === port) v2Port = null; });
+    let audioEpoch = 0;
+    port.onDisconnect.addListener(() => {
+      if (v2Port !== port) return;
+      v2Port = null;
+      audioEpoch++;
+      v2Audio.stop().catch(() => console.warn('Azar Remote: audio output restoration failed'));
+    });
     chrome.storage.local.get('connected').then(({ connected }) => {
       if (v2Port !== port) return;
       if (connected) { port.postMessage({ type: 'rejected', code: 'legacy_active' }); port.disconnect(); return; }
       port.postMessage({ type: 'ready' });
     });
     port.onMessage.addListener(async msg => {
-      if (v2Port !== port || msg?.type !== 'command') return;
+      if (v2Port !== port || !msg) return;
+      if (['audio_list', 'audio_route', 'audio_stop'].includes(msg.type)) {
+        if (!Number.isSafeInteger(msg.id) || msg.id <= 0) return;
+        const epoch = msg.type === 'audio_stop' ? ++audioEpoch : audioEpoch;
+        const reply = result => {
+          if (v2Port === port && epoch === audioEpoch) port.postMessage({ type: 'audio_result', id: msg.id, ...result });
+        };
+        try {
+          if (msg.type === 'audio_stop') await v2Audio.stop();
+          else {
+            const { connected } = await chrome.storage.local.get('connected');
+            if (v2Port !== port || epoch !== audioEpoch || connected) return;
+            if (msg.type === 'audio_list') {
+              reply({ outputs: await v2Audio.outputs() });
+              return;
+            }
+            const count = await v2Audio.route(msg.output);
+            if (!count) { await v2Audio.stop(); throw new Error('audio_no_media'); }
+            reply({ count });
+            return;
+          }
+          reply({});
+        } catch (error) {
+          const code = ['audio_unsupported', 'audio_output', 'audio_busy', 'audio_no_media',
+            'audio_cancelled', 'audio_restore_failed'].includes(error.message) ? error.message : 'audio_failed';
+          reply({ code });
+        }
+        return;
+      }
+      if (msg.type !== 'command') return;
       const { connected } = await chrome.storage.local.get('connected');
       if (v2Port !== port || connected) return;
       const action = { next: 'skip', start: 'start', stop: 'esc' }[msg.action];

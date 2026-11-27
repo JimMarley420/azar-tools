@@ -58,10 +58,10 @@ function load(name, context) {
 async function host(t, speechWindow = {}, spotifyContext = {}) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, spotifyReady: false, members: [guest] };
-  const requests = [], commands = [];
+  const requests = [], commands = [], audio = [];
   const port = {
     onDisconnect: event(), onMessage: event(),
-    postMessage: msg => commands.push(msg.action),
+    postMessage: msg => msg.type === 'command' ? commands.push(msg.action) : audio.push(msg),
     disconnect() { this.onDisconnect.emit(); },
   };
   let client;
@@ -108,7 +108,7 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
   // The first guest's first checkbox represents the next action.
   const row = $('members').children[0];
   const checkbox = row.children[2].children[0].children[0];
-  return { $, client, guest, session, requests, commands, row, checkbox };
+  return { $, client, guest, session, requests, commands, row, checkbox, audio, port };
 }
 
 test('launcher rejects unrelated sites and opens the selected Azar tab', async () => {
@@ -640,4 +640,72 @@ test('track search requires a host gesture, and only a selected result can be qu
   await stale;
   assert.equal(calls.length, 4);
   assert.equal($('spotify-track-search-panel').hidden, true);
+});
+
+test('audio routing is host-only, explicitly enabled and stopped on local pause without replay', async t => {
+  const { $, client, session, requests, audio, port, commands } = await host(t);
+  assert.equal($('audio-active').hidden, true);
+  assert.deepEqual(audio, []);
+  await $('audio-apply').onclick();
+  assert.deepEqual(audio, []);
+  $('audio-enable').onclick();
+  const list = audio.shift();
+  assert.equal(list.type, 'audio_list');
+  port.onMessage.emit({ type: 'audio_result', id: list.id, outputs: [{ id: '', label: '' }, { id: 'headset', label: 'Headset' }] });
+  assert.equal($('audio-apply').disabled, true);
+  $('audio-output').value = 'headset';
+  $('audio-output').onchange();
+  assert.equal($('audio-apply').disabled, false);
+  $('audio-apply').onclick();
+  const route = audio.shift();
+  assert.equal(route.type, 'audio_route');
+  assert.equal(route.output, 'headset');
+  port.onMessage.emit({ type: 'audio_result', id: route.id, count: 1 });
+  assert.equal($('audio-active').hidden, false);
+  const pause = $('pause').onclick();
+  const stop = audio.shift();
+  assert.equal(stop.type, 'audio_stop');
+  session.paused = true;
+  client.publish();
+  port.onMessage.emit({ type: 'audio_result', id: stop.id });
+  requests.shift().resolve({});
+  await pause;
+  assert.equal($('audio-active').hidden, true);
+  const resume = $('pause').onclick();
+  session.paused = false;
+  client.publish();
+  requests.shift().resolve({});
+  await resume;
+  assert.deepEqual(audio, []);
+  client.command('audio_route');
+  assert.deepEqual(commands, []);
+  assert.deepEqual(audio, []);
+});
+
+test('audio stop invalidates late route replies and restoration failure is not retried automatically while paused', async t => {
+  const { $, client, session, requests, audio, port } = await host(t);
+  $('audio-enable').onclick();
+  const list = audio.shift();
+  port.onMessage.emit({ type: 'audio_result', id: list.id, outputs: [{ id: '', label: '' }] });
+  $('audio-output').value = '';
+  $('audio-apply').onclick();
+  const route = audio.shift();
+  const pause = $('pause').onclick();
+  const stop = audio.shift();
+  assert.equal(stop.type, 'audio_stop');
+  port.onMessage.emit({ type: 'audio_result', id: route.id, count: 1 });
+  assert.equal($('audio-stop').disabled, true);
+  session.paused = true;
+  client.publish();
+  port.onMessage.emit({ type: 'audio_result', id: stop.id, code: 'audio_restore_failed' });
+  requests.shift().resolve({});
+  await pause;
+  assert.equal($('audio-active').hidden, false);
+  assert.equal($('audio-stop').disabled, false);
+  assert.deepEqual(audio, []);
+  $('audio-stop').onclick();
+  const retry = audio.shift();
+  assert.equal(retry.type, 'audio_stop');
+  port.onMessage.emit({ type: 'audio_result', id: retry.id });
+  assert.equal($('audio-active').hidden, true);
 });
