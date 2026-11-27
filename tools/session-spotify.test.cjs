@@ -6,7 +6,8 @@ const clientId = 'a'.repeat(32);
 const redirect = 'https://test.chromiumapp.org/spotify';
 function setup({ deny = false, wrongState = false, delayed = false } = {}) {
   const requests = [];
-  let authorization, finish;
+  let authorization, finish, signalStarted;
+  const started = new Promise(resolve => { signalStarted = resolve; });
   const browser = {
     runtime: { id: 'test' },
     permissions: { async request(value) {
@@ -21,7 +22,7 @@ function setup({ deny = false, wrongState = false, delayed = false } = {}) {
         authorization = new URL(url);
         const state = wrongState ? 'invalid' : authorization.searchParams.get('state');
         const response = redirect + '?code=valid&state=' + state;
-        return delayed ? new Promise(resolve => { finish = () => resolve(response); }) : response;
+        return delayed ? new Promise(resolve => { finish = () => resolve(response); signalStarted(); }) : response;
       },
     },
   };
@@ -40,7 +41,7 @@ function setup({ deny = false, wrongState = false, delayed = false } = {}) {
     return { ok: status === 204, status };
   };
   const client = new SpotifySession({ browser, transport, random: webcrypto, clock: () => now });
-  return { client, requests, get auth() { return authorization; }, get finish() { return finish; }, expire: () => { now = 61000; }, status: s => { status = s; } };
+  return { client, requests, started, get auth() { return authorization; }, get finish() { return finish; }, expire: () => { now = 61000; }, status: s => { status = s; } };
 }
 test('Spotify PKCE binds the callback and sends a minimal scoped token only to Spotify', async () => {
   const f = setup();
@@ -75,7 +76,7 @@ test('denied permissions and mismatched OAuth state never exchange a code', asyn
 test('disconnect during OAuth invalidates the pending callback and prevents token exchange', async () => {
   const f = setup({ delayed: true });
   const pending = f.client.connect(clientId);
-  while (!f.finish) await new Promise(resolve => setImmediate(resolve));
+  await Promise.race([f.started, pending.then(() => { throw new Error('OAuth should be pending'); })]);
   f.client.disconnect();
   f.finish();
   await assert.rejects(pending, /spotify_cancelled/);

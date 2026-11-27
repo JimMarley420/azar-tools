@@ -18,6 +18,7 @@
 
     get connected() { return !!this.#token && this.clock() < this.#expiry; }
     get busy() { return this.#operation !== null; }
+    get expiresAt() { return this.#expiry; }
     get redirectUri() { return 'https://' + this.browser.runtime.id + '.chromiumapp.org/spotify'; }
 
     disconnect() {

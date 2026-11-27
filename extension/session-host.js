@@ -57,16 +57,12 @@
       if (revision !== spotifyRevision || !spotifyAvailable()) return;
       $('spotify-feedback').textContent = t('spotifyConnected');
       // Token lifetime is capped at an hour; reauthorization is intentional.
-      const checkExpiry = () => {
+      spotifyTimer = setTimeout(() => {
         if (revision !== spotifyRevision) return;
-        if (spotify.connected) spotifyTimer = setTimeout(checkExpiry, 1000);
-        else {
-          resetSpotify();
-          $('spotify-feedback').textContent = t('spotify_expired');
-          renderSpotify();
-        }
-      };
-      spotifyTimer = setTimeout(checkExpiry, 1000);
+        resetSpotify();
+        $('spotify-feedback').textContent = t('spotify_expired');
+        renderSpotify();
+      }, Math.max(0, spotify.expiresAt - Date.now()));
     } catch (error) {
       if (revision === spotifyRevision) $('spotify-feedback').textContent = spotifyError(error);
     } finally { renderSpotify(); }
