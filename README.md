@@ -27,7 +27,7 @@ Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShe
 .\Installer\build-v2.ps1
 ```
 
-The setup and SHA-256 checksum are generated under `dist/windows-v2`. The version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The legacy dialog is unavailable in the v2 distribution build (legacy code still compiles). The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
+The setup and SHA-256 checksum are generated under `dist/windows-v2`. The immutable candidate version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The legacy dialog is unavailable in the v2 distribution build (legacy code still compiles). The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
 
 The regular CI produces private Chromium and Windows ZIP previews. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
 
@@ -35,7 +35,7 @@ The regular CI produces private Chromium and Windows ZIP previews. For an actual
 .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
 ```
 
-The checksum is for integrity comparison, not publisher authentication. The preview now supports manually checking a signed update manifest and saving a verified installer; it never launches the installer. See [update trust configuration](Installer/updates.md). Stable promotion and rollback remain separate release gates. Generated installers belong in `dist/` and must not be committed.
+The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and saves a verified installer without executing it. [Release trust and promotion](Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
 
 The v2 extension can be inspected independently. Run the syntax, manifest and isolation checks with Node.js 22:
 

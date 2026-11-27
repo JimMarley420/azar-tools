@@ -223,7 +223,8 @@ public partial class GuestSessionWindow : Window
         try
         {
             UpdateFeedback.Text = L("updateChecking");
-            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!);
+            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!,
+                PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
             var available = await updates.CheckAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (available is null) { UpdateFeedback.Text = L("updateCurrent"); return; }
@@ -402,6 +403,7 @@ public partial class GuestSessionWindow : Window
         var idle = state.Status == "idle";
         JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing && _updateCancellation is null;
         CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null;
+        PreviewUpdatesCheck.IsEnabled = CheckUpdateButton.IsEnabled;
         CancelUpdateButton.Visibility = _updateCancellation is null ? Visibility.Collapsed : Visibility.Visible;
         EndpointBox.IsEnabled = idle && !_closing;
         InvitationBox.IsEnabled = idle && !_closing;

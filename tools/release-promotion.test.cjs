@@ -1,0 +1,61 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { signPreview, promote, renewStable } = require('./sign-preview.cjs');
+
+test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const at = name => path.join(root, name);
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+  fs.writeFileSync(at('test.pem'), privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
+  const installer = at('AzarRemote-' + version + '-Setup.exe');
+  const bytes = Buffer.from('test fixture, not an executable');
+  fs.writeFileSync(installer, bytes);
+  const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+  const receipt = { version, commit: 'a'.repeat(40), workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: '123', size: bytes.length, sha256: hash,
+    updateBaseUrl: 'https://updates.example/v2/',
+    updateKeySha256: crypto.createHash('sha256').update(publicKey.export({ format: 'der', type: 'spki' })).digest('hex') };
+  fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
+  const key = at('test.pem'), preview = at('preview.json'), stable = at('stable.json');
+  const read = file => {
+    const envelope = JSON.parse(fs.readFileSync(file));
+    const payload = Buffer.from(envelope.payload, 'base64');
+    assert.ok(crypto.verify('sha256', payload, { key: publicKey, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, Buffer.from(envelope.signature, 'base64')));
+    return JSON.parse(payload);
+  };
+  fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateKeySha256: null }));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /signing key/);
+  fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
+  fs.writeFileSync(installer, Buffer.from('different'));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /differs/);
+  assert.equal(fs.existsSync(preview), false);
+  fs.writeFileSync(installer, bytes);
+  await signPreview(installer, key, at('candidate.json'), preview);
+  assert.equal(read(preview).channel, 'preview');
+  await assert.rejects(promote(installer, key, preview, '0'.repeat(64), '--first-release', stable), /approved/);
+  fs.writeFileSync(installer, Buffer.from('tampered'));
+  await assert.rejects(promote(installer, key, preview, hash, '--first-release', stable), /differs/);
+  assert.equal(fs.existsSync(stable), false);
+  fs.writeFileSync(installer, bytes);
+  const tampered = JSON.parse(fs.readFileSync(preview));
+  tampered.signature = Buffer.alloc(384).toString('base64');
+  fs.writeFileSync(at('bad.json'), JSON.stringify(tampered));
+  await assert.rejects(promote(installer, key, at('bad.json'), hash, '--first-release', stable), /signature/);
+  await promote(installer, key, preview, hash, '--first-release', stable);
+  const approved = read(stable), candidate = read(preview);
+  assert.equal(approved.channel, 'stable');
+  assert.equal(approved.version, candidate.version);
+  assert.equal(approved.sha256, candidate.sha256);
+  assert.equal(approved.size, candidate.size);
+  await assert.rejects(promote(installer, key, preview, hash, stable, at('next.json')), /increase/);
+  await assert.rejects(promote(installer, key, preview, hash, '--first-release', stable), /EEXIST/);
+  await renewStable(installer, key, stable, at('renewed.json'));
+  assert.equal(read(at('renewed.json')).sha256, hash);
+  fs.writeFileSync(installer, Buffer.from('wrong'));
+  await assert.rejects(renewStable(installer, key, stable, at('renewed-bad.json')), /differs/);
+});

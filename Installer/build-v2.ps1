@@ -7,8 +7,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
-if ($Version -cnotmatch '^2\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.[1-9][0-9]*$') {
-    throw 'Expected a v2 preview version in v2-version.txt.'
+if ($Version -cnotmatch '^2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+    throw 'Expected a numeric v2 release candidate version in v2-version.txt.'
 }
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
 if (Test-Path -LiteralPath $OutputDir) { throw "Output already exists: $OutputDir" }
@@ -20,6 +20,16 @@ if (-not $Iscc) {
 }
 if (-not $Iscc -or -not (Test-Path -LiteralPath $Iscc -PathType Leaf)) { throw 'Inno Setup 6 compiler not found.' }
 $Iscc = (Resolve-Path -LiteralPath $Iscc).Path
+if ([bool]$env:V2UpdateBaseUrl -ne [bool]$env:V2UpdatePublicKey) {
+    throw 'Both public update configuration values must be set, or neither.'
+}
+if ($env:V2UpdateBaseUrl) {
+    $Uri = $null
+    if (-not [Uri]::TryCreate($env:V2UpdateBaseUrl, [UriKind]::Absolute, [ref]$Uri) -or
+        $Uri.Scheme -ne 'https' -or $Uri.UserInfo -or $Uri.Query -or $Uri.Fragment -or
+        -not $Uri.AbsolutePath.EndsWith('/')) { throw 'Invalid update base URL.' }
+    if ([Convert]::FromBase64String($env:V2UpdatePublicKey).Length -lt 400) { throw 'Invalid public update key.' }
+}
 $Project = Join-Path $PSScriptRoot '..\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj'
 $PublishDir = Join-Path $OutputDir 'publish'
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null

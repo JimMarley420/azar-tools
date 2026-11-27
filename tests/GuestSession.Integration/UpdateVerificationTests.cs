@@ -54,8 +54,23 @@ internal static class UpdateVerificationTests
                 return new HttpResponseMessage(status) {
                     Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith("/preview.json") ? metadata : body)
                 };
-            }), () => now);
-        Check(PreviewVersion.Parse("2.0.0-preview.10").CompareTo(PreviewVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
+            }), () => now, "preview");
+        Check(UpdateVersion.Parse("2.0.0-preview.10").CompareTo(UpdateVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
+        Check(UpdateVersion.Parse("2.0.0").CompareTo(UpdateVersion.Parse("2.0.0-preview.999")) > 0, "Stable version must follow suffixed preview");
+        Check(UpdateVersion.Parse("2.0.1").CompareTo(UpdateVersion.Parse("2.0.0")) > 0, "Rollback build must be newer");
+        using (var stable = new AuthenticatedUpdates("https://updates.example/preview/", publicKey, "2.0.0-preview.1",
+            new Handler(request => {
+                Check(request.RequestUri!.AbsolutePath.EndsWith("/stable.json"), "Stable client fetched wrong channel");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
+            }), () => now))
+        {
+            await Reject(async () => { _ = await stable.CheckAsync(); });
+            metadata = Envelope(channel: "stable");
+            await Reject(async () => { _ = await stable.CheckAsync(); });
+            metadata = Envelope(version: "2.0.0", channel: "stable");
+            Check((await stable.CheckAsync())?.FileName == "AzarRemote-2.0.0-Setup.exe", "Stable candidate not offered");
+            metadata = Envelope();
+        }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
         Check(requested == "https://updates.example/preview/preview.json" && update.FileName == "AzarRemote-2.0.0-preview.2-Setup.exe", "Wrong endpoint or filename");
         var root = Path.Combine(Path.GetTempPath(), "azar-update-tests-" + Guid.NewGuid().ToString("N"));
