@@ -6,6 +6,22 @@ parameters:
     default: false
 
 jobs:
+  validate-pr-title:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/check_pr.py title
+
+  validate-update-label:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/check_pr.py update-label
+
   validate-extension:
     docker:
       - image: cimg/node:22
@@ -18,6 +34,11 @@ jobs:
       - run:
           name: Verify offline release promotion
           command: node --test tools/release-promotion.test.cjs
+      - run:
+          name: Test PR policy and labeler
+          command: |
+            python3 -m unittest discover -s .circleci -p 'test_*.py'
+            node --test tools/auto-labeler/worker.test.mjs
       - run:
           name: Package isolated Chromium preview
           command: |
@@ -146,6 +167,8 @@ jobs:
 workflows:
   validation:
     jobs:
+      - validate-pr-title
+      - validate-update-label
       - validate-extension
       - validate-server
       - validate-windows
