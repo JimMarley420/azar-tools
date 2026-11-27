@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="extension/icons/icon128.png" width="76" alt="">
+</p>
+
 <h1 align="center">Azar Remote</h1>
 
 <p align="center">Share control of your Azar session with friends.</p>
