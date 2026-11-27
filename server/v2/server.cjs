@@ -206,6 +206,7 @@ function createServer({
   }
 
   function onMessage(member, data, binary) {
+    if (member.ws.readyState !== WebSocket.OPEN) return;
     const time = now();
     if (time - member.windowStart >= 1000) {
       member.windowStart = time;
