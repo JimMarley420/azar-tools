@@ -55,7 +55,7 @@ function load(name, context) {
 
 async function host(t, speechWindow = {}, spotifyContext = {}) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
-  const session = { id: 'room', paused: false, members: [guest] };
+  const session = { id: 'room', paused: false, spotifyReady: false, members: [guest] };
   const requests = [], commands = [];
   const port = {
     onDisconnect: event(), onMessage: event(),
@@ -70,11 +70,19 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
     }
     async start() { this.publish('connecting'); this.publish(); }
     request(type, payload) {
+      if (type === 'spotify_ready') {
+        session.spotifyReady = payload.ready;
+        queueMicrotask(() => this.publish());
+        return Promise.resolve({});
+      }
       return new Promise((resolve, reject) => requests.push({ type, payload, resolve, reject }));
     }
     async leave() { this.publish('idle'); }
     stop() { this.publish('idle'); }
     command(action = 'next', text) { this.options.onCommand({ action, memberId: guest.id, text }); }
+    spotifyRequest(operation, requestId = '00000000-0000-4000-8000-000000000001') {
+      this.options.onCommand({ action: 'spotify_request', memberId: guest.id, operation, requestId });
+    }
   }
   const $ = load('session-host', {
     location: { search: '?tab=7' },
@@ -479,4 +487,79 @@ test('Spotify host controls are opt-in and authorization is discarded on pause',
   assert.equal(calls.length, 2);
   await $('leave').onclick();
   assert.equal($('spotify-settings').hidden, true);
+});
+
+test('guest Spotify requests never execute without host approval and a fresh relay decision', async t => {
+  const calls = [];
+  const redirect = 'https://test.chromiumapp.org/spotify';
+  const { $, client, guest, row, session, requests, commands } = await host(t, {}, {
+    chrome: {
+      runtime: { id: 'test' },
+      permissions: { async request() { return true; } },
+      identity: {
+        getRedirectURL: () => redirect,
+        async launchWebAuthFlow({ url }) {
+          return redirect + '?code=valid&state=' + new URL(url).searchParams.get('state');
+        },
+      },
+    },
+    fetch: async (url) => {
+      calls.push(url);
+      return url.endsWith('/api/token')
+        ? { ok: true, json: async () => ({ access_token: 'local-token', token_type: 'Bearer', expires_in: 60, scope: 'user-modify-playback-state' }) }
+        : { ok: true, status: 204 };
+    },
+  });
+  const checkbox = row.children[2].children[4].children[0];
+  assert.equal(checkbox.disabled, true);
+  $('spotify-client-id').value = 'a'.repeat(32);
+  await $('spotify-connect').onclick();
+  assert.equal(session.spotifyReady, true);
+  assert.equal(checkbox.disabled, false);
+  client.spotifyRequest('next');
+  assert.equal($('spotify-requests').hidden, true);
+  checkbox.checked = true;
+  const grant = checkbox.onchange();
+  guest.capabilities = ['spotify_request'];
+  client.publish();
+  requests.shift().resolve({});
+  await grant;
+  await tick();
+  client.spotifyRequest('arbitrary');
+  assert.equal($('spotify-requests').hidden, true);
+  client.spotifyRequest('next');
+  assert.equal($('spotify-requests').hidden, false);
+  assert.equal(calls.length, 1);
+  const decline = $('spotify-request-refuse').onclick();
+  const denied = requests.shift();
+  assert.equal(denied.type, 'spotify_decide');
+  assert.equal(denied.payload.accept, false);
+  denied.resolve({});
+  await decline;
+  assert.equal(calls.length, 1);
+  client.spotifyRequest('play');
+  const accept = $('spotify-request-accept').onclick();
+  const approved = requests.shift();
+  assert.equal(approved.payload.accept, true);
+  assert.equal(calls.length, 1);
+  approved.resolve({ operation: 'play' });
+  await accept;
+  assert.deepEqual(calls.slice(1), ['https://api.spotify.com/v1/me/player/play']);
+  client.spotifyRequest('next');
+  const stale = $('spotify-request-accept').onclick();
+  const decision = requests.shift();
+  guest.capabilities = [];
+  client.publish();
+  decision.resolve({ operation: 'next' });
+  await stale;
+  assert.equal(calls.length, 2);
+  assert.equal($('spotify-requests').hidden, true);
+  guest.capabilities = ['spotify_request'];
+  client.publish();
+  client.spotifyRequest('pause');
+  assert.equal($('spotify-requests').hidden, false);
+  $('spotify-disconnect').onclick();
+  assert.equal($('spotify-requests').hidden, true);
+  assert.equal(session.spotifyReady, false);
+  assert.deepEqual(commands, []);
 });

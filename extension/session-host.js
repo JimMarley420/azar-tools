@@ -4,7 +4,7 @@
   SessionLanguage.apply(language);
   const $ = id => document.getElementById(id);
   const tabId = Number(new URLSearchParams(location.search).get('tab'));
-  const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage') };
+  const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage'), spotify_request: t('spotifyAllowRequests') };
   let lastMessageMember = null;
   const synth = window.speechSynthesis;
   const Utterance = window.SpeechSynthesisUtterance;
@@ -19,11 +19,57 @@
   const spotifyActions = ['previous', 'play', 'pause', 'next'];
   let spotifyTimer = null;
   let spotifyRevision = 0;
+  let spotifyAnnounced = false, spotifyDecisionBusy = false;
+  const spotifyPending = new Map();
+  const spotifyLabels = { previous: 'spotifyPrevious', play: 'spotifyPlay', pause: 'spotifyPause', next: 'spotifyNext' };
   function spotifyAvailable() {
     return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
   }
+  function canSpotifyRequest(memberId) {
+    return spotifyAvailable() && spotify.connected && spotifyAnnounced && view.session?.spotifyReady === true &&
+      localGrants.get(memberId)?.includes('spotify_request') &&
+      view.session?.members.some(g => g.id === memberId && g.role === 'guest' && g.connected &&
+        g.capabilities.includes('spotify_request'));
+  }
+  function removeSpotifyRequest(memberId) {
+    const request = spotifyPending.get(memberId);
+    if (request) clearTimeout(request.timer);
+    spotifyPending.delete(memberId);
+  }
+  function renderSpotifyRequests() {
+    for (const id of spotifyPending.keys()) {
+      if (!canSpotifyRequest(id)) removeSpotifyRequest(id);
+    }
+    const request = spotifyPending.values().next().value;
+    $('spotify-requests').hidden = !request;
+    $('spotify-request-description').textContent = request
+      ? t('guestPrefix') + request.memberId.slice(0, 8) + ' — ' + t(spotifyLabels[request.operation]) : '';
+    $('spotify-request-accept').disabled = !request || spotify.busy || spotifyDecisionBusy;
+    $('spotify-request-refuse').disabled = !request || spotifyDecisionBusy;
+  }
+  function receiveSpotifyRequest(msg) {
+    if (!canSpotifyRequest(msg.memberId) || !Object.hasOwn(spotifyLabels, msg.operation) ||
+        typeof msg.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(msg.requestId) ||
+        spotifyPending.has(msg.memberId) || spotifyPending.size >= 8) return;
+    const timer = setTimeout(() => {
+      removeSpotifyRequest(msg.memberId);
+      renderSpotifyRequests();
+    }, 30000);
+    spotifyPending.set(msg.memberId, { memberId: msg.memberId, requestId: msg.requestId, operation: msg.operation, timer });
+    renderSpotifyRequests();
+  }
   function resetSpotify() {
     spotifyRevision++;
+    for (const id of spotifyPending.keys()) removeSpotifyRequest(id);
+    const announced = spotifyAnnounced;
+    spotifyAnnounced = false;
+    if (announced && view.state === 'active' && client) {
+      const current = client;
+      current.request('spotify_ready', { ready: false }).catch(() => {
+        // A relay that cannot confirm disablement must not retain a live host.
+        if (client === current && view.state === 'active' && !spotifyAnnounced) current.stop('disconnected');
+      });
+    }
     clearTimeout(spotifyTimer);
     spotifyTimer = null;
     spotify.disconnect();
@@ -38,7 +84,8 @@
     $('spotify-connect').disabled = !available || spotify.busy || spotify.connected;
     $('spotify-client-id').disabled = spotify.busy || spotify.connected;
     $('spotify-disconnect').hidden = !spotify.connected && !spotify.busy;
-    for (const action of spotifyActions) $('spotify-' + action).disabled = !available || !spotify.connected || spotify.busy;
+    for (const action of spotifyActions) $('spotify-' + action).disabled = !available || !spotify.connected || spotify.busy || spotifyDecisionBusy;
+    renderSpotifyRequests();
   }
   function spotifyError(error) {
     const code = error?.message;
@@ -61,32 +108,62 @@
         if (revision !== spotifyRevision) return;
         resetSpotify();
         $('spotify-feedback').textContent = t('spotify_expired');
-        renderSpotify();
+        render();
       }, Math.max(0, spotify.expiresAt - Date.now()));
+      spotifyAnnounced = true;
+      try { await client.request('spotify_ready', { ready: true }); }
+      catch {
+        if (revision === spotifyRevision) $('spotify-feedback').textContent = t('spotifyRequestUnavailable');
+      }
     } catch (error) {
       if (revision === spotifyRevision) $('spotify-feedback').textContent = spotifyError(error);
-    } finally { renderSpotify(); }
+    } finally { render(); }
   };
-  $('spotify-disconnect').onclick = () => { resetSpotify(); renderSpotify(); };
+  $('spotify-disconnect').onclick = () => { resetSpotify(); render(); };
+  async function playSpotify(action) {
+    if (!spotifyAvailable() || !spotify.connected || spotify.busy) return;
+    const revision = spotifyRevision;
+    $('spotify-player-feedback').textContent = '';
+    const pending = spotify.command(action);
+    renderSpotify();
+    try {
+      await pending;
+      if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifySent');
+    } catch (error) {
+      if (revision === spotifyRevision) {
+        const feedback = spotifyError(error);
+        if (spotify.connected) $('spotify-player-feedback').textContent = feedback;
+        else { resetSpotify(); $('spotify-feedback').textContent = feedback; }
+      }
+    } finally { render(); }
+  }
   for (const action of spotifyActions) {
-    $('spotify-' + action).onclick = async () => {
-      if (!spotifyAvailable() || !spotify.connected || spotify.busy) return;
-      const revision = spotifyRevision;
-      $('spotify-player-feedback').textContent = '';
-      const pending = spotify.command(action);
-      renderSpotify();
-      try {
-        await pending;
-        if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifySent');
-      } catch (error) {
-        if (revision === spotifyRevision) {
-          const feedback = spotifyError(error);
-          if (spotify.connected) $('spotify-player-feedback').textContent = feedback;
-          else { resetSpotify(); $('spotify-feedback').textContent = feedback; }
-        }
-      } finally { renderSpotify(); }
+    $('spotify-' + action).onclick = () => {
+      if (!spotifyDecisionBusy) return playSpotify(action);
     };
   }
+  async function decideSpotify(accept) {
+    const request = spotifyPending.values().next().value;
+    if (!request || spotifyDecisionBusy || (accept && spotify.busy) || !canSpotifyRequest(request.memberId)) return;
+    const revision = spotifyRevision;
+    spotifyDecisionBusy = true;
+    removeSpotifyRequest(request.memberId);
+    renderSpotify();
+    try {
+      const result = await client.request('spotify_decide', {
+        memberId: request.memberId, requestId: request.requestId, accept,
+      });
+      if (accept && revision === spotifyRevision && canSpotifyRequest(request.memberId) &&
+          result.operation === request.operation) await playSpotify(request.operation);
+    } catch {
+      if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifyRequestGone');
+    } finally {
+      spotifyDecisionBusy = false;
+      render();
+    }
+  }
+  $('spotify-request-accept').onclick = () => decideSpotify(true);
+  $('spotify-request-refuse').onclick = () => decideSpotify(false);
   const localGrants = new Map();
   const rows = new Map();
   const errors = {
@@ -200,7 +277,7 @@
       });
       label.append(checkbox, text);
       permissions.append(label);
-      return { key, checkbox };
+      return { key, checkbox, label };
     });
     const revoke = document.createElement('button');
     revoke.className = 'danger';
@@ -235,9 +312,11 @@
       const entry = rows.get(guest.id);
       entry.name.textContent = t('guestPrefix') + guest.id.slice(0, 8);
       entry.state.textContent = guest.connected ? t('connected') : t('offline');
-      for (const { key, checkbox } of entry.checks) {
+      for (const { key, checkbox, label } of entry.checks) {
         checkbox.checked = (localGrants.get(guest.id) || []).includes(key) && guest.capabilities.includes(key);
-        checkbox.disabled = busy || !active || ending;
+        label.hidden = key === 'spotify_request' && !spotify.connected && !guest.capabilities.includes(key);
+        checkbox.disabled = busy || !active || ending || (key === 'spotify_request' && !checkbox.checked &&
+          (!spotifyAvailable() || !spotify.connected || !view.session?.spotifyReady));
       }
       entry.revoke.disabled = busy || !active || ending;
     }
@@ -283,9 +362,9 @@
     } else if (!active) {
       clearInvite();
     }
+    renderSpotify();
     renderGuests(active);
     renderSpeech();
-    renderSpotify();
   }
   async function run(fn) {
     if (busy || ending) return;
@@ -351,6 +430,10 @@
               !localGrants.get(msg.memberId)?.includes(msg.action) ||
               !view.session?.members.some(m => m.id === msg.memberId && m.role === 'guest' && m.connected &&
                 m.capabilities.includes(msg.action))) return;
+          if (msg.action === 'spotify_request') {
+            receiveSpotifyRequest(msg);
+            return;
+          }
           if (msg.action === 'message') {
             if (typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 240 ||
                 /[\x00-\x1f\x7f-\x9f]/.test(msg.text)) return;

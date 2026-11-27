@@ -1,9 +1,15 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "spotifyAllowRequests": ["Demandes Spotify","Spotify requests"],
+  "spotifyRequestTitle": ["Demande Spotify","Spotify request"],
+  "spotifyRequestAccept": ["Accepter","Accept"],
+  "spotifyRequestRefuse": ["Refuser","Decline"],
+  "spotifyRequestGone": ["Cette demande n’est plus disponible.","This request is no longer available."],
+  "spotifyRequestUnavailable": ["Lecteur connecté. Demandes invité indisponibles.","Player connected. Guest requests unavailable."],
   "spotifyClient": ["Identifiant client Spotify","Spotify client ID"],
   "spotifyRedirect": ["URI de redirection à enregistrer dans Spotify","Redirect URI to register with Spotify"],
-  "spotifyHint": ["Contrôle local de votre lecteur Spotify. Aucun accès invité.","Local control of your Spotify player. No guest access."],
+  "spotifyHint": ["Contrôlez votre lecteur Spotify et choisissez quels invités peuvent envoyer des demandes.","Control your Spotify player and choose which guests can send requests."],
   "spotifyConnect": ["Connecter Spotify","Connect Spotify"],
   "spotifyDisconnect": ["Déconnecter","Disconnect"],
   "spotifyPrevious": ["Précédent","Previous"],
