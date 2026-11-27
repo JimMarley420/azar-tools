@@ -146,3 +146,43 @@ test('browser origins are denied unless explicitly allowed', async t => {
   const allowed = await connect('https://allowed.example');
   assert.equal((await allowed.request('create')).type, 'result');
 });
+
+test('guest and outstanding invitation limits apply independently to each session', async t => {
+  const connect = await fixture(t, { maxGuests: 1, maxInvites: 1 });
+  const host = await connect();
+  await host.request('create');
+  const first = await host.request('invite');
+  assert.equal((await host.request('invite')).code, 'capacity');
+  const guest = await connect();
+  assert.equal((await guest.request('join', { token: first.token })).type, 'result');
+  const second = await host.request('invite');
+  const outsider = await connect();
+  assert.equal((await outsider.request('join', { token: second.token })).code, 'capacity');
+  await guest.request('leave');
+  assert.equal((await outsider.request('join', { token: second.token })).type, 'result');
+});
+
+test('expired sessions cannot relay a previously authorized command', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now, sessionTtlMs: 100 });
+  const { host, guest, joined } = await pair(connect);
+  await host.request('permissions', { memberId: joined.memberId, capabilities: ['next'] });
+  now += 101;
+  assert.equal((await guest.request('command', { action: 'next' })).code, 'not_joined');
+  await guest.next(m => m.type === 'session_closed');
+  assert.equal((await host.request('snapshot')).code, 'not_joined');
+  assert.equal(host.inbox.some(m => m.type === 'command'), false);
+});
+
+test('request floods close the connection and invalidate host membership', async t => {
+  const connect = await fixture(t, { now: () => 1000 });
+  const { host, guest } = await pair(connect);
+  const closed = once(host.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  for (let i = 0; i < 45; i++) {
+    host.ws.send(JSON.stringify({ type: 'snapshot', id: 'flood' + i }));
+  }
+  const [code] = await closed;
+  assert.equal(code, 1008);
+  await guest.next(m => m.type === 'session_closed');
+  assert.equal((await guest.request('snapshot')).code, 'not_joined');
+});
