@@ -1,7 +1,10 @@
-(() => {
+(async () => {
+  const language = await SessionLanguage.load();
+  const t = key => SessionLanguage.text(language, key);
+  SessionLanguage.apply(language);
   const $ = id => document.getElementById(id);
   const tabId = Number(new URLSearchParams(location.search).get('tab'));
-  const labels = { next: 'Conversation suivante', start: 'Démarrer', stop: 'Quitter' };
+  const labels = { next: t('next'), start: t('start'), stop: t('quit') };
   let client = null, port = null, expiryTimer = null;
   let busy = false, pauseBusy = false, ending = false, targetReady = false, locallyPaused = false;
   let view = { state: 'idle', session: null };
@@ -10,23 +13,23 @@
   const rows = new Map();
   const errors = {
     invalid_endpoint: 'Adresse de serveur invalide.',
-    disconnected: 'Connexion perdue.',
-    resume_expired: 'La session a expiré. Créez une nouvelle session.',
-    connection_failed: 'Serveur injoignable.',
-    connect_timeout: 'Le serveur ne répond pas.',
-    request_timeout: 'Le serveur n’a pas confirmé l’action.',
-    capacity: 'La limite de la session est atteinte.',
-    session_closed: 'Session terminée.',
-    revoked: 'Accès révoqué.',
-    legacy_active: 'Déconnectez le mode historique avant de créer une session.',
-    target_unavailable: 'Ouvrez cette page depuis un onglet Azar.',
+    disconnected: t('disconnected'),
+    resume_expired: t('sessionExpired'),
+    connection_failed: t('unreachable'),
+    connect_timeout: t('connectTimeout'),
+    request_timeout: t('requestTimeout'),
+    capacity: t('capacity'),
+    session_closed: t('sessionClosed'),
+    revoked: t('accessRevoked'),
+    legacy_active: t('legacyActive'),
+    target_unavailable: t('targetUnavailable'),
   };
-  function errorText(code) { return errors[code] || 'Action impossible. Réessayez.'; }
+  function errorText(code) { return errors[code] || t('retry'); }
   function clearInvite() {
     clearTimeout(expiryTimer);
     $('token').value = '';
     $('token').type = 'password';
-    $('reveal').textContent = 'Afficher';
+    $('reveal').textContent = t('show');
     $('copy').disabled = true;
     $('expiry').textContent = '';
     $('invitation').hidden = true;
@@ -67,7 +70,7 @@
     });
     const revoke = document.createElement('button');
     revoke.className = 'danger';
-    revoke.textContent = 'Exclure de la session';
+    revoke.textContent = t('exclude');
     revoke.addEventListener('click', () => run(async () => {
       localGrants.delete(id);
       await client.request('revoke', { memberId: id });
@@ -79,7 +82,7 @@
   function renderGuests(active) {
     const guests = view.session?.members.filter(x => x.role === 'guest') || [];
     $('empty-guests').hidden = guests.length > 0;
-    $('guest-count').textContent = String(guests.filter(x => x.connected).length) + ' en ligne';
+    $('guest-count').textContent = String(guests.filter(x => x.connected).length) + t('onlineSuffix');
     for (const [id, entry] of rows) {
       if (!guests.some(guest => guest.id === id)) {
         entry.row.remove();
@@ -90,8 +93,8 @@
     for (const guest of guests) {
       if (!rows.has(guest.id)) rows.set(guest.id, makeGuest(guest.id));
       const entry = rows.get(guest.id);
-      entry.name.textContent = 'Invité ' + guest.id.slice(0, 8);
-      entry.state.textContent = guest.connected ? 'Connecté' : 'Hors ligne';
+      entry.name.textContent = t('guestPrefix') + guest.id.slice(0, 8);
+      entry.state.textContent = guest.connected ? t('connected') : t('offline');
       for (const { key, checkbox } of entry.checks) {
         checkbox.checked = (localGrants.get(guest.id) || []).includes(key) && guest.capabilities.includes(key);
         checkbox.disabled = busy || !active || ending;
@@ -107,13 +110,13 @@
     const paused = locallyPaused || view.session?.paused;
     const status = ending ? 'ending' : active && paused ? 'paused' : view.state;
     $('status').dataset.state = status;
-    $('status').textContent = ({ idle: 'Hors ligne', connecting: 'Connexion…', active: 'Session active',
-      reconnecting: 'Reconnexion…', paused: 'Contrôle suspendu', ending: 'Fermeture…' })[status];
+    $('status').textContent = ({ idle: t('offline'), connecting: t('connecting'), active: t('active'),
+      reconnecting: t('reconnecting'), paused: t('paused'), ending: t('closing') })[status];
     $('feedback').textContent = message || (view.error ? errorText(view.error) : '');
-    $('session-description').textContent = ending ? 'Le contrôle local est arrêté.' :
-      view.state === 'reconnecting' ? 'Les commandes ne sont pas transmises pendant la reconnexion.' :
-      hasSession ? 'Gardez cette page ouverte. Vous pouvez arrêter le contrôle à tout moment.' :
-      'Créez une session pour inviter vos proches. Gardez cette page ouverte.';
+    $('session-description').textContent = ending ? t('localStopped') :
+      view.state === 'reconnecting' ? t('noReplay') :
+      hasSession ? t('keepHostOpen') :
+      t('createIntro');
     $('create').hidden = hasSession;
     $('create').disabled = busy || !idle || !targetReady || ending;
     $('endpoint').disabled = busy || !idle || ending;
@@ -121,7 +124,7 @@
     $('leave').disabled = ending;
     $('pause').hidden = !hasSession;
     $('pause').disabled = pauseBusy || ending || (!active && locallyPaused);
-    $('pause').textContent = paused ? (view.session?.paused ? 'Réactiver le contrôle' : 'Confirmer la suspension') : 'Suspendre le contrôle';
+    $('pause').textContent = paused ? (view.session?.paused ? t('resumeControl') : t('confirmPause')) : t('pause');
     $('controls').hidden = !hasSession;
     $('invite').disabled = busy || !active || ending;
     $('copy').disabled = busy || !active || ending || !$('token').value;
@@ -163,10 +166,10 @@
       if (port !== current) return;
       port = null;
       targetReady = false;
-      $('target').textContent = 'Onglet déconnecté';
+      $('target').textContent = t('tabDisconnected');
       $('target').dataset.state = 'idle';
       if (client) client.leave().catch(() => { client.stop(); });
-      message = 'Onglet Azar déconnecté. Rouvrez la session depuis l’extension.';
+      message = t('tabLost');
       render();
     });
     await new Promise((resolve, reject) => {
@@ -176,7 +179,7 @@
         if (msg.type === 'ready') { clearTimeout(timer); resolve(); }
         if (msg.type === 'rejected') { clearTimeout(timer); reject(new Error(msg.code)); }
         if (msg.type === 'action') $('action').textContent = msg.accepted ?
-          'Commande reçue par l’onglet : ' + (labels[msg.action] || msg.action) : 'Commande non exécutée.';
+          t('commandReceived') + (labels[msg.action] || msg.action) : t('commandFailed');
       });
       current.onDisconnect.addListener(() => { clearTimeout(timer); reject(new Error('target_unavailable')); });
     });
@@ -220,17 +223,17 @@
     if (ending || view.state !== 'active' || result.expiresAt <= Date.now()) return;
     $('token').value = result.token;
     $('invitation').hidden = false;
-    $('expiry').textContent = 'Valable jusqu’à ' + new Date(result.expiresAt).toLocaleTimeString();
+    $('expiry').textContent = t('validUntil') + new Date(result.expiresAt).toLocaleTimeString(language);
     expiryTimer = setTimeout(clearInvite, Math.max(0, result.expiresAt - Date.now()));
   });
   $('copy').onclick = () => run(async () => {
     await navigator.clipboard.writeText($('token').value);
-    message = 'Code copié.';
+    message = t('copied');
   });
   $('reveal').onclick = () => {
     const hidden = $('token').type === 'password';
     $('token').type = hidden ? 'text' : 'password';
-    $('reveal').textContent = hidden ? 'Masquer' : 'Afficher';
+    $('reveal').textContent = hidden ? t('hide') : t('show');
   };
   $('pause').onclick = async () => {
     if (pauseBusy || ending || !view.session) return;
@@ -259,7 +262,7 @@
       $('guide').hidden = settings[guideKey] === true;
     } catch {
       $('guide').hidden = false;
-      $('guide-feedback').textContent = 'Impossible de lire les préférences.';
+      $('guide-feedback').textContent = t('guideRead');
     } finally {
       setGuideBusy(false);
     }
@@ -271,7 +274,7 @@
     try {
       await chrome.storage.local.set({ [guideKey]: dismissed });
     } catch {
-      $('guide-feedback').textContent = 'Impossible d’enregistrer cette préférence.';
+      $('guide-feedback').textContent = t('guideWrite');
     } finally {
       setGuideBusy(false);
     }
@@ -283,11 +286,11 @@
   render();
   verifyTarget().then(() => {
     targetReady = true;
-    $('target').textContent = 'Onglet Azar sélectionné';
+    $('target').textContent = t('tabSelected');
     $('target').dataset.state = 'active';
     render();
   }).catch(error => {
-    $('target').textContent = 'Onglet indisponible';
+    $('target').textContent = t('tabUnavailable');
     message = errorText(error.message);
     render();
   });

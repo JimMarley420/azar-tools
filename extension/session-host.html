@@ -9,52 +9,52 @@
 <body>
 <header class="bar"><div class="bar-inner">
   <div class="brand"><img src="icons/icon48.png" alt="">Azar Remote</div>
-  <div class="status" id="status" role="status" data-state="idle">Hors ligne</div>
+  <div class="status" id="status" role="status" data-state="idle" data-i18n="offline">Hors ligne</div>
 </div></header>
 <main class="workspace">
-  <div class="intro"><h1>Votre session</h1><p>Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
+  <div class="intro"><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="hostIntro">Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
   <div class="stack">
     <section id="guide" class="panel stack" aria-labelledby="guide-title" hidden>
-      <h2 id="guide-title">Première session</h2>
+      <h2 id="guide-title" data-i18n="firstSession">Première session</h2>
       <ol class="guide-steps">
-        <li>Créez une session depuis cet onglet.</li>
-        <li>Générez une invitation et partagez-la en privé avec votre ami.</li>
-        <li>Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.</li>
+        <li data-i18n="hostStep1">Créez une session depuis cet onglet.</li>
+        <li data-i18n="hostStep2">Générez une invitation et partagez-la en privé avec votre ami.</li>
+        <li data-i18n="hostStep3">Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.</li>
       </ol>
-      <div class="actions"><button id="dismiss-guide" disabled>Compris</button></div>
+      <div class="actions"><button id="dismiss-guide" disabled data-i18n="gotIt">Compris</button></div>
     </section>
     <section class="panel stack" aria-labelledby="setup-title">
-      <div class="section-head"><h2 id="setup-title">Connexion</h2><span id="target" class="status">Vérification de l’onglet…</span></div>
-      <p id="session-description">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
+      <div class="section-head"><h2 id="setup-title" data-i18n="connection">Connexion</h2><span id="target" class="status" data-i18n="checkingTab">Vérification de l’onglet…</span></div>
+      <p id="session-description" data-i18n="createIntro">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
       <div class="actions">
-        <button id="create" class="primary" disabled>Créer la session</button>
-        <button id="pause" hidden>Suspendre le contrôle</button>
-        <button id="leave" class="danger" hidden>Terminer la session</button>
+        <button id="create" class="primary" disabled data-i18n="create">Créer la session</button>
+        <button id="pause" hidden data-i18n="pause">Suspendre le contrôle</button>
+        <button id="leave" class="danger" hidden data-i18n="end">Terminer la session</button>
       </div>
       <p id="feedback" class="feedback" role="status"></p>
-      <details><summary>Paramètres avancés</summary><div class="field">
-        <label for="endpoint">Adresse du serveur</label>
+      <details><summary data-i18n="advancedSettings">Paramètres avancés</summary><div class="field">
+        <label for="endpoint" data-i18n="serverAddress">Adresse du serveur</label>
         <input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false" autocomplete="off">
-        <small>Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
-        <div class="actions"><button id="show-guide" disabled>Revoir le guide de démarrage</button></div>
+        <small data-i18n="hostRelayHint">Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
+        <div class="actions"><button id="show-guide" disabled data-i18n="reviewGuide">Revoir le guide de démarrage</button></div>
       </div></details>
       <p id="guide-feedback" class="feedback" role="status"></p>
     </section>
     <div id="controls" class="columns" hidden>
       <section class="panel stack" aria-labelledby="invite-title">
-        <h2 id="invite-title">Inviter quelqu’un</h2>
-        <p>Chaque invitation est valable pour une seule connexion. Partagez-la en privé.</p>
-        <button id="invite" class="primary">Générer une invitation</button>
+        <h2 id="invite-title" data-i18n="inviteSomeone">Inviter quelqu’un</h2>
+        <p data-i18n="inviteHint">Chaque invitation est valable pour une seule connexion. Partagez-la en privé.</p>
+        <button id="invite" class="primary" data-i18n="generateInvite">Générer une invitation</button>
         <div id="invitation" class="stack" hidden>
-          <div class="field"><label for="token">Code d’invitation</label><input id="token" type="password" readonly autocomplete="off"></div>
-          <div class="actions"><button id="copy" disabled>Copier le code</button><button id="reveal">Afficher</button></div>
+          <div class="field"><label for="token" data-i18n="inviteCode">Code d’invitation</label><input id="token" type="password" readonly autocomplete="off"></div>
+          <div class="actions"><button id="copy" disabled data-i18n="copyCode">Copier le code</button><button id="reveal" data-i18n="show">Afficher</button></div>
           <small id="expiry"></small>
         </div>
       </section>
       <section class="panel stack" aria-labelledby="guests-title">
-        <div class="section-head"><h2 id="guests-title">Invités et permissions</h2><small id="guest-count"></small></div>
-        <p>Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.</p>
-        <p id="empty-guests">Aucun invité pour le moment.</p>
+        <div class="section-head"><h2 id="guests-title" data-i18n="guestsPermissions">Invités et permissions</h2><small id="guest-count"></small></div>
+        <p data-i18n="newGuestHint">Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.</p>
+        <p id="empty-guests" data-i18n="noGuests">Aucun invité pour le moment.</p>
         <div id="members"></div>
         <p id="action" class="feedback" role="status"></p>
       </section>
@@ -62,6 +62,7 @@
   </div>
 </main>
 <script src="session-client.js"></script>
+<script src="session-language.js"></script>
 <script src="session-host.js"></script>
 </body>
 </html>

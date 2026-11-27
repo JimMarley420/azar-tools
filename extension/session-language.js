@@ -1,0 +1,340 @@
+// v2 interface strings. Protocol identifiers are not translated.
+const SessionLanguage = (() => {
+  const strings = {
+  "offline": [
+    "Hors ligne",
+    "Offline"
+  ],
+  "firstSession": [
+    "Première session",
+    "First session"
+  ],
+  "gotIt": [
+    "Compris",
+    "Got it"
+  ],
+  "yourSession": [
+    "Votre session",
+    "Your session"
+  ],
+  "start": [
+    "Démarrer",
+    "Start"
+  ],
+  "reviewGuide": [
+    "Revoir le guide de démarrage",
+    "Review getting started guide"
+  ],
+  "unreachable": [
+    "Serveur injoignable.",
+    "Server unreachable."
+  ],
+  "connecting": [
+    "Connexion…",
+    "Connecting…"
+  ],
+  "reconnecting": [
+    "Reconnexion…",
+    "Reconnecting…"
+  ],
+  "paused": [
+    "Contrôle suspendu",
+    "Control paused"
+  ],
+  "active": [
+    "Session active",
+    "Active session"
+  ],
+  "connected": [
+    "Connecté",
+    "Connected"
+  ],
+  "language": [
+    "Langue",
+    "Language"
+  ],
+  "launcherIntro": [
+    "Invitez des personnes de confiance à contrôler votre session.",
+    "Invite people you trust to control your session."
+  ],
+  "checkingTab": [
+    "Vérification de l’onglet…",
+    "Checking tab…"
+  ],
+  "openSession": [
+    "Ouvrir la session",
+    "Open session"
+  ],
+  "keepOpen": [
+    "Gardez la page de session ouverte pendant le partage.",
+    "Keep the session page open while sharing."
+  ],
+  "advancedSettings": [
+    "Paramètres avancés",
+    "Advanced settings"
+  ],
+  "legacyWarning": [
+    "Le mode historique utilise une connexion différente. Ne l’activez pas pendant une session v2.",
+    "Legacy mode uses a separate connection. Do not enable it during a v2 session."
+  ],
+  "legacyLink": [
+    "Ouvrir le mode historique",
+    "Open legacy mode"
+  ],
+  "openAzar": [
+    "Ouvrez un onglet Azar, puis revenez ici.",
+    "Open an Azar tab, then return here."
+  ],
+  "disconnectLegacy": [
+    "Déconnectez le mode historique avant de continuer.",
+    "Disconnect legacy mode before continuing."
+  ],
+  "tabSelectedDot": [
+    "Onglet Azar sélectionné.",
+    "Azar tab selected."
+  ],
+  "tabCheckError": [
+    "Impossible de vérifier cet onglet.",
+    "Could not check this tab."
+  ],
+  "openSessionError": [
+    "Impossible d’ouvrir la session. Réessayez.",
+    "Could not open session. Try again."
+  ],
+  "hostIntro": [
+    "Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.",
+    "Choose who can control your Azar tab and which commands they can use."
+  ],
+  "hostStep1": [
+    "Créez une session depuis cet onglet.",
+    "Create a session from this tab."
+  ],
+  "hostStep2": [
+    "Générez une invitation et partagez-la en privé avec votre ami.",
+    "Generate an invitation and share it privately with your friend."
+  ],
+  "hostStep3": [
+    "Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.",
+    "Grant only the controls you want to share. You can pause control at any time."
+  ],
+  "connection": [
+    "Connexion",
+    "Connection"
+  ],
+  "createIntro": [
+    "Créez une session pour inviter vos proches. Gardez cette page ouverte.",
+    "Create a session to invite your friends. Keep this page open."
+  ],
+  "create": [
+    "Créer la session",
+    "Create session"
+  ],
+  "pause": [
+    "Suspendre le contrôle",
+    "Pause control"
+  ],
+  "end": [
+    "Terminer la session",
+    "End session"
+  ],
+  "serverAddress": [
+    "Adresse du serveur",
+    "Server address"
+  ],
+  "hostRelayHint": [
+    "Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.",
+    "Local relay by default. Use a WSS address for a remote server."
+  ],
+  "inviteSomeone": [
+    "Inviter quelqu’un",
+    "Invite someone"
+  ],
+  "inviteHint": [
+    "Chaque invitation est valable pour une seule connexion. Partagez-la en privé.",
+    "Each invitation is valid for one join. Share it privately."
+  ],
+  "generateInvite": [
+    "Générer une invitation",
+    "Generate invitation"
+  ],
+  "inviteCode": [
+    "Code d’invitation",
+    "Invitation code"
+  ],
+  "copyCode": [
+    "Copier le code",
+    "Copy code"
+  ],
+  "show": [
+    "Afficher",
+    "Show"
+  ],
+  "guestsPermissions": [
+    "Invités et permissions",
+    "Guests and permissions"
+  ],
+  "newGuestHint": [
+    "Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.",
+    "New guests have no permissions. Changes apply individually."
+  ],
+  "noGuests": [
+    "Aucun invité pour le moment.",
+    "No guests yet."
+  ],
+  "next": [
+    "Conversation suivante",
+    "Next conversation"
+  ],
+  "quit": [
+    "Quitter",
+    "End"
+  ],
+  "disconnected": [
+    "Connexion perdue.",
+    "Connection lost."
+  ],
+  "sessionExpired": [
+    "La session a expiré. Créez une nouvelle session.",
+    "The session expired. Create a new session."
+  ],
+  "connectTimeout": [
+    "Le serveur ne répond pas.",
+    "The server is not responding."
+  ],
+  "requestTimeout": [
+    "Le serveur n’a pas confirmé l’action.",
+    "The server did not confirm the action."
+  ],
+  "capacity": [
+    "La limite de la session est atteinte.",
+    "The session limit has been reached."
+  ],
+  "sessionClosed": [
+    "Session terminée.",
+    "Session ended."
+  ],
+  "accessRevoked": [
+    "Accès révoqué.",
+    "Access revoked."
+  ],
+  "legacyActive": [
+    "Déconnectez le mode historique avant de créer une session.",
+    "Disconnect legacy mode before creating a session."
+  ],
+  "targetUnavailable": [
+    "Ouvrez cette page depuis un onglet Azar.",
+    "Open this page from an Azar tab."
+  ],
+  "retry": [
+    "Action impossible. Réessayez.",
+    "Action unavailable. Try again."
+  ],
+  "exclude": [
+    "Exclure de la session",
+    "Remove from session"
+  ],
+  "onlineSuffix": [
+    " en ligne",
+    " online"
+  ],
+  "guestPrefix": [
+    "Invité ",
+    "Guest "
+  ],
+  "closing": [
+    "Fermeture…",
+    "Closing…"
+  ],
+  "localStopped": [
+    "Le contrôle local est arrêté.",
+    "Local control has stopped."
+  ],
+  "noReplay": [
+    "Les commandes ne sont pas transmises pendant la reconnexion.",
+    "Commands are not sent while reconnecting."
+  ],
+  "keepHostOpen": [
+    "Gardez cette page ouverte. Vous pouvez arrêter le contrôle à tout moment.",
+    "Keep this page open. You can stop control at any time."
+  ],
+  "resumeControl": [
+    "Réactiver le contrôle",
+    "Resume control"
+  ],
+  "confirmPause": [
+    "Confirmer la suspension",
+    "Confirm pause"
+  ],
+  "tabDisconnected": [
+    "Onglet déconnecté",
+    "Tab disconnected"
+  ],
+  "tabLost": [
+    "Onglet Azar déconnecté. Rouvrez la session depuis l’extension.",
+    "Azar tab disconnected. Reopen the session from the extension."
+  ],
+  "commandReceived": [
+    "Commande reçue par l’onglet : ",
+    "Command received by tab: "
+  ],
+  "commandFailed": [
+    "Commande non exécutée.",
+    "Command not executed."
+  ],
+  "validUntil": [
+    "Valable jusqu’à ",
+    "Valid until "
+  ],
+  "copied": [
+    "Code copié.",
+    "Code copied."
+  ],
+  "hide": [
+    "Masquer",
+    "Hide"
+  ],
+  "guideRead": [
+    "Impossible de lire les préférences.",
+    "Could not read preferences."
+  ],
+  "guideWrite": [
+    "Impossible d’enregistrer cette préférence.",
+    "Could not save this preference."
+  ],
+  "tabSelected": [
+    "Onglet Azar sélectionné",
+    "Azar tab selected"
+  ],
+  "tabUnavailable": [
+    "Onglet indisponible",
+    "Tab unavailable"
+  ],
+  "languageHint": [
+    "La langue s’applique aux nouvelles pages de session.",
+    "Language applies to newly opened session pages."
+  ],
+  "languageSaveError": [
+    "Impossible d’enregistrer la langue.",
+    "Could not save language."
+  ]
+};
+  const normalize = value => value === 'en' ? 'en' : 'fr';
+  const text = (language, key) => {
+    if (!Object.hasOwn(strings, key)) throw new Error('Unknown translation: ' + key);
+    return strings[key][normalize(language) === 'en' ? 1 : 0];
+  };
+  async function load() {
+    try {
+      return normalize((await chrome.storage.local.get('v2Language')).v2Language);
+    } catch {
+      return 'fr';
+    }
+  }
+  function apply(language) {
+    document.documentElement.lang = normalize(language);
+    for (const element of document.querySelectorAll('[data-i18n]')) {
+      element.textContent = text(language, element.dataset.i18n);
+    }
+  }
+  return { normalize, text, load, apply };
+})();

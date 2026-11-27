@@ -33,9 +33,12 @@ function load(name, context) {
       return ids.get(id);
     },
     createElement: element,
+    documentElement: {},
+    querySelectorAll() { return []; },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(extension, name + '.js'), 'utf8'),
-    { document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
+  const sandbox = vm.createContext({ document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
+  vm.runInContext(fs.readFileSync(path.join(extension, 'session-language.js'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(extension, name + '.js'), 'utf8'), sandbox);
   return id => document.getElementById(id);
 }
 
@@ -222,4 +225,36 @@ test('onboarding remains usable when preference storage fails', async () => {
   assert.equal($('guide').hidden, true);
   assert.match($('guide-feedback').textContent, /Impossible/);
   assert.equal($('show-guide').disabled, false);
+});
+
+test('English host state and guide preserve French fallback on invalid settings', async () => {
+  for (const [language, expected] of [['en', 'Offline'], ['invalid', 'Hors ligne']]) {
+    const $ = load('session-host', {
+      location: { search: '?tab=7' },
+      window: { addEventListener() {} },
+      chrome: {
+        tabs: { async get() { return { url: 'https://azarlive.com/' }; } },
+        storage: { local: { async get(key) { return key === 'v2Language' ? { v2Language: language } : {}; } } },
+      },
+    });
+    await tick();
+    assert.equal($('status').textContent, expected);
+    assert.equal($('target').textContent, language === 'en' ? 'Azar tab selected' : 'Onglet Azar sélectionné');
+    assert.equal($('create').disabled, false);
+  }
+});
+
+test('all static translation references resolve in both languages', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(extension, 'session-language.js'), 'utf8'), sandbox);
+  for (const page of ['launcher', 'session-host']) {
+    const html = fs.readFileSync(path.join(extension, page + '.html'), 'utf8');
+    const references = [...html.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(references.length > 5);
+    for (const key of references) {
+      for (const language of ['fr', 'en']) {
+        assert.ok(vm.runInContext(`SessionLanguage.text(${JSON.stringify(language)}, ${JSON.stringify(key)})`, sandbox).length);
+      }
+    }
+  }
 });
