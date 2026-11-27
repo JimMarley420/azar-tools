@@ -386,3 +386,38 @@ test('Spotify pending requests are cleared on permission loss, expiry, pause and
   await host.request('revoke', { memberId });
   assert.equal((await decide(host, last)).code, 'spotify_request_gone');
 });
+
+test('track requests carry bounded text only to the host and share the Spotify authorization and rate limit', async t => {
+  let time = 100000;
+  const connect = await fixture(t, { now: () => time });
+  const a = await pair(connect), b = await pair(connect);
+  const memberId = a.joined.memberId;
+  const ask = query => a.guest.request('command', { action: 'spotify_request', operation: 'track', query });
+  assert.equal((await ask('song')).code, 'forbidden');
+  await a.host.request('permissions', { memberId, capabilities: ['spotify_request'] });
+  assert.equal((await ask('song')).code, 'spotify_unavailable');
+  await a.host.request('spotify_ready', { ready: true });
+  for (const query of ['', '   ', 'a'.repeat(121), 'a\nb', {}, null])
+    assert.equal((await ask(query)).code, 'spotify_query');
+  assert.equal((await ask('  Another Love  ')).type, 'result');
+  const event = await a.host.next(m => m.action === 'spotify_request');
+  assert.deepEqual(event, { type: 'command', action: 'spotify_request', operation: 'track',
+    memberId, requestId: event.requestId, query: 'Another Love' });
+  await b.host.request('snapshot');
+  await a.guest.request('snapshot');
+  assert.equal(b.host.inbox.some(m => m.action === 'spotify_request'), false);
+  assert.equal(a.guest.inbox.some(m => m.action === 'spotify_request'), false);
+  assert.equal((await a.guest.request('command', { action: 'spotify_request', operation: 'next' })).code, 'spotify_request_rate');
+  const decide = () => a.host.request('spotify_decide', { memberId, requestId: event.requestId, accept: true });
+  time += 30000;
+  assert.equal((await decide()).operation, 'track');
+  assert.equal((await decide()).code, 'spotify_request_gone');
+  await ask('second');
+  const second = await a.host.next(m => m.action === 'spotify_request');
+  time += 90000;
+  assert.equal((await a.host.request('spotify_decide', { memberId, requestId: second.requestId, accept: true })).code, 'spotify_request_gone');
+  await ask('third');
+  const third = await a.host.next(m => m.action === 'spotify_request');
+  await a.host.request('permissions', { memberId, capabilities: [] });
+  assert.equal((await a.host.request('spotify_decide', { memberId, requestId: third.requestId, accept: true })).code, 'spotify_request_gone');
+});

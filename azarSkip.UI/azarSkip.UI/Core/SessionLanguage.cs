@@ -4,6 +4,9 @@ public static class SessionLanguage
 {
     private static readonly Dictionary<string, (string French, string English)> Strings = new()
     {
+        ["spotifyTrackLabel"] = ("Titre ou artiste", "Track or artist"),
+        ["spotifyTrackRequest"] = ("Proposer un morceau", "Request a track"),
+        ["spotifyQueryInvalid"] = ("Saisissez un titre ou un artiste (120 caractères maximum).", "Enter a track or artist (120 characters maximum)."),
         ["spotifyTitle"] = ("Spotify", "Spotify"),
         ["spotifyHint"] = ("L’hôte doit accepter chaque demande.", "The host must approve each request."),
         ["spotifyPrevious"] = ("Précédent", "Previous"),

@@ -174,6 +174,7 @@ try
         await WaitState(guest, s => s.CanCommand("spotify_request"));
         Check(!guest.State.CanCommand("next"), "Spotify grant enabled Azar next");
         await ExpectCode(() => guest.RequestSpotifyAsync("unknown"), "spotify_action");
+        await ExpectCode(() => guest.RequestSpotifyTrackAsync(" "), "spotify_query");
         await guest.RequestSpotifyAsync("previous");
         var spotifyRequest = await host.Next(m => m.GetProperty("type").GetString() == "command");
         Check(spotifyRequest.GetProperty("action").GetString() == "spotify_request" &&
@@ -183,9 +184,11 @@ try
         var decision = await host.Request("spotify_decide", new { memberId, requestId, accept = true });
         Check(decision.GetProperty("operation").GetString() == "previous", "Wrong approved Spotify operation");
         await ExpectCode(() => guest.RequestSpotifyAsync("next"), "spotify_request_rate");
+        await ExpectCode(() => guest.RequestSpotifyTrackAsync("Another Love"), "spotify_request_rate");
         await host.Request("spotify_ready", new { ready = false });
         await WaitState(guest, s => s.Session?.SpotifyReady == false);
         await ExpectCode(() => guest.RequestSpotifyAsync("pause"), "forbidden");
+        await ExpectCode(() => guest.RequestSpotifyTrackAsync("Another Love"), "forbidden");
         Console.WriteLine("PASS: Spotify requests require readiness and permission; host decision is separate");
         await host.Request("revoke", new { memberId });
         await WaitState(guest, s => s.Status == "idle" && s.Error == "revoked");

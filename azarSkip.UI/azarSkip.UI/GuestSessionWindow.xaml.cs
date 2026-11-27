@@ -286,7 +286,12 @@ public partial class GuestSessionWindow : Window
         Render(client.State);
         try
         {
-            await client.RequestSpotifyAsync(operation);
+            if (operation == "track")
+            {
+                await client.RequestSpotifyTrackAsync(SpotifyTrackBox.Text);
+                SpotifyTrackBox.Clear();
+            }
+            else await client.RequestSpotifyAsync(operation);
             FeedbackText.Text = L("spotifyRequestSent");
         }
         catch (SessionProtocolException ex) { FeedbackText.Text = ErrorText(ex.Message); }
@@ -339,6 +344,8 @@ public partial class GuestSessionWindow : Window
         SpotifyPanel.Visibility = showSpotify ? Visibility.Visible : Visibility.Collapsed;
         SpotifyPreviousButton.IsEnabled = SpotifyNextButton.IsEnabled = SpotifyPlayButton.IsEnabled = SpotifyPauseButton.IsEnabled =
             !_busy && !_leaving && !_closing && state.CanCommand("spotify_request");
+        SpotifyTrackBox.IsEnabled = SpotifyTrackButton.IsEnabled = SpotifyPlayButton.IsEnabled;
+        if (!showSpotify || !state.CanCommand("spotify_request")) SpotifyTrackBox.Clear();
         var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
@@ -360,6 +367,7 @@ public partial class GuestSessionWindow : Window
 
     private string ErrorText(string code) => code switch
     {
+        "spotify_query" => L("spotifyQueryInvalid"),
         "spotify_unavailable" => L("spotifyUnavailable"),
         "spotify_request_rate" => L("spotifyRequestRate"),
         "spotify_pending" => L("spotifyPending"),
