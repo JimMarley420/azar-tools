@@ -1,0 +1,122 @@
+[
+  {
+    "name": "type: bug",
+    "color": "d73a4a",
+    "description": "Incorrect behavior"
+  },
+  {
+    "name": "type: feature",
+    "color": "a2eeef",
+    "description": "New functionality"
+  },
+  {
+    "name": "type: performance",
+    "color": "fbca04",
+    "description": "Performance improvement"
+  },
+  {
+    "name": "type: documentation",
+    "color": "0075ca",
+    "description": "Documentation"
+  },
+  {
+    "name": "type: maintenance",
+    "color": "c5def5",
+    "description": "Maintenance"
+  },
+  {
+    "name": "type: refactor",
+    "color": "d4c5f9",
+    "description": "Internal restructuring"
+  },
+  {
+    "name": "type: security",
+    "color": "b60205",
+    "description": "Security-sensitive change"
+  },
+  {
+    "name": "area: windows",
+    "color": "bfdadc",
+    "description": "Windows guest application"
+  },
+  {
+    "name": "area: chromium",
+    "color": "bfdadc",
+    "description": "Chromium extension"
+  },
+  {
+    "name": "area: server",
+    "color": "bfdadc",
+    "description": "Relay and protocol"
+  },
+  {
+    "name": "area: ui",
+    "color": "bfdadc",
+    "description": "User interface"
+  },
+  {
+    "name": "area: updates",
+    "color": "bfdadc",
+    "description": "Update verification and promotion"
+  },
+  {
+    "name": "area: installer",
+    "color": "bfdadc",
+    "description": "Installer and packaging"
+  },
+  {
+    "name": "area: localization",
+    "color": "bfdadc",
+    "description": "Translations"
+  },
+  {
+    "name": "area: ci",
+    "color": "bfdadc",
+    "description": "CI and repository automation"
+  },
+  {
+    "name": "area: documentation",
+    "color": "bfdadc",
+    "description": "Documentation"
+  },
+  {
+    "name": "area: tests",
+    "color": "bfdadc",
+    "description": "Tests"
+  },
+  {
+    "name": "priority: low",
+    "color": "e4e669",
+    "description": "Low priority"
+  },
+  {
+    "name": "priority: medium",
+    "color": "fbca04",
+    "description": "Normal priority"
+  },
+  {
+    "name": "priority: high",
+    "color": "d93f0b",
+    "description": "High priority"
+  },
+  {
+    "name": "priority: critical",
+    "color": "b60205",
+    "description": "Critical priority"
+  },
+  {
+    "name": "update: optional",
+    "color": "c2e0c6",
+    "description": "Maintainer-approved optional Windows update"
+  },
+  {
+    "name": "update: recommended",
+    "color": "fbca04",
+    "description": "Maintainer-approved recommended Windows update"
+  },
+  {
+    "name": "update: required",
+    "color": "b60205",
+    "description": "Maintainer-approved required Windows update"
+  }
+]
