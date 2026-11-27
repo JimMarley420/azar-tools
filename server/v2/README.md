@@ -10,6 +10,7 @@ WebSocket path: `/v2`. Text JSON requests carry a caller-generated string `id` a
 | --- | --- | --- |
 | create | none | unjoined connection |
 | join | token | unjoined connection with valid invitation |
+| resume | token (resume credential) | unjoined connection with a suspended membership |
 | invite | none | host |
 | snapshot | none | member |
 | permissions | memberId, capabilities (array of next/start/stop) | host |
@@ -18,12 +19,12 @@ WebSocket path: `/v2`. Text JSON requests carry a caller-generated string `id` a
 | command | action (next/start/stop) | guest with explicit capability |
 | leave | none | member |
 
-Create and join return memberId and session. Invite returns a single-use secret token and expiresAt (Unix milliseconds). Session snapshots contain an id, paused and members (id, role, capabilities). The server derives membership from the connection, never from a supplied sessionId or role. Guests begin with no capabilities.
+Create and join return memberId, session and resumeToken. Resume returns the original memberId and current session. The opaque resume credential is a secret scoped to one membership; keep it in protected local storage or memory, never in URLs or logs. It is reusable only after that member disconnects, and is invalidated by explicit leave, revocation, expiry or session termination. Invite returns a single-use secret token and expiresAt (Unix milliseconds). Session snapshots contain an id, paused and members (id, role, connected, capabilities). The server derives membership from the connection, never from a supplied sessionId or role. Guests begin with no capabilities.
 
 Events: session (updated snapshot), command (action and memberId, host only), revoked, session_closed. A successful command reply means the relay queued an event, not that a host performed the action. Host execution and confirmation belong to client migration.
 
 ## Boundaries
 
-Sessions are ephemeral, single-process and expire after four hours. Host disconnect ends the session; guest disconnect removes membership. Reconnect/resume and client migration are not implemented yet. Invitations expire after five minutes or session expiry, whichever is sooner; consumed invitations cannot be reused. No global password, external API credentials, geolocation, chat contents or Spotify data are accepted by this endpoint.
+Sessions are ephemeral, single-process and expire after four hours. Unexpected transport disconnect (including socket close without a leave request) suspends membership for at most 60 seconds, bounded by session expiration. Host suspension blocks command delivery and new joins; outstanding invitations are not consumed by an offline-host rejection. Permissions and pause state remain unchanged. Resume never replaces an active socket or queues/replays missed commands. An explicit host leave ends the session immediately; an explicit guest leave removes membership immediately. Expired host suspension closes the session, and expired guest suspension frees its slot. Client integration and automatic reconnect are not implemented yet. Invitations expire after five minutes or session expiry, whichever is sooner; consumed invitations cannot be reused. No global password, external API credentials, geolocation, chat contents or Spotify data are accepted by this endpoint.
 
-Development defaults: 64 sessions, 128 WebSocket connections, eight guests and eight outstanding invitations per session, 8 KiB messages and 40 requests per connection per second. Non-browser clients have no Origin header; browser origins are denied unless explicitly configured by the embedding process. These controls are not a public internet abuse-prevention guarantee. TLS termination, edge limits, deployment, authentication recovery and authorized integrations must be reviewed before exposure.
+Development defaults: 64 sessions, 128 WebSocket connections, eight guests and eight outstanding invitations per session, 8 KiB messages and 40 requests per connection per second. Non-browser clients have no Origin header; browser origins are denied unless explicitly configured by the embedding process. These controls are not a public internet abuse-prevention guarantee. TLS termination, edge limits, deployment, client credential storage and authorized integrations must be reviewed before exposure.

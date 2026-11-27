@@ -103,15 +103,63 @@ test('only the host can grant capabilities, pause and revoke; commands are isola
   assert.equal((await a.guest.request('command', { action: 'next' })).code, 'not_joined');
 });
 
-test('host disconnect ends the session and invalidates outstanding invitations', async t => {
-  const connect = await fixture(t);
-  const { host, guest } = await pair(connect);
+test('host disconnect suspends control, and grace expiry invalidates invitations and resume tokens', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now, resumeTtlMs: 100 });
+  const { host, guest, created, joined } = await pair(connect);
+  await host.request('permissions', { memberId: joined.memberId, capabilities: ['next'] });
   const invite = await host.request('invite');
   host.ws.close();
-  await guest.next(m => m.type === 'session_closed');
+  await guest.next(m => m.type === 'session' && m.session.members.some(x => x.role === 'host' && !x.connected));
+  assert.equal((await guest.request('command', { action: 'next' })).code, 'host_unavailable');
+  now += 101;
   assert.equal((await guest.request('snapshot')).code, 'not_joined');
+  await guest.next(m => m.type === 'session_closed');
   const outsider = await connect();
   assert.equal((await outsider.request('join', { token: invite.token })).code, 'invalid_invite');
+  assert.equal((await outsider.request('resume', { token: created.resumeToken })).code, 'invalid_resume');
+});
+
+test('host resume preserves identity, permissions and pause state without replaying commands', async t => {
+  const connect = await fixture(t);
+  const { host, guest, created, joined } = await pair(connect);
+  const outsider = await connect();
+  assert.equal((await outsider.request('resume', { token: created.resumeToken })).code, 'invalid_resume');
+  await host.request('permissions', { memberId: joined.memberId, capabilities: ['next'] });
+  await host.request('pause', { paused: true });
+  host.ws.close();
+  await guest.next(m => m.type === 'session' && m.session.members.some(x => x.role === 'host' && !x.connected));
+  const replacement = await connect();
+  const resumed = await replacement.request('resume', { token: created.resumeToken });
+  assert.equal(resumed.memberId, created.memberId);
+  assert.equal(resumed.session.id, created.session.id);
+  assert.equal(resumed.session.paused, true);
+  assert.deepEqual(resumed.session.members.find(x => x.id === joined.memberId).capabilities, ['next']);
+  assert.equal((await guest.request('command', { action: 'next' })).code, 'paused');
+  await replacement.request('pause', { paused: false });
+  assert.equal((await guest.request('command', { action: 'next' })).type, 'result');
+  assert.equal((await replacement.next(m => m.type === 'command')).action, 'next');
+  assert.equal((await outsider.request('resume', { token: created.resumeToken })).code, 'invalid_resume');
+  await replacement.request('leave');
+  await guest.next(m => m.type === 'session_closed');
+  assert.equal((await outsider.request('resume', { token: created.resumeToken })).code, 'invalid_resume');
+});
+
+test('revocation invalidates an offline guest credential and frees the member slot', async t => {
+  const connect = await fixture(t, { maxGuests: 1 });
+  const { host, guest, joined } = await pair(connect);
+  guest.ws.close();
+  await host.next(m => m.type === 'session' && m.session.members.some(x => x.id === joined.memberId && !x.connected));
+  const replacement = await connect();
+  const resumed = await replacement.request('resume', { token: joined.resumeToken });
+  assert.equal(resumed.memberId, joined.memberId);
+  replacement.ws.close();
+  await host.next(m => m.type === 'session' && m.session.members.some(x => x.id === joined.memberId && !x.connected));
+  assert.equal((await host.request('revoke', { memberId: joined.memberId })).type, 'result');
+  const outsider = await connect();
+  assert.equal((await outsider.request('resume', { token: joined.resumeToken })).code, 'invalid_resume');
+  const invitation = await host.request('invite');
+  assert.equal((await outsider.request('join', { token: invitation.token })).type, 'result');
 });
 
 test('invalid payloads and unknown operations do not crash or authorize clients', async t => {
@@ -185,4 +233,34 @@ test('request floods close the connection and invalidate host membership', async
   assert.equal(code, 1008);
   await guest.next(m => m.type === 'session_closed');
   assert.equal((await guest.request('snapshot')).code, 'not_joined');
+});
+
+test('expired offline guest cannot resume and does not occupy a slot', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now, resumeTtlMs: 100, maxGuests: 1 });
+  const { host, guest, joined } = await pair(connect);
+  guest.ws.close();
+  await host.next(m => m.type === 'session' && m.session.members.some(x => x.id === joined.memberId && !x.connected));
+  now += 101;
+  const replacement = await connect();
+  assert.equal((await replacement.request('resume', { token: joined.resumeToken })).code, 'invalid_resume');
+  const invitation = await host.request('invite');
+  assert.equal((await replacement.request('join', { token: invitation.token })).type, 'result');
+});
+
+test('an offline host cannot receive commands or admit new guests; invitations survive a brief outage', async t => {
+  const connect = await fixture(t);
+  const { host, guest, created, joined } = await pair(connect);
+  await host.request('permissions', { memberId: joined.memberId, capabilities: ['next'] });
+  const invitation = await host.request('invite');
+  host.ws.close();
+  await guest.next(m => m.type === 'session' && m.session.members.some(x => x.role === 'host' && !x.connected));
+  assert.equal((await guest.request('command', { action: 'next' })).code, 'host_unavailable');
+  const newcomer = await connect();
+  assert.equal((await newcomer.request('join', { token: invitation.token })).code, 'host_unavailable');
+  const replacement = await connect();
+  assert.equal((await replacement.request('resume', { token: created.resumeToken })).type, 'result');
+  assert.equal((await newcomer.request('join', { token: invitation.token })).type, 'result');
+  await replacement.request('snapshot');
+  assert.equal(replacement.inbox.some(m => m.type === 'command'), false);
 });

@@ -3,7 +3,7 @@ const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
 const CAPABILITIES = new Set(['next', 'start', 'stop']);
-const OPERATIONS = new Set(['create', 'join', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave']);
+const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -16,9 +16,11 @@ function createServer({
   maxInvites = 8,
   inviteTtlMs = 300_000,
   sessionTtlMs = 14_400_000,
+  resumeTtlMs = 60_000,
 } = {}) {
   const sessions = new Map();
   const invites = new Map();
+  const resumes = new Map();
   const clients = new Map();
   const origins = new Set(allowedOrigins);
   const server = http.createServer((req, res) => {
@@ -31,7 +33,7 @@ function createServer({
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false });
 
   function send(client, message) {
-    if (client.ws.readyState !== WebSocket.OPEN) return false;
+    if (client.ws?.readyState !== WebSocket.OPEN) return false;
     if (client.ws.bufferedAmount > 65536) {
       client.ws.terminate();
       return false;
@@ -47,7 +49,8 @@ function createServer({
       id: room.id,
       paused: room.paused,
       members: [...room.members.values()].map(member => ({
-        id: member.id, role: member.role, capabilities: [...member.capabilities],
+        id: member.id, role: member.role, connected: member.ws?.readyState === WebSocket.OPEN,
+        capabilities: [...member.capabilities],
       })),
     };
   }
@@ -70,22 +73,26 @@ function createServer({
     }
   }
 
-  function detach(member) {
-    const room = member.room;
-    if (!room) return;
+  function clearMembership(member) {
+    resumes.delete(member.resumeKey);
+    member.resumeKey = null;
+    member.resumeDeadline = null;
     member.room = null;
     member.role = null;
     member.capabilities.clear();
     member.joinDeadline = now() + 15000;
+  }
+
+  function detach(member) {
+    const room = member.room;
+    if (!room) return;
+    clearMembership(member);
     room.members.delete(member.id);
     if (room.host === member) {
       sessions.delete(room.id);
       for (const key of room.invites) forgetInvite(key);
       for (const guest of room.members.values()) {
-        guest.room = null;
-        guest.role = null;
-        guest.capabilities.clear();
-        guest.joinDeadline = now() + 15000;
+        clearMembership(guest);
         send(guest, { type: 'session_closed' });
       }
       room.members.clear();
@@ -94,11 +101,61 @@ function createServer({
     }
   }
 
+  function suspend(member) {
+    member.ws = null;
+    if (!member.room) return;
+    member.resumeDeadline = Math.min(now() + resumeTtlMs, member.room.expiresAt);
+    broadcast(member.room);
+  }
+
+  function expired(member) {
+    return member.resumeDeadline !== null && member.resumeDeadline <= now();
+  }
+
+  function pruneRoom(room) {
+    if (room.expiresAt <= now() || expired(room.host)) {
+      detach(room.host);
+      return false;
+    }
+    for (const member of room.members.values()) {
+      if (expired(member)) detach(member);
+    }
+    pruneInvites(room);
+    return true;
+  }
+
   function attach(member, room, role) {
     member.id = randomUUID();
     member.room = room;
     member.role = role;
+    const resumeToken = randomBytes(32).toString('hex');
+    member.resumeKey = digest(resumeToken);
+    resumes.set(member.resumeKey, member);
     room.members.set(member.id, member);
+    return { memberId: member.id, resumeToken, session: snapshot(room) };
+  }
+
+  function resume(member, message) {
+    if (member.room) return fail('already_joined');
+    if (typeof message.token !== 'string' || !/^[a-f0-9]{64}$/.test(message.token)) return fail('invalid_resume');
+    const key = digest(message.token);
+    const old = resumes.get(key);
+    if (!old || !old.room || !pruneRoom(old.room) || !old.room ||
+        old.ws !== null || old.resumeDeadline === null) return fail('invalid_resume');
+    const room = old.room;
+    member.id = old.id;
+    member.room = room;
+    member.role = old.role;
+    member.capabilities = new Set(old.capabilities);
+    member.resumeKey = key;
+    member.resumeDeadline = null;
+    room.members.set(member.id, member);
+    if (room.host === old) room.host = member;
+    resumes.set(key, member);
+    old.room = null;
+    old.resumeKey = null;
+    old.resumeDeadline = null;
+    broadcast(room);
     return { memberId: member.id, session: snapshot(room) };
   }
 
@@ -108,6 +165,7 @@ function createServer({
 
   function create(member) {
     if (member.room) return fail('already_joined');
+    for (const room of sessions.values()) pruneRoom(room);
     if (sessions.size >= maxSessions) return fail('capacity');
     const room = {
       id: randomUUID(), host: member, members: new Map(),
@@ -124,10 +182,11 @@ function createServer({
     const invitation = invites.get(key);
     if (!invitation) return fail('invalid_invite');
     const room = invitation.room;
-    if (invitation.expiresAt <= now() || room.expiresAt <= now() || room.host.ws.readyState !== WebSocket.OPEN) {
+    if (!pruneRoom(room) || invitation.expiresAt <= now()) {
       forgetInvite(key);
       return fail('invalid_invite');
     }
+    if (room.host.ws?.readyState !== WebSocket.OPEN) return fail('host_unavailable');
     if (room.members.size - 1 >= maxGuests) return fail('capacity');
     forgetInvite(key);
     const result = attach(member, room, 'guest');
@@ -176,12 +235,10 @@ function createServer({
     if (!OPERATIONS.has(type)) return fail('unknown_operation');
     if (type === 'create') return create(member);
     if (type === 'join') return join(member, message);
+    if (type === 'resume') return resume(member, message);
     const room = member.room;
     if (!room) return fail('not_joined');
-    if (room.expiresAt <= now()) {
-      detach(room.host);
-      return fail('not_joined');
-    }
+    if (!pruneRoom(room) || !member.room) return fail('not_joined');
     if (type === 'snapshot') return { session: snapshot(room) };
     if (type === 'leave') { detach(member); return {}; }
     if (type === 'command') return command(member, message);
@@ -206,7 +263,7 @@ function createServer({
   }
 
   function onMessage(member, data, binary) {
-    if (member.ws.readyState !== WebSocket.OPEN) return;
+    if (member.ws?.readyState !== WebSocket.OPEN) return;
     const time = now();
     if (time - member.windowStart >= 1000) {
       member.windowStart = time;
@@ -243,6 +300,7 @@ function createServer({
   wss.on('connection', ws => {
     const member = {
       ws, id: null, role: null, room: null, capabilities: new Set(),
+      resumeKey: null, resumeDeadline: null,
       joinDeadline: now() + 15000, windowStart: now(), requests: 0, alive: true,
     };
     clients.set(ws, member);
@@ -251,18 +309,14 @@ function createServer({
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
       clients.delete(ws);
-      detach(member);
+      suspend(member);
     });
   });
 
   const sweep = setInterval(() => {
-    for (const room of sessions.values()) {
-      if (room.expiresAt <= now()) detach(room.host);
-      else pruneInvites(room);
-    }
+    for (const room of sessions.values()) pruneRoom(room);
     for (const member of clients.values()) {
       if (!member.alive || (!member.room && member.joinDeadline <= now())) {
-        detach(member);
         member.ws.terminate();
       } else {
         member.alive = false;
