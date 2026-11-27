@@ -1,5 +1,50 @@
 # Development and packaging
 
+Azar Remote uses C# with .NET 10 and WPF for Windows, a Manifest V3 Chromium extension and a Node.js WebSocket relay.
+
+## Local setup
+
+Requirements: Windows, .NET 10 SDK, Node.js 22 and a Chromium browser.
+
+From the repository root:
+
+```powershell
+npm ci --prefix server
+node tools/package-extension.cjs
+```
+
+Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. Disable any separate legacy extension and copy the v2 extension ID. The packaging command requires a fresh output directory.
+
+Start the relay in PowerShell:
+
+```powershell
+$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"
+npm run start:v2 --prefix server
+```
+
+Start the isolated Windows guest in another terminal from the repository root:
+
+```powershell
+dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj -p:V2Distribution=true
+```
+
+Open the extension on an authorized Azar tab, choose **Open session**, create a session and paste its invitation into the Windows guest. Explicitly grant the guest the required permissions. Keep the host session page open. Both clients default to `ws://127.0.0.1:4051/v2`.
+
+The relay binds to loopback; it is not configured for public internet access. A relay acknowledgement indicates a queued request, not completion of an action on the third-party site. See the [relay guide](../server/v2/README.md) for reconnection, permissions and optional integration requirements.
+
+## Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `azarSkip.UI/` | Windows guest, session transport, presentation and preferences |
+| `extension/` | Chromium host workspace, content scripts and local integrations |
+| `server/v2/` | Local relay, session authorization and OBS source |
+| `Installer/` | Windows installer, candidate build and smoke tests |
+| `tests/`, `server/tests/`, `tools/` | Integration tests, packaging and release verification |
+| `.circleci/`, `tools/auto-labeler/` | CI and repository automation |
+
+## Build from source
+
 On Windows, install the .NET 10 SDK. From the repository root:
 
 ```powershell
@@ -16,7 +61,7 @@ Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShe
 
 The setup and SHA-256 checksum are generated under `dist/windows-v2`. The immutable candidate version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The v2 distribution build excludes the legacy windows, transport, credential storage and updater at compile time; CI inspects the published assembly. The default developer build retains legacy maintenance access. The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
 
-The regular CI produces private Chromium and Windows ZIP previews. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
+Full CI validation produces private Chromium and Windows ZIP previews; scoped PR jobs may omit unaffected artifacts. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
 
 ```powershell
 .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
@@ -37,11 +82,13 @@ Run from the repository root, with Node.js 22 and the .NET 10 SDK:
 ```sh
 node tools/check-extension.cjs
 node --test tools/release-promotion.test.cjs
+node --test tools/auto-labeler/worker.test.mjs
+python3 -m unittest discover -s .circleci -p 'test_*.py'
 npm ci --prefix server
 npm test --prefix server
 dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
 ```
 
-CircleCI requires `validate-extension`, `validate-server` and `validate-windows`. The Windows job builds the WPF application, exercises the guest transport against the real Node relay, checks update verification and inspects the distribution assembly. The optional `validate-installer` job runs on Windows. Cross-compilation and protocol tests are not a substitute for a real browser and desktop usability test.
+CircleCI reports `validate-extension`, `validate-server`, `validate-windows`, `validate-pr-title` and `validate-update-label`. Application validation is scoped to changed inputs on PRs; `main` and pipelines with `full-validation: true` run all application jobs. See [repository governance](governance.md). The Windows job builds the WPF application, exercises the guest transport against the real Node relay, checks update verification and inspects the distribution assembly. The optional `validate-installer` job runs on Windows. Cross-compilation and protocol tests are not a substitute for a real browser and desktop usability test.
 
 Keep build outputs out of Git. Do not deploy or publish from a development branch. See the [release plan](v2-plan.md) and [publication blockers](publication-audit.md).
