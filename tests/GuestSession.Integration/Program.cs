@@ -38,6 +38,31 @@ foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example
 }
 Console.WriteLine("PASS: endpoint validation");
 
+var owner = new SessionMember("host", "host", true, []);
+var member = new SessionMember("guest", "guest", true, []);
+var room = new SessionSnapshot("session", false, [owner, member]);
+var idleView = SessionPresentation.From(new("idle"));
+Check(idleView.ShowJoin && !idleView.ShowControls && !idleView.ShowWaiting, "Idle view exposes session controls");
+var connectingView = SessionPresentation.From(new("connecting"));
+Check(connectingView.ShowWaiting && !connectingView.ShowJoin && !connectingView.ShowControls, "Connecting view exposes join or controls");
+var activeState = new GuestState("active", room, member.Id);
+var waitingForPermissions = SessionPresentation.From(activeState);
+Check(waitingForPermissions.ShowControls && waitingForPermissions.Status == "Session active" &&
+    waitingForPermissions.Permission.Contains("En attente"), "Missing permission state");
+Check(!activeState.CanCommand("next"), "Unauthorized next action");
+var grantedRoom = room with { Members = [owner, member with { Capabilities = ["next"] }] };
+var grantedState = activeState with { Session = grantedRoom };
+Check(SessionPresentation.From(grantedState).Permission == "1 commande autorisée.", "Grant count wrong");
+Check(grantedState.CanCommand("next") && !grantedState.CanCommand("start"), "Wrong command availability");
+var pausedState = grantedState with { Session = grantedRoom with { Paused = true } };
+Check(SessionPresentation.From(pausedState).Status == "Contrôle suspendu" && !pausedState.CanCommand("next"), "Paused state mismatch");
+var offlineState = grantedState with { Session = grantedRoom with { Members = [owner with { Connected = false }, grantedRoom.Members[1]] } };
+Check(SessionPresentation.From(offlineState).Status == "Hôte hors ligne" && !offlineState.CanCommand("next"), "Offline state mismatch");
+var reconnectState = grantedState with { Status = "reconnecting" };
+Check(SessionPresentation.From(reconnectState).Status == "Reconnexion…" &&
+    SessionPresentation.From(reconnectState).ShowControls && !reconnectState.CanCommand("next"), "Reconnecting state exposes active commands");
+Console.WriteLine("PASS: session presentation states and command availability");
+
 var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
 start.ArgumentList.Add(Path.GetFullPath(args[0]));
 start.Environment["V2_PORT"] = "0";

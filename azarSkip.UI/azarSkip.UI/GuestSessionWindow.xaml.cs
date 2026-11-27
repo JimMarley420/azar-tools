@@ -34,7 +34,8 @@ public partial class GuestSessionWindow : Window
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         ApplyContrast();
         SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
-        VersionText.Text = "Version " + UpdateChecker.GetCurrentVersion();
+        var version = UpdateChecker.GetCurrentVersion();
+        VersionText.Text = version == "0.0.0" ? "Version de développement" : "Version " + version;
         AboutVersion.Text = VersionText.Text;
         Render(new("idle"));
         Loaded += (_, _) => InvitationBox.Focus();
@@ -121,6 +122,7 @@ public partial class GuestSessionWindow : Window
         if (_run is not null || _openingLegacy || _leaving || _closing) return;
         _openingLegacy = true;
         try { new MainWindow(checkUpdates: false) { Owner = this }.ShowDialog(); }
+        catch (Exception) { FeedbackText.Text = "Impossible d’ouvrir l’ancienne interface."; }
         finally { _openingLegacy = false; }
     }
 
@@ -248,6 +250,7 @@ public partial class GuestSessionWindow : Window
         PermissionText.Text = view.Permission;
         ControlHint.Text = view.Hint;
         if (state.Error is { } error) FeedbackText.Text = ErrorText(error);
+
     }
 
     private static string ErrorText(string code) => code switch

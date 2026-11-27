@@ -47,6 +47,15 @@ jobs:
           command: |
             npm ci --prefix server
             dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
+      - run:
+          name: Package private Windows preview
+          command: |
+            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -o /tmp/AzarRemote-preview
+            test -f /tmp/AzarRemote-preview/AzarRemote.exe
+            python3 -m zipfile -c /tmp/AzarRemote-preview.zip /tmp/AzarRemote-preview
+      - store_artifacts:
+          path: /tmp/AzarRemote-preview.zip
+          destination: AzarRemote-preview.zip
 
 workflows:
   validation:
