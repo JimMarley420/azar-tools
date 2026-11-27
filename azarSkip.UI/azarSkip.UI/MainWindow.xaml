@@ -44,6 +44,7 @@
                     <ui:CardExpander x:Name="ConnexionCard" Header="Connexion"
                                      IsExpanded="{Binding IsConnexionExpanded}">
                         <StackPanel Margin="2">
+                            <ui:Button Content="Rejoindre une session v2" Click="OpenV2Session_Click" Margin="0,0,0,10" HorizontalAlignment="Stretch"/>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>

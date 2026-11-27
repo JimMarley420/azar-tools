@@ -27,8 +27,30 @@ jobs:
           name: Run local integration tests
           command: cd server && npm test
 
+  validate-windows:
+    docker:
+      - image: cimg/node:22
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install .NET 10 SDK
+          command: |
+            curl --fail --silent --show-error --location https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+            bash /tmp/dotnet-install.sh --version 10.0.404 --install-dir "$HOME/.dotnet"
+            echo 'export PATH="$HOME/.dotnet:$PATH"' >> "$BASH_ENV"
+      - run:
+          name: Cross-compile Windows WPF application
+          command: dotnet build azarSkip.UI/azarSkip.UI.slnx -c Release -p:EnableWindowsTargeting=true
+      - run:
+          name: Run native client integration against Node relay
+          command: |
+            npm ci --prefix server
+            dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
+
 workflows:
   validation:
     jobs:
       - validate-extension
       - validate-server
+      - validate-windows
