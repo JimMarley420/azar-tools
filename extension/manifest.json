@@ -9,7 +9,11 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "clipboardWrite", "audioCapture"],
+  "permissions": [
+    "storage",
+    "clipboardWrite",
+    "audioCapture"
+  ],
   "host_permissions": [
     "https://*.azarlive.com/*",
     "https://azarlive.com/*",
@@ -36,7 +40,9 @@
         "https://*.azarlive.com/*",
         "https://azarlive.com/*"
       ],
-      "js": ["webrtc-ip.js"],
+      "js": [
+        "webrtc-ip.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "world": "MAIN"
@@ -46,8 +52,17 @@
         "https://*.azarlive.com/*",
         "https://azarlive.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
+  ],
+  "optional_permissions": [
+    "identity"
+  ],
+  "optional_host_permissions": [
+    "https://accounts.spotify.com/*",
+    "https://api.spotify.com/*"
   ]
 }

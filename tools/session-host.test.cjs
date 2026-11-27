@@ -45,6 +45,10 @@ function load(name, context) {
   };
   const sandbox = vm.createContext({ document, URL, URLSearchParams, setTimeout, clearTimeout, ...context });
   vm.runInContext(fs.readFileSync(path.join(extension, 'session-language.js'), 'utf8'), sandbox);
+  sandbox.chrome.runtime ??= { id: 'test' };
+  sandbox.fetch ??= async () => { throw new Error('Unexpected Spotify request'); };
+  sandbox.crypto ??= require('node:crypto').webcrypto;
+  vm.runInContext(fs.readFileSync(path.join(extension, 'session-spotify.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(extension, name + '.js'), 'utf8'), sandbox);
   return id => document.getElementById(id);
 }

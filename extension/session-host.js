@@ -15,6 +15,82 @@
   let busy = false, pauseBusy = false, ending = false, targetReady = false, locallyPaused = false;
   let view = { state: 'idle', session: null };
   let message = '';
+  const spotify = new SpotifySession();
+  const spotifyActions = ['previous', 'play', 'pause', 'next'];
+  let spotifyTimer = null;
+  let spotifyRevision = 0;
+  function spotifyAvailable() {
+    return !!port && view.state === 'active' && !ending && !locallyPaused && !view.session?.paused;
+  }
+  function resetSpotify() {
+    spotifyRevision++;
+    clearTimeout(spotifyTimer);
+    spotifyTimer = null;
+    spotify.disconnect();
+    $('spotify-feedback').textContent = '';
+    $('spotify-player-feedback').textContent = '';
+  }
+  function renderSpotify() {
+    const available = spotifyAvailable();
+    if (!available && (spotify.connected || spotify.busy || spotifyTimer !== null)) resetSpotify();
+    $('spotify-settings').hidden = !available;
+    $('spotify-player').hidden = !available || !spotify.connected;
+    $('spotify-connect').disabled = !available || spotify.busy || spotify.connected;
+    $('spotify-client-id').disabled = spotify.busy || spotify.connected;
+    $('spotify-disconnect').hidden = !spotify.connected && !spotify.busy;
+    for (const action of spotifyActions) $('spotify-' + action).disabled = !available || !spotify.connected || spotify.busy;
+  }
+  function spotifyError(error) {
+    const code = error?.message;
+    return ['spotify_client', 'spotify_permission', 'spotify_expired', 'spotify_forbidden', 'spotify_device', 'spotify_rate'].includes(code)
+      ? t(code) : t('spotifyError');
+  }
+  $('spotify-redirect').value = spotify.redirectUri;
+  $('spotify-connect').onclick = async () => {
+    if (!spotifyAvailable() || spotify.busy || spotify.connected) return;
+    const revision = ++spotifyRevision;
+    $('spotify-feedback').textContent = '';
+    const pending = spotify.connect($('spotify-client-id').value.trim());
+    renderSpotify();
+    try {
+      await pending;
+      if (revision !== spotifyRevision || !spotifyAvailable()) return;
+      $('spotify-feedback').textContent = t('spotifyConnected');
+      // Token lifetime is capped at an hour; reauthorization is intentional.
+      const checkExpiry = () => {
+        if (revision !== spotifyRevision) return;
+        if (spotify.connected) spotifyTimer = setTimeout(checkExpiry, 1000);
+        else {
+          resetSpotify();
+          $('spotify-feedback').textContent = t('spotify_expired');
+          renderSpotify();
+        }
+      };
+      spotifyTimer = setTimeout(checkExpiry, 1000);
+    } catch (error) {
+      if (revision === spotifyRevision) $('spotify-feedback').textContent = spotifyError(error);
+    } finally { renderSpotify(); }
+  };
+  $('spotify-disconnect').onclick = () => { resetSpotify(); renderSpotify(); };
+  for (const action of spotifyActions) {
+    $('spotify-' + action).onclick = async () => {
+      if (!spotifyAvailable() || !spotify.connected || spotify.busy) return;
+      const revision = spotifyRevision;
+      $('spotify-player-feedback').textContent = '';
+      const pending = spotify.command(action);
+      renderSpotify();
+      try {
+        await pending;
+        if (revision === spotifyRevision) $('spotify-player-feedback').textContent = t('spotifySent');
+      } catch (error) {
+        if (revision === spotifyRevision) {
+          const feedback = spotifyError(error);
+          if (spotify.connected) $('spotify-player-feedback').textContent = feedback;
+          else { resetSpotify(); $('spotify-feedback').textContent = feedback; }
+        }
+      } finally { renderSpotify(); }
+    };
+  }
   const localGrants = new Map();
   const rows = new Map();
   const errors = {
@@ -213,6 +289,7 @@
     }
     renderGuests(active);
     renderSpeech();
+    renderSpotify();
   }
   async function run(fn) {
     if (busy || ending) return;
@@ -375,7 +452,7 @@
   $('dismiss-guide').onclick = () => setGuideDismissed(true);
   $('show-guide').onclick = () => setGuideDismissed(false);
   loadGuide();
-  window.addEventListener('pagehide', () => { clearPrivateMessage(); closePort(); client?.stop(); });
+  window.addEventListener('pagehide', () => { resetSpotify(); clearPrivateMessage(); closePort(); client?.stop(); });
   clearPrivateMessage();
   render();
   verifyTarget().then(() => {
