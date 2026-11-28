@@ -54,6 +54,12 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   tampered.signature = Buffer.alloc(384).toString('base64');
   fs.writeFileSync(at('bad.json'), JSON.stringify(tampered));
   await assert.rejects(promote(installer, key, at('bad.json'), hash, '--first-release', stable), /signature/);
+  const changedPolicy = JSON.parse(fs.readFileSync(preview));
+  const changedData = JSON.parse(Buffer.from(changedPolicy.payload, 'base64'));
+  changedData.policy = "optional";
+  changedPolicy.payload = Buffer.from(JSON.stringify(changedData)).toString('base64');
+  fs.writeFileSync(at('changed-policy.json'), JSON.stringify(changedPolicy));
+  await assert.rejects(promote(installer, key, at('changed-policy.json'), hash, '--first-release', stable), /signature/);
   await promote(installer, key, preview, hash, '--first-release', stable);
   const approved = read(stable), candidate = read(preview);
   assert.equal(approved.channel, 'stable');

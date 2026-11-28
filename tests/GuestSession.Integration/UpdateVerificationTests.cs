@@ -142,14 +142,12 @@ internal static class UpdateVerificationTests
             }
             UpdatePolicyStore Store() => new(stateRoot, Protect, Unprotect);
             AuthenticatedUpdates Client(string channel = "stable") => new("https://updates.example/preview/", publicKey, "2.0.0",
-                new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) }),
+                new Handler(request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri!.AbsolutePath.EndsWith(".json") ? metadata : installer) }),
                 () => now, channel, Store());
             metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0");
-            using (var first = Client())
-            {
-                var verified = await first.CheckAsync() ?? throw new Exception("Required update missing");
-                Check(verified.Policy == "required" && verified.MinimumSupportedVersion == "2.1.0", "Wrong signed policy");
-            }
+            using var first = Client();
+            var verified = await first.CheckAsync() ?? throw new Exception("Required update missing");
+            Check(verified.Policy == "required" && verified.MinimumSupportedVersion == "2.1.0", "Wrong signed policy");
             Check(Store().Load("stable")?.Minimum == "2.1.0", "Minimum not persisted");
             using (var second = Client())
             {
@@ -163,7 +161,12 @@ internal static class UpdateVerificationTests
                 await Reject(async () => { _ = await second.CheckAsync(); });
                 metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0");
                 Check((await second.CheckAsync())?.Policy == "recommended", "Valid release preserving minimum refused");
+                metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0", expiry: now.AddDays(4).ToUnixTimeSeconds());
+                Check(await second.CheckAsync() is not null, "Renewal of identical policy refused");
             }
+            var outdated = Path.Combine(stateRoot, verified.FileName);
+            await Reject(() => first.DownloadAsync(verified, outdated));
+            Check(!File.Exists(outdated), "Superseded verified installer was downloaded");
             using (var preview = Client("preview"))
             {
                 metadata = Envelope(version: "3.0.0", channel: "preview", policy: "required", minimum: "3.0.0");
