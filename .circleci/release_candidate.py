@@ -249,16 +249,21 @@ def publish():
     tag = data["tag"]
     visible = list(pages("/releases", limit=20))
     # The write token also sees drafts hidden from read-only metadata tokens.
+    write_visible = []
     for page in range(1, 21):
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
         if any(item.get("draft") or item["tag_name"] == tag for item in items):
             raise ValueError("A release or draft already exists; reconcile manually")
+        write_visible.extend(items)
         if len(items) < 100:
             break
     else:
         raise ValueError("Release list limit reached")
+    if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
+            (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
+        raise ValueError("Release listing changed or credentials disagree")
     if data != plan_from_releases(exact_main(), visible, tag_versions()):
         raise ValueError("Release allocation changed")
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],

@@ -4,7 +4,7 @@
 
 Distribution builds have no update authority by default. Keep a dedicated RSA 3072 or 4096-bit private key offline, outside the repository and CI. Back it up securely. Embed only the base64 DER SubjectPublicKeyInfo public key (`V2UpdatePublicKey`) and a fixed HTTPS directory ending in / (`V2UpdateBaseUrl`) via build environment variables. A new trusted client build is required to change either; never fetch a replacement key from the feed.
 
-The installer version in `Installer/v2-version.txt` is a numeric version starting at 2.0.0 (Windows components at most 65534). The release *channel*, not the executable filename or version, distinguishes a test release from a promoted stable release. Existing 2.0.0-preview.1 development builds must be replaced manually with a trusted v2 build; the old updater cannot parse the new numeric version.
+The default local installer version in `Installer/v2-version.txt` is a numeric version starting at 2.0.0 (Windows components at most 65534). The release *channel*, not the executable filename or version, distinguishes a test release from a promoted stable release. Existing 2.0.0-preview.1 development builds must be replaced manually with a trusted v2 build; the old updater cannot parse the new numeric version.
 
 ## Version planning
 
@@ -47,7 +47,7 @@ Set the previous installer path to a trusted setup with a strictly lower numeric
 
 ## Stable promotion
 
-Verify all release gates, including privacy, license and platform authorization, before promotion. Keep the latest signed stable manifest in an offline release ledger. Use `--first-release` only if no stable release has ever existed.
+Verify all release gates, including privacy, license and platform authorization, before promotion. Keep the latest signed stable manifest in an offline release ledger. Use `--first-release` only if no stable release has ever existed. Attach the resulting stable.json asset to the matching GitHub release before making it stable. Never remove release tags to free a version.
 
 ```sh
 node tools/sign-preview.cjs promote /artifacts/AzarRemote-2.0.0-Setup.exe /offline/private-key.pem /artifacts/preview.json APPROVED_SHA256 --first-release /artifacts/stable.json

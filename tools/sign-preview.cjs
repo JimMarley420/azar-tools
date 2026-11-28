@@ -103,7 +103,8 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
       endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
   const file = await artifact(installer, version);
   sameArtifact(receipt, file);
-  writeSigned(output, key, 'preview', plan, file);
+  writeSigned(output, key, 'preview', { version, source: receipt.commit, policy: plan.policy,
+    minimum_supported_version: plan.minimum_supported_version }, file);
 }
 async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output) {
   const key = privateKey(keyPath);
