@@ -131,3 +131,16 @@ select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); backg
   .guests-panel .permissions { grid-template-columns: minmax(0, 1fr); }
   .host .connection-panel .actions > button { flex: 1 1 auto; }
 }
+
+.update-banner { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); border-radius: 8px; background: var(--surface); }
+.host .update-banner { margin-bottom: 20px; }
+.update-heading { display: grid; gap: 3px; }
+.update-heading p { font-size: 12px; font-variant-numeric: tabular-nums; }
+.update-actions, .update-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.update-actions .update-download { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.update-actions .update-download:hover { filter: brightness(.92); }
+.update-details { padding-top: 8px; font-size: 12px; }
+.update-details p { margin-block: 8px; }
+.update-links a { color: var(--accent); }
+.launcher .update-actions .update-download { flex: 1 1 auto; color: var(--accent-ink); }
+.launcher .update-links a { color: var(--accent); }

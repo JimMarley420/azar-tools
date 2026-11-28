@@ -40,6 +40,9 @@ Les fichiers sont disponibles dans les [versions GitHub](https://github.com/JimM
 
 L'hôte crée une session depuis son onglet Azar et partage un code d'invitation avec l'invité. Le contrôle est limité aux permissions accordées par l'hôte.
 
+### Mettre à jour l'extension
+
+Lorsqu'une mise à jour est disponible, l'extension affiche les versions installée et disponible ainsi qu'un lien vers le ZIP. Terminez la session, sauvegardez le dossier de l'extension, extrayez le nouveau ZIP dans ce dossier et remplacez les fichiers. Rechargez l'extension existante depuis la page des extensions du navigateur, sans la désinstaller. Un fichier SHA-256 permet de vérifier manuellement l'intégrité du ZIP.
 
 ## Documentation
 

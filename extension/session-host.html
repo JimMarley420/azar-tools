@@ -13,6 +13,17 @@
 </div></header>
 <main class="workspace">
   <div class="intro"><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="hostIntro">Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
+  <section id="update-banner" class="update-banner" hidden aria-labelledby="update-title">
+    <div class="update-heading"><h2 id="update-title" data-i18n="updateAvailable">Mise à jour disponible</h2><p id="update-version" role="status"></p></div>
+    <div class="update-actions">
+      <a class="button update-download" id="update-download" target="_blank" rel="noopener noreferrer" data-i18n="updateDownload">Télécharger le ZIP</a>
+      <button id="update-later" data-i18n="updateLater">Plus tard</button>
+    </div>
+    <details class="update-details"><summary data-i18n="updateDetails">Installation et notes de version</summary>
+      <p data-i18n="updateInstall">Terminez la session, sauvegardez le dossier de l’extension, extrayez le ZIP dans ce dossier en remplaçant les fichiers, puis rechargez l’extension depuis le navigateur.</p>
+      <div class="update-links"><a id="update-notes" target="_blank" rel="noopener noreferrer" data-i18n="updateNotes">Notes de version</a><a id="update-checksum" target="_blank" rel="noopener noreferrer">SHA-256</a></div>
+    </details>
+  </section>
   <div class="stack host-layout">
     <section class="panel stack connection-panel" aria-labelledby="setup-title">
       <div class="section-head"><h2 id="setup-title" data-i18n="connection">Connexion</h2><span id="target" class="status" data-i18n="checkingTab">Vérification de l’onglet…</span></div>
@@ -140,6 +151,8 @@
 </main>
 <script src="session-client.js"></script>
 <script src="session-language.js"></script>
+<script src="session-update.js"></script>
+<script src="session-update-banner.js"></script>
 <script src="session-spotify.js"></script>
 <script src="session-host.js"></script>
 </body>

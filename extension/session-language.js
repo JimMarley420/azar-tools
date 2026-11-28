@@ -1,6 +1,12 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+  "updateAvailable": ["Mise à jour disponible","Update available"],
+  "updateDownload": ["Télécharger le ZIP","Download ZIP"],
+  "updateLater": ["Plus tard","Later"],
+  "updateDetails": ["Installation et notes de version","Installation and release notes"],
+  "updateInstall": ["Terminez la session, sauvegardez le dossier de l’extension, extrayez le ZIP dans ce dossier en remplaçant les fichiers, puis rechargez l’extension depuis le navigateur.","End the session, back up the extension directory, extract the ZIP into that directory replacing the files, then reload the extension in your browser."],
+  "updateNotes": ["Notes de version","Release notes"],
   "overlayTitle": ["Overlay OBS","OBS overlay"],
   "overlayConsent": ["Affichez un signal discret dans OBS. Informez les personnes concernées avant de l’activer. Aucun flash intense ou répété.","Display a discreet cue in OBS. Inform those affected before enabling it. No intense or repeated flashes."],
   "overlayEnable": ["Créer une source OBS","Create OBS source"],
