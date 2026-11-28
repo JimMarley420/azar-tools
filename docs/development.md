@@ -52,7 +52,7 @@ On Windows, install the .NET 10 SDK. From the repository root:
 dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
 ```
 
-### Private Windows preview
+### Windows installer
 
 Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShell:
 
@@ -62,13 +62,13 @@ Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShe
 
 The setup and SHA-256 checksum are generated under `dist/windows-v2`. The local candidate version comes from `Installer/v2-version.txt`; automated release builds use the allocated version. All builds compile the same Windows application. CI inspects the published assembly to prevent reintroduction of historical windows, transport, credentials or updater code. Existing v2 install identity and preferences are preserved. No installer is signed or published by this step.
 
-Full CI validation produces private Chromium and Windows ZIP previews; scoped PR jobs may omit unaffected artifacts. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
+Full CI validation produces browser extension and Windows ZIP build artifacts; scoped PR jobs may omit unaffected artifacts. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
 
 ```powershell
 .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
 ```
 
-The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and saves a verified installer without executing it. [Release trust and promotion](../Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
+The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and opens the setup wizard after explicit confirmation and installer verification. [Release trust and promotion](../Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
 
 ## Chromium package
 
@@ -103,4 +103,4 @@ dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/serv
 
 CircleCI reports `validate-extension`, `validate-server`, `validate-windows`, `validate-website`, `validate-pr-title` and `validate-update-label`. Application validation is scoped to changed inputs on PRs; `main` and pipelines with `full-validation: true` run all application jobs. See [repository governance](governance.md). The Windows job builds the WPF application, exercises the guest transport against the real Node relay, checks update verification and inspects the distribution assembly. The optional `validate-installer` job runs on Windows. Cross-compilation and protocol tests are not a substitute for a real browser and desktop usability test.
 
-Keep build outputs out of Git. Do not deploy or publish from a development branch. See the [release plan](v2-plan.md) and [publication blockers](publication-audit.md).
+Keep build outputs out of Git. Do not deploy or publish from a development branch. See [release trust and promotion](../Installer/updates.md) and the [security audit](publication-audit.md).

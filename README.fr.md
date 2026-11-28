@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <a href="docs/development.md#local-setup">Installation locale</a> ·
+  <strong><a href="https://github.com/JimMarley420/azar-tools/releases">Téléchargements</a></strong> ·
   <a href="docs/development.md">Développement</a> ·
   <a href="https://github.com/JimMarley420/azar-tools/issues">Bugs et suggestions</a>
 </p>
 
 ## Présentation
 
-Azar Remote associe une extension Chromium à une application Windows. L'hôte crée une session dans son navigateur et invite ses amis, qui peuvent demander certaines actions depuis leur ordinateur.
+Azar Remote associe une extension de navigateur à une application Windows. L'hôte crée une session dans son navigateur et invite ses amis, qui peuvent demander certaines actions depuis leur ordinateur.
 
 L'hôte choisit les commandes autorisées pour chaque invité et peut suspendre le contrôle ou retirer un accès à tout moment.
 
@@ -29,11 +29,17 @@ L'hôte choisit les commandes autorisées pour chaque invité et peut suspendre 
 - Choix de la sortie audio locale et indicateur OBS local.
 - Mode compact sous Windows, avec interfaces en français et en anglais.
 
-Les clients v2 ne collectent ni l'adresse IP ni la localisation des interlocuteurs, ne lisent pas leurs conversations et ne transmettent aucun flux multimédia.
+Les clients Azar Remote ne collectent ni l'adresse IP ni la localisation des interlocuteurs, ne lisent pas leurs conversations et ne transmettent aucun flux multimédia.
 
-## Disponibilité
+## Installation
 
-Azar Remote v2 est en développement privé. Aucun installeur public ni version distribuée sur une boutique d'extensions n'est disponible. Le relais de développement fonctionne en local ; le [guide d'installation locale](docs/development.md#local-setup) explique comment tester ensemble l'extension et l'application Windows.
+Les fichiers sont disponibles dans les [versions GitHub](https://github.com/JimMarley420/azar-tools/releases).
+
+- **Hôte :** téléchargez le ZIP de l'extension, extrayez-le dans un dossier dédié et chargez ce dossier en mode développeur depuis la page des extensions du navigateur.
+- **Invité :** téléchargez l'installeur Windows et suivez l'assistant d'installation.
+
+L'hôte crée une session depuis son onglet Azar et partage un code d'invitation avec l'invité. Le contrôle est limité aux permissions accordées par l'hôte.
+
 
 ## Documentation
 

@@ -6,8 +6,8 @@ Do not file an ordinary issue or pull request containing an exploit, credentials
 
 Include the affected commit/version, component, impact, minimal reproduction using your own test accounts and a redacted description of relevant logs. Do not test against other people's sessions or the production service without explicit permission. Do not send signing keys, live invitations, resume credentials or third-party personal data.
 
-The maintainer will investigate on a private branch and coordinate remediation before disclosure. No response-time or public support commitment is established during private development.
+The maintainer will investigate on a private branch and coordinate remediation before disclosure.
 
 ## Scope
 
-The v2 relay, Chromium package, Windows distribution and signed update verification are in scope for private development testing. Historical browser and relay code is outside the supported distribution; the historical Windows implementation has been removed from the working tree. No public release or security-supported version has been declared. See [publication blockers](docs/publication-audit.md).
+The session relay, browser extension, Windows application, installer and update verification are in scope. Obsolete relay code is outside the supported distribution. See the [security audit](docs/publication-audit.md) for outstanding distribution security checks.

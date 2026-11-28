@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Host in Chromium. Invite a friend to join from Windows and choose which session controls they can use.">
+  <meta name="description" content="Host with the browser extension. Invite a friend to join from Windows and choose which session controls they can use.">
   <meta name="robots" content="noindex">
   <title>Azar Remote</title>
   <link rel="alternate" hreflang="fr" href="fr/index.html">
@@ -30,9 +30,9 @@
     <section class="hero wrap" aria-labelledby="intro">
       <div>
         <h1 id="intro">Share control of your Azar session.</h1>
-        <p class="lede">Host in Chromium. Invite a friend to join from Windows and choose which session controls they can use.</p>
+        <p class="lede">Host with the browser extension. Invite a friend to join from Windows and choose which session controls they can use.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md#local-setup">Local setup guide</a>
+          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases">Downloads</a>
           <a class="button" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
         </div>
       </div>
@@ -40,9 +40,9 @@
         <h2 id="diagram-title">How a session connects</h2>
         <div class="endpoint">
           <span class="device browser" aria-hidden="true"></span>
-          <div><small>Host</small><strong>Chromium extension</strong></div>
+          <div><small>Host</small><strong>Browser extension</strong></div>
         </div>
-        <div class="connection"><span>Local relay</span></div>
+        <div class="connection"><span>Session relay</span></div>
         <div class="endpoint">
           <span class="device desktop" aria-hidden="true"></span>
           <div><small>Guest</small><strong>Windows app</strong></div>
@@ -50,13 +50,6 @@
         <figcaption>The relay carries commands between the two clients.</figcaption>
       </figure>
     </section>
-
-    <aside class="availability">
-      <div class="wrap">
-        <strong>Private development</strong>
-        <p>Public downloads aren’t available yet. The development relay runs locally.</p>
-      </div>
-    </aside>
 
     <section class="section wrap" id="how">
       <h2>How it works</h2>
@@ -73,7 +66,7 @@
           <h2>You decide what guests can do.</h2>
           <p>Guests join with every permission off. A brief connection drop can reconnect without replaying missed commands.</p>
           <h3>What stays private</h3>
-          <p>Azar Remote v2 does not read Azar chat, collect conversation partners’ IP addresses or locations, or relay camera and microphone streams.</p>
+          <p>Azar Remote does not read Azar chat, collect conversation partners’ IP addresses or locations, or relay camera and microphone streams.</p>
         </div>
         <div class="features">
           <h3>Optional features</h3>

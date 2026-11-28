@@ -42,7 +42,7 @@ def check_reference(page, tag, reference, pages):
         raise ValueError("empty link or asset reference")
     url = urlsplit(reference)
     fragment = unquote(url.fragment)
-    if reference == REPOSITORY and tag == "a":
+    if reference in (REPOSITORY, REPOSITORY + "/releases") and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()
