@@ -36,7 +36,10 @@ public sealed class AuthenticatedUpdates : IDisposable
     private const int MaxMetadataBytes = 16384;
     private readonly HttpClient _http;
     private readonly RSA _key;
-    private readonly Uri _baseUri;
+    private const string Repository = "JimMarley420/azar-tools";
+    private const string ReleaseApi = "https://api.github.com/repos/" + Repository + "/releases";
+    private const string ReleaseDownload = "https://github.com/" + Repository + "/releases/download/";
+    private const int MaxReleaseListBytes = 4 * 1024 * 1024;
     private readonly UpdateVersion _current;
     private readonly string _channel;
     private readonly Func<DateTimeOffset> _now;
@@ -57,21 +60,16 @@ public sealed class AuthenticatedUpdates : IDisposable
         public string FileName => $"AzarRemote-{Version}-Setup.exe";
     }
 
-    public AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, UpdatePolicyStore policyStore, string channel = "stable")
-        : this(baseUrl, publicKey, currentVersion, new HttpClientHandler
+    public AuthenticatedUpdates(string publicKey, string currentVersion, UpdatePolicyStore policyStore, string channel = "stable")
+        : this(publicKey, currentVersion, new HttpClientHandler
         { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow, channel, policyStore ?? throw new ArgumentNullException(nameof(policyStore))) { }
 
-    internal AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable", UpdatePolicyStore? policyStore = null)
+    internal AuthenticatedUpdates(string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable", UpdatePolicyStore? policyStore = null)
     {
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
-            !string.IsNullOrEmpty(uri.Fragment) || !uri.AbsolutePath.EndsWith('/'))
-            throw new InvalidDataException("Invalid update endpoint.");
         if (channel is not ("stable" or "preview")) throw new InvalidDataException("Invalid update channel.");
         _channel = channel;
         _policyStore = policyStore;
         _current = UpdateVersion.Parse(currentVersion);
-        _baseUri = uri;
         _now = now;
         _key = RSA.Create();
         try
@@ -81,6 +79,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             if (consumed != der.Length || _key.KeySize < 3072 || _key.KeySize > 4096)
                 throw new InvalidDataException("Invalid update key.");
             _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("AzarRemote/2.0");
         }
         catch { _key.Dispose(); handler.Dispose(); throw; }
     }
@@ -128,24 +127,85 @@ public sealed class AuthenticatedUpdates : IDisposable
         return result;
     }
 
+    private static Uri AssetUri(UpdateVersion version, string filename) =>
+        new(ReleaseDownload + "v" + version + "/" + filename);
+
+    private static async Task<byte[]> ReadBoundedAsync(HttpResponseMessage response, int limit, CancellationToken token)
+    {
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > limit)
+            throw new InvalidDataException("Release response too large.");
+        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        using var buffer = new MemoryStream();
+        byte[] chunk = new byte[8192];
+        int count;
+        while ((count = await stream.ReadAsync(chunk, token)) != 0)
+        {
+            if (buffer.Length + count > limit) throw new InvalidDataException("Release response too large.");
+            buffer.Write(chunk, 0, count);
+        }
+        return buffer.ToArray();
+    }
+
+    private async Task<UpdateVersion?> FindReleaseAsync(CancellationToken token)
+    {
+        UpdateVersion? newest = null;
+        bool newestPreview = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int page = 1; page <= 20; page++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, ReleaseApi + "?per_page=30&page=" + page.ToString(CultureInfo.InvariantCulture));
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            using var json = JsonDocument.Parse(await ReadBoundedAsync(response, MaxReleaseListBytes, token));
+            var entries = json.RootElement;
+            if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() > 30)
+                throw new InvalidDataException("Invalid release list.");
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (entry.GetProperty("draft").GetBoolean()) continue;
+                var tag = entry.GetProperty("tag_name").GetString() ?? "";
+                if (!Regex.IsMatch(tag, @"\Av[0-9]+\.[0-9]+\.[0-9]+\z")) continue;
+                var version = UpdateVersion.Parse(tag[1..]);
+                if (!seen.Add(tag)) throw new InvalidDataException("Duplicate release tag.");
+                bool preview = entry.GetProperty("prerelease").GetBoolean();
+                if (_channel == "stable" && preview) continue;
+                if (newest is null || version.CompareTo(newest) > 0)
+                {
+                    newest = version;
+                    newestPreview = preview;
+                }
+            }
+            if (entries.GetArrayLength() < 30)
+                return _channel == "preview" && !newestPreview ? null : newest;
+        }
+        throw new InvalidDataException("Release list limit exceeded.");
+    }
+
+    private async Task<HttpResponseMessage> GetAssetAsync(Uri uri, CancellationToken token)
+    {
+        // Never follow a redirect to login, another repository, or a non-GitHub host.
+        var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
+        if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308)) return response;
+        Uri? target = response.Headers.Location;
+        response.Dispose();
+        if (target is null || !target.IsAbsoluteUri || target.Scheme != Uri.UriSchemeHttps ||
+            !target.IsDefaultPort || target.UserInfo.Length != 0 || target.Fragment.Length != 0 ||
+            target.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+            throw new InvalidDataException("Untrusted release asset redirect.");
+        return await _http.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, token);
+    }
+
     public async Task<VerifiedUpdate?> CheckAsync(CancellationToken cancellationToken = default)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        using var response = await _http.GetAsync(new Uri(_baseUri, _channel + ".json"), HttpCompletionOption.ResponseHeadersRead, deadline.Token);
-        response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > MaxMetadataBytes)
-            throw new InvalidDataException("Update metadata too large.");
-        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
-        using var buffer = new MemoryStream();
-        byte[] chunk = new byte[4096];
-        int count;
-        while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0)
-        {
-            if (buffer.Length + count > MaxMetadataBytes) throw new InvalidDataException("Update metadata too large.");
-            buffer.Write(chunk, 0, count);
-        }
-        var update = Verify(buffer.ToArray());
+        var release = await FindReleaseAsync(deadline.Token);
+        if (release is null) return null;
+        using var response = await GetAssetAsync(AssetUri(release, _channel + ".json"), deadline.Token);
+        var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token));
+        if (update.Version != release) throw new InvalidDataException("Signed version does not match release tag.");
         _policyStore?.Observe(_channel, update.Snapshot);
         return update.Version.CompareTo(_current) > 0 ? update : null;
     }
@@ -164,7 +224,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         bool created = false;
         try
         {
-            using var response = await _http.GetAsync(new Uri(_baseUri, update.FileName), HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            using var response = await GetAssetAsync(AssetUri(update.Version, update.FileName), deadline.Token);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length != update.Size)
                 throw new InvalidDataException("Wrong installer size.");

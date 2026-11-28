@@ -21,15 +21,8 @@ if (-not $Iscc) {
 }
 if (-not $Iscc -or -not (Test-Path -LiteralPath $Iscc -PathType Leaf)) { throw 'Inno Setup 6 compiler not found.' }
 $Iscc = (Resolve-Path -LiteralPath $Iscc).Path
-if ([bool]$env:V2UpdateBaseUrl -ne [bool]$env:V2UpdatePublicKey) {
-    throw 'Both public update configuration values must be set, or neither.'
-}
-if ($env:V2UpdateBaseUrl) {
-    $Uri = $null
-    if (-not [Uri]::TryCreate($env:V2UpdateBaseUrl, [UriKind]::Absolute, [ref]$Uri) -or
-        $Uri.Scheme -ne 'https' -or $Uri.UserInfo -or $Uri.Query -or $Uri.Fragment -or
-        -not $Uri.AbsolutePath.EndsWith('/')) { throw 'Invalid update base URL.' }
-    if ([Convert]::FromBase64String($env:V2UpdatePublicKey).Length -lt 400) { throw 'Invalid public update key.' }
+if ($env:V2UpdatePublicKey -and [Convert]::FromBase64String($env:V2UpdatePublicKey).Length -lt 400) {
+    throw 'Invalid public update key.'
 }
 $Project = Join-Path $PSScriptRoot '..\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj'
 $PublishDir = Join-Path $OutputDir 'publish'

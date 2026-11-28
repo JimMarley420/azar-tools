@@ -104,7 +104,7 @@ public sealed class UpdatePolicyStore(string directory,
         if (previous is not null)
         {
             int order = UpdateVersion.Parse(observed.Version).CompareTo(UpdateVersion.Parse(previous.Version));
-            if (order < 0 || KnownUpdatePolicy.Floor(observed.Minimum).CompareTo(KnownUpdatePolicy.Floor(previous.Minimum)) < 0 ||
+            if (order < 0 || (channel == "stable" && KnownUpdatePolicy.Floor(observed.Minimum).CompareTo(KnownUpdatePolicy.Floor(previous.Minimum)) < 0) ||
                 (order == 0 && observed != previous))
                 throw new InvalidDataException("Update policy rollback or version reuse detected.");
         }

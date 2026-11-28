@@ -99,9 +99,8 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
   const key = privateKey(keyPath);
   const fingerprint = crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex');
   if (receipt.updateKeySha256 !== fingerprint) throw Error('Candidate was not built for this update signing key');
-  const endpoint = new URL(receipt.updateBaseUrl);
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
+  if (receipt.updateRepository !== "JimMarley420/azar-tools")
+    throw Error("Candidate update repository does not match");
   const file = await artifact(installer, version);
   sameArtifact(receipt, file);
   writeSigned(output, key, 'preview', { version, source: receipt.commit, policy: plan.policy,

@@ -209,9 +209,7 @@ def validated_assets(root, data, ext, workflow, *, publish=False):
     if checksum.read_text(encoding="ascii").splitlines() != [info["sha256"] + "  " + setup.name]:
         raise ValueError("Installer checksum mismatch")
     if publish:
-        url = urlsplit(receipt.get("updateBaseUrl") or "")
-        if (url.scheme != "https" or not url.hostname or url.username or url.password or
-                url.query or url.fragment or not url.path.endswith("/") or
+        if (receipt.get("updateRepository") != REPO or
                 not HEX.fullmatch(receipt.get("updateKeySha256") or "")):
             raise ValueError("Release publication requires configured update trust")
     files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json",

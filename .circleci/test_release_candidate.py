@@ -24,7 +24,7 @@ class CandidateTests(unittest.TestCase):
         self.setup.write_bytes(b"fixture")
         self.sha = hashlib.sha256(b"fixture").hexdigest()
         self.receipt = {"commit": SHA, "version": "2.0.0", "workflow": WORKFLOW, "job": 123,
-                        "size": 7, "sha256": self.sha, "updateBaseUrl": "https://updates.example/v2/",
+                        "size": 7, "sha256": self.sha, "updateRepository": "JimMarley420/azar-tools",
                         "updateKeySha256": "b" * 64}
         self.save()
         self.setup.with_suffix(".exe.sha256").write_text(self.sha + "  " + self.setup.name + "\n")
@@ -200,3 +200,10 @@ class CandidateTests(unittest.TestCase):
             latest["prerelease"] = False
             with self.assertRaisesRegex(ValueError, "not a prerelease"):
                 select_promotion()
+
+
+    def test_publish_requires_fixed_update_repository(self):
+        self.receipt["updateRepository"] = "another/repository"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "update trust"):
+            self.verify(publish=True)

@@ -18,7 +18,6 @@
   <ItemGroup Condition="'$(V2Distribution)' == 'true'">
     <Compile Remove="MainWindow.xaml.cs;ConfirmDialog.xaml.cs;UpdateProgressWindow.xaml.cs;ViewModels/**/*.cs;Converters/**/*.cs;Core/CredentialManager.cs;Core/FluentDialog.cs;Core/SkipClient.cs;Core/UpdateChecker.cs;Core/WebSocketClient.cs" />
     <Page Remove="MainWindow.xaml;ConfirmDialog.xaml;UpdateProgressWindow.xaml" />
-    <AssemblyMetadata Include="V2UpdateBaseUrl" Value="$(V2UpdateBaseUrl)" />
     <AssemblyMetadata Include="V2UpdatePublicKey" Value="$(V2UpdatePublicKey)" />
   </ItemGroup>
 

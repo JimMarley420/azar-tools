@@ -277,7 +277,7 @@ jobs:
               job = $env:CIRCLE_BUILD_NUM
               sha256 = (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash.ToLowerInvariant()
               size = (Get-Item -LiteralPath $Setup).Length
-              updateBaseUrl = $env:V2UpdateBaseUrl
+              updateRepository = "JimMarley420/azar-tools"
               updateKeySha256 = $KeyHash
             } | ConvertTo-Json | Set-Content dist/installer-artifacts/candidate.json -Encoding ASCII
       - store_artifacts:

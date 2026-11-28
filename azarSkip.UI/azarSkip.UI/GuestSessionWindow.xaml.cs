@@ -35,7 +35,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private bool _compact;
     private bool _openingLegacy;
     private CancellationTokenSource? _updateCancellation;
-    private string? _updateBaseUrl, _updatePublicKey;
+    private string? _updatePublicKey;
     private string? _previewVersion;
     private double _normalWidth = 740;
     private double _normalHeight = 520;
@@ -53,7 +53,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         var assembly = typeof(GuestSessionWindow).Assembly;
         _previewVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
         var metadata = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray();
-        _updateBaseUrl = metadata.FirstOrDefault(x => x.Key == "V2UpdateBaseUrl")?.Value;
         _updatePublicKey = metadata.FirstOrDefault(x => x.Key == "V2UpdatePublicKey")?.Value;
 #endif
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
@@ -227,8 +226,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 #endif
     }
 
-    private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updateBaseUrl) &&
-        !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
+    private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
@@ -243,7 +241,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
                 (bytes, channel) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser),
                 (bytes, channel) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser));
-            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!, policyStore,
+            using var updates = new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, policyStore,
                 PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
             var available = await updates.CheckAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();

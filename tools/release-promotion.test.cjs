@@ -18,7 +18,7 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   fs.writeFileSync(installer, bytes);
   const hash = crypto.createHash('sha256').update(bytes).digest('hex');
   const receipt = { version, commit: 'a'.repeat(40), workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: '123', size: bytes.length, sha256: hash,
-    updateBaseUrl: 'https://updates.example/v2/',
+    updateRepository: 'JimMarley420/azar-tools',
     updateKeySha256: crypto.createHash('sha256').update(publicKey.export({ format: 'der', type: 'spki' })).digest('hex') };
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   const plan = {schema:1, release:true, sha:receipt.commit, version, tag:"v"+version,
@@ -33,6 +33,8 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   };
   fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateKeySha256: null }));
   await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /signing key/);
+  fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateRepository: "other/repo" }));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /update repository/);
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   fs.writeFileSync(installer, Buffer.from('different'));
   await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /differs/);
