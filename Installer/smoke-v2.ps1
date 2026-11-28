@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$OutputDir,
-    [string]$PreviousSetup
+    [string]$PreviousSetup,
+    [string]$Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
+if ($Version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or @($Version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) {
+    throw 'Expected a canonical numeric release version.'
+}
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 $Setup = Join-Path $OutputDir "AzarRemote-$Version-Setup.exe"
 $PreviousVersion = $null

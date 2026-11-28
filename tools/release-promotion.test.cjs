@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { signPreview, promote, renewStable } = require('./sign-preview.cjs');
+const { signPreview, promote, renewStable, verifyLedger } = require('./sign-preview.cjs');
 
 test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
@@ -66,6 +66,11 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   assert.equal(approved.version, candidate.version);
   assert.equal(approved.sha256, candidate.sha256);
   assert.equal(approved.size, candidate.size);
+  assert.equal(approved.source, receipt.commit);
+  assert.equal(candidate.source, receipt.commit);
+  const pinnedKey = publicKey.export({format:"der",type:"spki"}).toString("base64");
+  assert.deepEqual(verifyLedger(stable, "stable", pinnedKey), approved);
+  assert.throws(() => verifyLedger(preview, "stable", pinnedKey), /Invalid signed release metadata/);
   assert.equal(approved.policy, "required");
   assert.equal(approved.minimum_supported_version, version);
   assert.equal(candidate.minimum_supported_version, version);
@@ -73,6 +78,7 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   await assert.rejects(promote(installer, key, preview, hash, '--first-release', stable), /EEXIST/);
   await renewStable(installer, key, stable, at('renewed.json'));
   assert.equal(read(at('renewed.json')).sha256, hash);
+  assert.equal(read(at('renewed.json')).source, receipt.commit);
   assert.equal(read(at('renewed.json')).minimum_supported_version, version);
   assert.equal(read(at('renewed.json')).policy, "required");
   // A valid major release must retain the same cryptographic and artifact checks.

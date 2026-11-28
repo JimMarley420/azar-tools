@@ -1,4 +1,4 @@
-"""Build and publish the initial private prerelease; no stable publication."""
+"""Build a versioned candidate and publish private prereleases only."""
 import hashlib
 import json
 import os
@@ -7,14 +7,15 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
+from urllib.error import HTTPError
 
 from check_pr import API, REPO, NoRedirect, github, pages
-from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan
+from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version
 
 ROOT = Path("release-workspace")
-TAG = "v2.0.0"
 MAX_INSTALLER = 512 * 1024 * 1024
 HEX = re.compile(r"[0-9a-f]{64}")
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
@@ -30,19 +31,113 @@ def exact_main():
     return head
 
 
-def first_release_available():
-    if list(pages("/releases", limit=2)):
-        raise ValueError("Initial release only; an existing release requires the signed release ledger")
-    if git("ls-remote", "--tags", "origin", "refs/tags/" + TAG):
-        raise ValueError("Release tag already exists; never reuse a release version")
+def tag_versions():
+    tags = {}
+    for line in git("ls-remote", "--tags", "--refs", "origin").splitlines():
+        sha, ref = line.split("\t", 1)
+        name = ref.removeprefix("refs/tags/")
+        if not name.startswith("v") or not re.match(r"v[0-9]", name):
+            continue
+        numeric = version(name[1:])
+        if numeric in tags or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError("Invalid or duplicate release tag")
+        tags[numeric] = sha
+    return tags
+
+
+def manifest_asset(release, name):
+    assets = [asset for asset in release["assets"] if asset["name"] == name]
+    if len(assets) != 1 or assets[0]["state"] != "uploaded":
+        raise ValueError("Missing or duplicate release asset: " + name)
+    return assets[0]
+
+
+def download_manifest(asset):
+    asset_id = asset["id"]
+    if type(asset_id) is not int or asset_id <= 0 or not 0 < asset["size"] <= 16384:
+        raise ValueError("Invalid ledger asset")
+    token = os.environ.get("PR_METADATA_TOKEN")
+    if not token:
+        raise ValueError("Missing read-only ledger credential")
+    opener = build_opener(NoRedirect)
+    request = Request(API + "/releases/assets/" + str(asset_id),
+                      headers={"Authorization": "Bearer " + token, "Accept": "application/octet-stream",
+                               "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "AzarRemote-ledger"})
+    try:
+        response = opener.open(request, timeout=20)
+    except HTTPError as error:
+        url = error.headers.get("Location", "")
+        target = urlsplit(url)
+        if (error.code not in (302, 303, 307) or target.scheme != "https" or
+                target.hostname not in ("release-assets.githubusercontent.com", "objects.githubusercontent.com") or
+                target.username or target.password or target.port not in (None, 443)):
+            raise
+        # The GitHub credential is never forwarded to the download origin.
+        response = opener.open(Request(url), timeout=20)
+    with response:
+        data = response.read(16385)
+    if len(data) != asset["size"] or asset.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
+        raise ValueError("Ledger asset digest mismatch")
+    return data
+
+
+def verified_stable(release, numeric, tags):
+    manifest = download_manifest(manifest_asset(release, "stable.json"))
+    with tempfile.TemporaryDirectory() as directory:
+        file = Path(directory) / "stable.json"
+        file.write_bytes(manifest)
+        signed = json.loads(subprocess.check_output(
+            ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), "stable"], text=True))
+    if signed["version"] != format_version(numeric) or signed["source"] != tags[numeric]:
+        raise ValueError("Stable manifest does not match its immutable release tag")
+    installer = manifest_asset(release, "AzarRemote-" + signed["version"] + "-Setup.exe")
+    if installer["size"] != signed["size"] or installer.get("digest") != "sha256:" + signed["sha256"]:
+        raise ValueError("Stable installer does not match signed ledger")
+    return signed
+
+
+def plan_from_releases(head, releases, tags):
+    indexed = {}
+    for release in releases:
+        if release["draft"]:
+            raise ValueError("Resolve existing release draft before allocating a new version")
+        tag = release["tag_name"]
+        if not tag.startswith("v"):
+            raise ValueError("Unexpected release tag")
+        numeric = version(tag[1:])
+        if numeric not in tags or numeric in indexed:
+            raise ValueError("Release tag missing or duplicated")
+        indexed[numeric] = release
+    if set(tags) != set(indexed):
+        raise ValueError("Unaccounted release tag; reconcile before allocation")
+    if not indexed:
+        return make_plan("2.0.0", "0.0.0", collect_decisions(ROLLOUT_BASE, head), head, first=True)
+    latest = max(indexed)
+    stable_versions = [v for v, release in indexed.items() if not release["prerelease"]]
+    if stable_versions:
+        stable = max(stable_versions)
+        signed = verified_stable(indexed[stable], stable, tags)
+        base, previous, minimum = signed["source"], signed["version"], signed["minimum_supported_version"]
+    else:
+        stable = None
+        base, previous, minimum = ROLLOUT_BASE, "2.0.0", "0.0.0"
+    # Check for new Windows inputs since the last reserved version, not just
+    # since stable. A documentation merge cannot allocate another candidate.
+    new = collect_decisions(tags[latest], head)
+    if not any(item["rank"] for item in new):
+        raise ValueError("No new Windows release changes since latest allocated version")
+    decisions = collect_decisions(base, head)
+    result = make_plan(previous, minimum, decisions, head, allocated=format_version(latest))
+    if stable is None or latest > stable:
+        result["channel"] = "prerelease"
+    return result
 
 
 def current_plan():
     head = exact_main()
     if git("rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
-    first_release_available()
-    return make_plan("2.0.0", "0.0.0", collect_decisions(ROLLOUT_BASE, head), head, first=True)
+    return plan_from_releases(head, list(pages("/releases", limit=20)), tag_versions())
 
 
 def plan():
@@ -84,10 +179,11 @@ def file_digest(path, maximum=MAX_INSTALLER):
 
 
 def validated_assets(root, data, ext, workflow, *, publish=False):
-    if (data["version"] != "2.0.0" or data["tag"] != TAG or data["release"] is not True or
+    version(data["version"])
+    if (data["tag"] != "v" + data["version"] or data["release"] is not True or
             data.get("channel") not in ("stable", "prerelease")):
-        raise ValueError("Unexpected initial release plan")
-    setup = root / "windows" / "AzarRemote-2.0.0-Setup.exe"
+        raise ValueError("Unexpected release plan")
+    setup = root / "windows" / ("AzarRemote-" + data["version"] + "-Setup.exe")
     receipt = read_json(root / "windows" / "candidate.json")
     info = file_digest(setup)
     if (receipt["commit"] != data["sha"] or receipt["version"] != data["version"] or
@@ -150,20 +246,37 @@ def publish():
         raise ValueError("This workflow only permits private prereleases")
     # A publishing credential must also see drafts. Never resume/replace an
     # existing release automatically, even after an interrupted upload.
-    if request(API + "/releases?per_page=1") != []:
-        raise ValueError("A release or draft already exists; reconcile manually")
-    exact_main()
-    release = request(API + "/releases", "POST", {"tag_name": TAG, "target_commitish": data["sha"],
-        "name": "Azar Remote 2.0.0", "body": "## Azar Remote 2.0.0\n\nRelease candidate for testing.\n\nSource: " + data["sha"],
+    tag = data["tag"]
+    visible = list(pages("/releases", limit=20))
+    # The write token also sees drafts hidden from read-only metadata tokens.
+    write_visible = []
+    for page in range(1, 21):
+        items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
+        if not isinstance(items, list):
+            raise ValueError("Unexpected release list")
+        if any(item.get("draft") or item["tag_name"] == tag for item in items):
+            raise ValueError("A release or draft already exists; reconcile manually")
+        write_visible.extend(items)
+        if len(items) < 100:
+            break
+    else:
+        raise ValueError("Release list limit reached")
+    if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
+            (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
+        raise ValueError("Release listing changed or credentials disagree")
+    if data != plan_from_releases(exact_main(), visible, tag_versions()):
+        raise ValueError("Release allocation changed")
+    release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
+        "name": "Azar Remote " + data["version"], "body": "## Azar Remote " + data["version"] + "\n\nRelease candidate for testing.\n\nSource: " + data["sha"],
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
-    if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != TAG:
+    if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
         raise ValueError("Unexpected draft response; reconcile manually")
     for name, (path, info) in assets.items():
         uploaded = request(UPLOAD + str(rid) + "/assets?" + urlencode({"name": name}), "POST", asset=path)
         verify_remote_asset(uploaded, name, info)
     draft = request(API + "/releases/" + str(rid))
-    if draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != TAG:
+    if draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag:
         raise ValueError("Draft changed during upload")
     remote = draft.get("assets") or []
     if len(remote) != len(assets) or {a["name"] for a in remote} != set(assets):
@@ -175,15 +288,15 @@ def publish():
     # Do not publish a draft whose target changed.
     if draft.get("target_commitish") != data["sha"]:
         raise ValueError("Draft target changed")
-    if git("ls-remote", "--tags", "origin", "refs/tags/" + TAG):
+    if git("ls-remote", "--tags", "origin", "refs/tags/" + tag):
         raise ValueError("Tag appeared before publication; reconcile manually")
     if request(API).get("private") is not True:
         raise ValueError("Repository visibility changed during upload")
     result = request(API + "/releases/" + str(rid), "PATCH",
                      {"draft": False, "prerelease": True, "make_latest": "false"})
-    if result.get("draft") is not False or result.get("prerelease") is not True or result.get("tag_name") != TAG:
+    if result.get("draft") is not False or result.get("prerelease") is not True or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
-    print("Private prerelease published:", TAG)
+    print("Private prerelease published:", tag)
 
 
 if __name__ == "__main__":

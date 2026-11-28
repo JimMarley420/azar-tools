@@ -1,14 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$OutputDir = (Join-Path $PSScriptRoot '..\dist\windows-v2'),
-    [string]$Iscc
+    [string]$Iscc,
+    [string]$Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'v2-version.txt') -Raw).Trim()
 if ($Version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z') {
-    throw 'Expected a numeric release version in v2-version.txt.'
+    throw 'Expected a canonical numeric release version.'
 }
 if (@($Version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Windows version component exceeds 65534.' }
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
