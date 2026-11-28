@@ -121,3 +121,13 @@ class ContinuationScopeTests(unittest.TestCase):
             target.assert_not_called()
             with self.assertRaisesRegex(ValueError, "Invalid signed promotion digest"):
                 parameters("sha", "main", promote_prerelease=True)
+
+
+    def test_relay_deployment_requires_enabled_main_pipeline(self):
+        self.assertTrue(parameters("sha", "main", deploy_relay=True)["run-relay-deploy"])
+        self.assertNotIn("run-relay-deploy", parameters("sha", "main"))
+        with patch("ci_scope.pr_scope", return_value=set()):
+            self.assertNotIn("run-relay-deploy", parameters("sha", "feature", deploy_relay=True))
+        self.assertNotIn("run-relay-deploy", parameters("sha", "main", installer=True, deploy_relay=True))
+        with patch("continue_validation.select_promotion", return_value=("2.0.0", "a" * 64)):
+            self.assertNotIn("run-relay-deploy", parameters("sha", "main", promote_prerelease=True, deploy_relay=True))

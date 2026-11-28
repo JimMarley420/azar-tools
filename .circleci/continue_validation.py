@@ -14,7 +14,7 @@ from release_plan import version
 
 
 def parameters(sha, branch, *, force=False, installer=False, candidate=False, publish=False,
-               publish_release=False, promote_prerelease=False, automatic=False):
+               publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False):
     if publish_release and (not candidate or publish):
         raise ValueError("publish-release requires release-candidate and excludes publish-prerelease")
     promotion = {}
@@ -44,6 +44,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             "run-standalone-installer": installer,
             "run-candidate": candidate,
             "run-publisher": publish or publish_release,
+            **({"run-relay-deploy": True} if deploy_relay and branch == "main" and not (installer or promote_prerelease) else {}),
             **({"preview-only": True} if publish else {}),
             **promotion}
 
@@ -73,7 +74,8 @@ def main():
         raise ValueError("Checkout does not match CircleCI pipeline revision")
     values = parameters(head, os.environ.get("CIRCLE_BRANCH", ""),
                         **{name: value == "true" for name, value in vars(args).items()},
-                        automatic=os.environ.get("AZAR_RELEASES_ENABLED") == "true")
+                        automatic=os.environ.get("AZAR_RELEASES_ENABLED") == "true",
+                        deploy_relay=os.environ.get("AZAR_RELAY_DEPLOY_ENABLED") == "true")
     print("Continuation parameters:", json.dumps(values, sort_keys=True), flush=True)
     continue_pipeline(values)
 

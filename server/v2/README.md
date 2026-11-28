@@ -1,6 +1,14 @@
-# v2 development relay
+# Azar Remote relay
 
-The v2 relay is separate from the legacy server. It binds to loopback only, defaults to port 4051, and has no production deployment configuration. Start it with `npm run start:v2`. The v2 extension and Windows guest workspace are the default distribution interfaces. Legacy source remains private for maintenance.
+The relay binds to loopback by default. Start local development with `npm run start:v2`. The production container listens on port 4051 on its private container network and requires explicit Chromium extension origins.
+
+## Deployment
+
+Build context: `server`. Dockerfile: `Dockerfile`. Container port: `4051`. Health check: `GET /healthz`. Run one replica; no persistent storage or public port mapping is required. Terminate TLS at the reverse proxy and forward WebSocket upgrades on `/v2`. Use a separate hostname from the legacy relay. Set `V2_ALLOWED_ORIGINS` to a comma-separated list of exact installed Chromium extension origins. Do not allow wildcard origins. Production disables the local OBS endpoint.
+
+CircleCI promotes validated main revisions to `deploy/relay` when `AZAR_RELAY_DEPLOY_ENABLED=true` and relay build inputs have changed (or the deployment branch does not yet exist). The `azarremote-deploy` context contains `RELAY_DEPLOY_TOKEN`, a repository-scoped Contents write credential. Restrict context access to this project, main and non-SSH jobs. Coolify follows `deploy/relay` with automatic deployment enabled, never main. The branch advances only by fast-forward. Docker build and runtime smoke tests run in the server validation lane. Revert a faulty commit via main and the same validation workflow; a manual Coolify rollback is temporary and does not change the deployment branch.
+
+Sessions remain in memory and are interrupted by replacement or restart. Protect the private pilot with an edge IP allowlist or VPN and verify WSS connectivity from both clients. Origin filtering is not authentication; do not expose the relay to unrestricted internet traffic without a separate abuse-prevention review. No TLS keys or deployment credentials belong in the image.
 
 ## Wire contract
 

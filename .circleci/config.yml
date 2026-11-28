@@ -42,4 +42,5 @@ jobs:
 workflows:
   setup-validation:
     jobs:
-      - select-validation
+      - select-validation:
+          filters: pipeline.git.branch != "deploy/relay"

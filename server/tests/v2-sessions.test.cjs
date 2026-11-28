@@ -551,3 +551,38 @@ test('session expiry notifies the still-connected host so local integrations sto
   assert.equal((await a.host.request('overlay_cue')).code, 'not_joined');
   assert.equal((await a.host.request('create')).session.spotifyReady, false);
 });
+
+
+test('production binds the container network, serves health, rejects unknown origins and disables local overlay', async t => {
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  assert.throws(() => createServer({ production: true }), /explicit Chromium/);
+  assert.throws(() => createServer({ production: true, allowedOrigins: ['*'] }), /explicit Chromium/);
+  const app = createServer({ production: true, allowedOrigins: [origin] });
+  await app.listen(0);
+  t.after(() => app.close());
+  assert.equal(app.address().address, '0.0.0.0');
+  const base = 'http://127.0.0.1:' + app.address().port;
+  const health = await fetch(base + '/healthz');
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
+  assert.equal((await fetch(base + '/v2/overlay')).status, 404);
+  assert.equal((await fetch(base + '/v2/overlay.js')).status, 404);
+  for (const [endpoint, options] of [
+    ['/v2', { origin: 'https://example.com' }],
+    ['/v2/overlay', { origin: base }]
+  ]) {
+    const rejected = new WebSocket(base.replace('http:', 'ws:') + endpoint, options);
+    const [error] = await new Promise(resolve => rejected.once('error', err => resolve([err])));
+    assert.match(error.message, /403/);
+  }
+  const ws = new WebSocket(base.replace('http:', 'ws:') + '/v2', { origin });
+  ws.on('error', () => {});
+  t.after(() => ws.terminate());
+  await once(ws, 'open', { signal: AbortSignal.timeout(3000) });
+  const created = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
+  ws.send(JSON.stringify({ id: 'create', type: 'create' }));
+  assert.equal(JSON.parse((await created)[0]).type, 'result');
+  const denied = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
+  ws.send(JSON.stringify({ id: 'overlay', type: 'overlay_create' }));
+  assert.equal(JSON.parse((await denied)[0]).code, 'overlay_unavailable');
+});
