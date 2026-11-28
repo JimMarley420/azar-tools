@@ -19,118 +19,125 @@
 </head>
 <body>
   <a class="skip" href="#main">Aller au contenu</a>
-  <header class="top">
-    <div class="wrap header-inner">
-      <a class="brand" href="index.html"><img src="../assets/logo.png" alt="" width="32" height="32">Azar Remote</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="index.html"><img src="../assets/logo.png" alt="" width="34" height="34">Azar Remote</a>
       <nav aria-label="Navigation principale">
-        <a href="#features">Fonctionnalités</a>
-        <a href="#downloads">Téléchargements</a>
-        <a href="#guide">Guide</a>
-        <a href="#changelog">Changelog</a>
-        <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
-        <a class="language" href="../index.html" hreflang="en" lang="en">English</a>
+        <a class="versions-nav" href="#changelog">Versions</a>
+        <a href="https://github.com/JimMarley420/azar-tools/wiki/Accueil">Wiki</a>
+        <a class="source-nav" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+        <a class="language" href="../index.html" hreflang="en" lang="en" aria-label="English">EN</a>
       </nav>
     </div>
   </header>
   <main id="main">
-    <section class="hero wrap">
+    <section class="wrap hero" aria-labelledby="product">
       <div class="hero-copy">
-        <p class="eyebrow">Azar Remote</p>
-        <h1>Partagez les commandes.<br>Gardez le contrôle.</h1>
-        <p class="lede">Invitez vos amis à rejoindre votre session sur <a href="https://azarlive.com/">azarlive.com</a> depuis Windows. Choisissez les actions auxquelles ils ont accès, directement depuis votre navigateur.</p>
-        <div class="hero-downloads">
-          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.3.2/AzarRemote-2.3.2-Setup.exe"><span>Télécharger pour Windows</span><small>Rejoindre une session</small><small class="download-version">2.3.2 · EXE · x64</small></a>
-          <a class="button" href="https://github.com/JimMarley420/azar-tools/releases/download/extension-v1.16.2/AzarRemote-Extension-1.16.2.zip"><span>Télécharger l’extension</span><small>Héberger une session</small><small class="download-version">1.16.2 · ZIP</small></a>
+        <h1 id="product">Azar <em>Remote</em></h1>
+        <p class="intro">Sur <a href="https://azarlive.com/">Azar</a>, un ami peut passer à la conversation suivante depuis son PC. Vous choisissez les commandes à lui confier depuis votre navigateur.</p>
+        <div class="packages" id="downloads">
+          <div class="package windows">
+            <span class="platform-icon" aria-hidden="true"></span>
+            <div>
+              <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.3.2/AzarRemote-2.3.2-Setup.exe">Télécharger pour Windows</a><small>Invité · Windows 10/11 x64 · v2.3.2 · 49,0 Mo</small>
+            </div>
+            <span class="download-icon" aria-hidden="true"></span>
+          </div>
+          <div class="package extension">
+            <span class="platform-icon" aria-hidden="true"></span>
+            <div>
+              <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/extension-v1.16.2/AzarRemote-Extension-1.16.2.zip">Télécharger l’extension</a><small>Hôte · Chrome / Edge · ZIP · v1.16.2 · 170 Ko</small>
+            </div>
+            <span class="download-icon" aria-hidden="true"></span>
+          </div>
         </div>
-        <p class="hero-meta"><a href="#guide">Guide d’installation</a> · EN / FR</p>
       </div>
-      <figure class="connection-figure">
-        <div class="figure-top"><img src="../assets/logo.png" alt="" width="28" height="28"><span>Azar Remote</span><span class="figure-label">Architecture de session</span></div>
-        <div class="diagram">
-          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="26" height="22" rx="3"/><path d="M3 11h26M7 8h1m3 0h1"/></svg><div><small>Hôte</small><strong>Extension navigateur</strong><p>Inviter · Autoriser</p></div></div>
-          <div class="diagram-path"><span>Relais de session</span></div>
-          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="26" height="19" rx="2"/><path d="M16 23v5m-7 0h14"/></svg><div><small>Invité</small><strong>Application Windows</strong><p>Rejoindre · Agir</p></div></div>
+      <figure class="instrument">
+        <figcaption>Essayez les commandes</figcaption>
+        <div class="instrument-body">
+          <div class="remote">
+            <div class="faceplate" aria-hidden="true"><span>Azar Remote</span><i></i></div>
+            <fieldset>
+              <legend class="visually-hidden">Aperçu local des commandes</legend>
+              <input class="visually-hidden" type="radio" name="preview" id="demo-start">
+              <input class="visually-hidden" type="radio" name="preview" id="demo-stop">
+              <input class="visually-hidden" type="radio" name="preview" id="demo-next" checked>
+              <div class="display" aria-hidden="true"><span class="pixels"></span></div>
+              <div class="keys">
+                <label for="demo-start"><i class="glyph start" aria-hidden="true"></i>Démarrer</label>
+                <label for="demo-stop"><i class="glyph stop" aria-hidden="true"></i>Arrêter</label>
+                <label for="demo-next"><i class="glyph next" aria-hidden="true"></i>Suivant</label>
+              </div>
+            </fieldset>
+          </div>
         </div>
-        <figcaption>Les commandes et messages de session transitent par le relais, pas les flux caméra ou microphone.</figcaption>
       </figure>
     </section>
 
-    <section class="section-band" id="downloads">
-      <div class="wrap section">
-        <div class="section-heading"><div><p class="eyebrow">Téléchargements</p><h2>Deux clients. Une session.</h2></div><a href="#changelog">Historique des versions ↗</a></div>
-        <div class="download-grid">
-          <article class="download-card"><p class="eyebrow">Invité</p><h3>Application Windows</h3><p class="version">Version 2.3.2 · 28/11/2026</p><p>Windows 10 / 11 · x64 · EXE · 49,0 Mo</p><a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.3.2/AzarRemote-2.3.2-Setup.exe">Télécharger l’installeur</a><div class="download-links"><a href="https://github.com/JimMarley420/azar-tools/releases/download/v2.3.2/AzarRemote-2.3.2-Setup.exe.sha256">SHA-256</a><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.2">Notes de version</a></div></article>
-          <article class="download-card"><p class="eyebrow">Hôte</p><h3>Extension navigateur</h3><p class="version">Version 1.16.2 · 28/11/2026</p><p>Manifest V3 · ZIP · 170 Ko</p><a class="button" href="https://github.com/JimMarley420/azar-tools/releases/download/extension-v1.16.2/AzarRemote-Extension-1.16.2.zip">Télécharger le ZIP</a><div class="download-links"><a href="https://github.com/JimMarley420/azar-tools/releases/download/extension-v1.16.2/AzarRemote-Extension-1.16.2.zip.sha256">SHA-256</a><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.2">Notes de version</a></div></article>
+    <section class="manual" id="guide" aria-labelledby="guide-title">
+      <div class="wrap manual-layout">
+        <div class="manual-intro">
+          <h2 id="guide-title">Première session</h2>
+          <a class="guide-link" href="https://github.com/JimMarley420/azar-tools/wiki/Installation-FR">Guide d’installation</a>
         </div>
-        <p class="fine-print">Chaque client suit son propre cycle de publication. L’extension s’installe en mode développeur.</p>
+        <ol class="steps">
+          <li><div><h3>Inviter un ami</h3>
+            <p>Décompressez l’extension et chargez-la dans Chrome ou Edge en mode développeur. Ouvrez Azar, créez une session et envoyez à votre ami une invitation à usage unique.</p></div></li>
+          <li><div><h3>Rejoindre depuis Windows</h3>
+            <p>Installez l’application Windows et collez l’invitation. L’hôte peut alors vous autoriser à démarrer, arrêter ou passer une conversation, et modifier vos permissions à tout moment.</p></div></li>
+        </ol>
+      </div>
+      <div class="wrap reading" id="features">
+        <h3>Dans le wiki</h3>
+        <a href="https://github.com/JimMarley420/azar-tools/wiki/Sessions-FR">Permissions des invités et commandes</a>
+        <a href="https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR">Mettre à jour l’application et l’extension</a>
       </div>
     </section>
 
-    <section class="wrap section" id="features">
-      <p class="eyebrow">Fonctionnalités</p>
-      <h2>Une session selon vos règles.</h2>
-      <div class="feature-grid">
-        <article class="feature"><span class="feature-index">01</span><h3>Commandes partagées</h3><p>Autorisez certains invités à démarrer, arrêter ou passer une conversation.</p></article>
-        <article class="feature"><span class="feature-index">02</span><h3>Permissions individuelles</h3><p>Les invités n’ont aucun droit au départ. Suspendez le contrôle ou retirez un accès à tout moment.</p></article>
-        <article class="feature"><span class="feature-index">03</span><h3>Messages privés</h3><p>Recevez les messages des invités autorisés, avec lecture vocale locale facultative.</p></article>
-        <article class="feature"><span class="feature-index">04</span><h3>Demandes Spotify</h3><p>Approuvez les suggestions de titres et demandes de lecture de vos invités.</p></article>
-        <article class="feature"><span class="feature-index">05</span><h3>Audio et OBS</h3><p>Choisissez une sortie audio locale et configurez un indicateur de session OBS local.</p></article>
-        <article class="feature"><span class="feature-index">06</span><h3>Application Windows</h3><p>Profitez du mode compact, des thèmes clair et sombre et des mises à jour Windows signées.</p></article>
+    <section class="wrap releases" id="changelog" aria-labelledby="history-title">
+      <div class="section-head">
+        <h2 id="history-title">Historique des versions</h2>
+        <a class="guide-link" href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub</a>
       </div>
-    </section>
+      <div class="history-grid"><div class="history-column"><h3>Windows</h3><details class="release-entry"><summary><strong>v2.3.2</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-    <section class="section-band" id="guide">
-      <div class="wrap section">
-        <p class="eyebrow">Premiers pas</p><h2>De l’installation à votre première session.</h2>
-        <div class="guide-grid">
-          <article><h3>Hôte · Navigateur</h3><ol><li>Téléchargez le ZIP de l’extension et extrayez-le dans un dossier dédié.</li><li>Ouvrez la page des extensions, activez le mode développeur et chargez le dossier décompressé.</li><li>Ouvrez <a href="https://azarlive.com/">azarlive.com</a>, lancez l’extension et créez une session. Gardez la page de session ouverte.</li></ol></article>
-          <article><h3>Invité · Windows</h3><ol><li>Téléchargez et exécutez l’installeur Windows.</li><li>Ouvrez Azar Remote et saisissez l’invitation à usage unique de l’hôte.</li><li>Utilisez les commandes explicitement autorisées par l’hôte.</li></ol></article>
-        </div>
-        <div class="update-guide"><h3>Mettre à jour les clients</h3><p>Windows : recherchez une mise à jour dans À propos et lancez l’installeur vérifié. Extension : terminez la session, sauvegardez son dossier, remplacez les fichiers avec le nouveau ZIP et rechargez l’extension existante sans la désinstaller.</p></div>
-      </div>
-    </section>
+- Adopt AGPL v3 for Azar Remote (#62)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.2">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.3.1</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-    <section class="wrap section privacy">
-      <div><p class="eyebrow">Confidentialité et sécurité</p><h2>Uniquement les accès accordés.</h2></div>
-      <div><p>Invitations à usage unique, permissions individuelles et révocation de session. Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs, ne lit pas leurs conversations Azar et ne transmet aucun flux multimédia.</p><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Politique de sécurité ↗</a></div>
-    </section>
+- Include license notices in distributed clients (#60)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.1">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.3.0</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-    <section class="section-band" id="changelog">
-      <div class="wrap section">
-        <div class="section-heading"><div><p class="eyebrow">Changelog</p><h2>Historique des versions</h2></div><a href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub ↗</a></div>
-        <div class="history-grid"><div class="history-column"><h3>Windows</h3><article class="release-entry"><div class="release-head"><strong>2.3.2</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
-
-- Adopt AGPL v3 for Azar Remote (#62)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.2">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>2.3.1</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
-
-- Include license notices in distributed clients (#60)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.1">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>2.3.0</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
-
-- Improve signed update experience (#52)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.0">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>2.2.1</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Improve signed update experience (#52)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.2.1</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
 - Remove legacy application and installer (#45)
-- Repair update selection and confirm test releases (#47)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.2.1">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>2.2.0</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Repair update selection and confirm test releases (#47)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.2.1">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.2.0</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-- Redesign responsive session workspace and appearance (#44)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.2.0">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>2.1.0</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Redesign responsive session workspace and appearance (#44)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.2.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.1.0</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
 - Calculate Windows release versions and policy (#31)
 - Sign update policy and persist rollback protection (#33)
 - Allocate candidate versions from signed stable history (#36)
 - Automate signed publication and approved promotion (#37)
 - Remove startup guides from Windows and Chromium (#41)
-- Pin Chromium identity and select production relay (#42)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.1.0">Version sur GitHub</a></article></div><div class="history-column"><h3>Extension navigateur</h3><article class="release-entry"><div class="release-head"><strong>1.16.2</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Pin Chromium identity and select production relay (#42)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.1.0">Version sur GitHub</a></details><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.3.2/AzarRemote-2.3.2-Setup.exe.sha256">SHA-256 de la version actuelle</a></div><div class="history-column"><h3>Extension navigateur</h3><details class="release-entry"><summary><strong>v1.16.2</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-- Adopt AGPL v3 for Azar Remote (#62)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.2">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>1.16.1</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Adopt AGPL v3 for Azar Remote (#62)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.2">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v1.16.1</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-- Include license notices in distributed clients (#60)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.1">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>1.16.0</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Include license notices in distributed clients (#60)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.1">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v1.16.0</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-- Notify hosts of available updates (#51)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.0">Version sur GitHub</a></article><article class="release-entry"><div class="release-head"><strong>1.15.0</strong><time datetime="2026-11-28">28/11/2026</time></div><div class="release-notes">Changes
+- Notify hosts of available updates (#51)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v1.15.0</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
 
-- Redesign the browser session workspace (#46)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.15.0">Version sur GitHub</a></article></div></div>
-      </div>
+- Redesign the browser session workspace (#46)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.15.0">Version sur GitHub</a></details><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/extension-v1.16.2/AzarRemote-Extension-1.16.2.zip.sha256">SHA-256 de la version actuelle</a></div></div>
     </section>
   </main>
-  <footer class="wrap footer">
-    <div><a class="brand" href="index.html"><img src="../assets/logo.png" width="26" height="26" alt="">Azar Remote</a><p>Open source · <a href="https://github.com/JimMarley420/azar-tools/blob/main/LICENSE.txt">AGPL-3.0</a> · Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p></div>
-    <nav aria-label="Ressources du projet"><a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Développement</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribuer</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Sécurité</a><a href="https://github.com/JimMarley420/azar-tools">GitHub</a></nav>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div><span class="brand"><img src="../assets/logo.png" alt="" width="30" height="30">Azar Remote</span>
+        <p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p></div>
+      <nav aria-label="Informations sur le projet">
+        <a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribuer</a>
+        <a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Sécurité</a>
+        <a href="https://github.com/JimMarley420/azar-tools/blob/main/LICENSE.txt">AGPL-3.0</a>
+      </nav>
+    </div>
   </footer>
 </body>
 </html>
