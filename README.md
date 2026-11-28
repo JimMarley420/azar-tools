@@ -18,16 +18,13 @@
   <a href="https://github.com/JimMarley420/azar-tools/issues">Issues and suggestions</a>
 </p>
 
-## About
+## Your first session
 
-Azar Remote is designed for [Azar on the web (azarlive.com)](https://azarlive.com/). It connects a browser host to Windows guests. The host creates a session and shares a single-use invitation. Guests can request only the actions that the host authorizes.
+Open [Azar](https://azarlive.com/) in Chrome or Edge and send a friend a single-use invitation from the extension. They paste it into the Windows app (Windows 10/11 x64). You choose which controls they can use.
 
-| Component | Role | Download |
-| --- | --- | --- |
-| Windows application | Guest · Windows 10/11 x64 | [EXE](https://github.com/JimMarley420/azar-tools/releases/latest) |
-| Browser extension | Host · Manifest V3 | [ZIP](https://github.com/JimMarley420/azar-tools/releases) |
+[Installation guide](https://github.com/JimMarley420/azar-tools/wiki/Installation) · [All screenshots](https://jimmarley420.github.io/azar-tools/#screenshots)
 
-Both components have independent releases. Extension tags begin with `extension-v`; Windows tags begin with `v`.
+![Skip, Start and End are available in the connected guest’s window.](website/assets/screenshots/guest-session.png)
 
 ## Features
 
@@ -37,21 +34,6 @@ Both components have independent releases. Extension tags begin with `extension-
 - Spotify playback and track requests, subject to host approval.
 - Local tab audio output selection and OBS session indicator.
 - Compact Windows mode, light and dark themes, French and English.
-
-## Installation
-
-### Host — browser extension
-
-1. Download `AzarRemote-Extension-<version>.zip` from an extension release and extract it into a dedicated folder.
-2. Open the browser’s extensions page, enable developer mode and load the unpacked folder.
-3. Open [azarlive.com](https://azarlive.com/) in your browser, launch the extension, create a session and share an invitation privately. Keep the session page open.
-
-### Guest — Windows
-
-1. Download `AzarRemote-<version>-Setup.exe` from the latest stable Windows release and run the setup wizard.
-2. Open Azar Remote and enter the invitation supplied by the host.
-
-The host grants permissions individually. Guests cannot use controls that have not been granted.
 
 ## Updates
 
