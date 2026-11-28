@@ -3,10 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Host with the browser extension. Invite a friend to join from Windows and choose which session controls they can use.">
-  <meta name="robots" content="noindex">
-  <title>Azar Remote</title>
-  <link rel="alternate" hreflang="fr" href="fr/index.html">
+  <title>Azar Remote — Share control of your Azar session</title>
+  <meta name="description" content="Host from your browser and invite friends to control selected Azar actions from Windows.">
+  <link rel="canonical" href="https://jimmarley420.github.io/azar-tools/">
+  <link rel="alternate" hreflang="en" href="https://jimmarley420.github.io/azar-tools/">
+  <link rel="alternate" hreflang="fr" href="https://jimmarley420.github.io/azar-tools/fr/">
+  <link rel="alternate" hreflang="x-default" href="https://jimmarley420.github.io/azar-tools/">
+  <meta property="og:title" content="Azar Remote">
+  <meta property="og:description" content="Share selected session controls with friends.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://jimmarley420.github.io/azar-tools/">
+  <meta property="og:image" content="https://jimmarley420.github.io/azar-tools/assets/logo.png">
   <link rel="icon" href="assets/logo.png">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -14,79 +21,96 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap header-inner">
-      <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="" width="32" height="32"> Azar Remote
-      </a>
+      <a class="brand" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">Azar Remote</a>
       <nav aria-label="Main navigation">
-        <a href="#how">How it works</a>
-        <a href="#permissions">Permissions</a>
-        <a href="#docs">Docs</a>
+        <a href="#features">Features</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#guide">Guide</a>
+        <a href="#changelog">Changelog</a>
+        <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
         <a class="language" href="fr/index.html" hreflang="fr" lang="fr">Français</a>
       </nav>
     </div>
   </header>
-
   <main id="main">
-    <section class="hero wrap" aria-labelledby="intro">
-      <div>
-        <h1 id="intro">Share control of your Azar session.</h1>
-        <p class="lede">Host with the browser extension. Invite a friend to join from Windows and choose which session controls they can use.</p>
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="eyebrow">Azar Remote</p>
+        <h1>Share the controls.<br>Stay in control.</h1>
+        <p class="lede">Invite friends to join your Azar session from Windows. Choose which actions they can use, directly from your browser.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases">Downloads</a>
-          <a class="button" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+          <a class="button primary" href="#downloads">Download Azar Remote</a>
+          <a class="button" href="#guide">Getting started</a>
         </div>
+        <p class="hero-meta">Windows 10 / 11 (x64) · Browser extension · EN / FR</p>
       </div>
-      <figure class="session" aria-labelledby="diagram-title">
-        <h2 id="diagram-title">How a session connects</h2>
-        <div class="endpoint">
-          <span class="device browser" aria-hidden="true"></span>
-          <div><small>Host</small><strong>Browser extension</strong></div>
+      <figure class="connection-figure">
+        <div class="figure-top"><img src="assets/logo.png" alt="" width="28" height="28"><span>Azar Remote</span><span class="figure-label">Session architecture</span></div>
+        <div class="diagram">
+          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="26" height="22" rx="3"/><path d="M3 11h26M7 8h1m3 0h1"/></svg><div><small>Host</small><strong>Browser extension</strong><p>Invite · Grant permissions</p></div></div>
+          <div class="diagram-path"><span>Session relay</span></div>
+          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="26" height="19" rx="2"/><path d="M16 23v5m-7 0h14"/></svg><div><small>Guest</small><strong>Windows application</strong><p>Join · Request actions</p></div></div>
         </div>
-        <div class="connection"><span>Session relay</span></div>
-        <div class="endpoint">
-          <span class="device desktop" aria-hidden="true"></span>
-          <div><small>Guest</small><strong>Windows app</strong></div>
-        </div>
-        <figcaption>The relay carries commands between the two clients.</figcaption>
+        <figcaption>Commands and session messages pass through the relay. Camera and microphone streams do not.</figcaption>
       </figure>
     </section>
 
-    <section class="section wrap" id="how">
-      <h2>How it works</h2>
-      <ol class="steps">
-        <li><h3>Start a session</h3><p>Open the Azar Remote extension on your Azar tab and create a session.</p></li>
-        <li><h3>Share an invitation</h3><p>Your guest enters the single-use invitation in the Windows app. It expires after five minutes.</p></li>
-        <li><h3>Choose what to share</h3><p>Allow your guest to start, stop or skip a conversation. Grant permissions individually, and pause control or revoke access at any time.</p></li>
-      </ol>
+    <section class="section-band" id="downloads">
+      <div class="wrap section">
+        <div class="section-heading"><div><p class="eyebrow">Downloads</p><h2>Two clients. One session.</h2></div><a href="#changelog">Release history ↗</a></div>
+        <div class="download-grid">
+          <!-- WINDOWS_RELEASE -->
+          <article class="download-card"><p class="eyebrow">Guest</p><h3>Windows application</h3><p>Windows 10 / 11 · x64 · EXE</p><a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases/latest">Latest Windows release</a></article>
+          <!-- /WINDOWS_RELEASE -->
+          <!-- EXTENSION_RELEASE -->
+          <article class="download-card"><p class="eyebrow">Host</p><h3>Browser extension</h3><p>Manifest V3 · ZIP</p><a class="button" href="https://github.com/JimMarley420/azar-tools/releases">Extension releases</a></article>
+          <!-- /EXTENSION_RELEASE -->
+        </div>
+        <p class="fine-print">Each client has its own release cycle. The extension is installed in developer mode.</p>
+      </div>
     </section>
 
-    <section class="details">
-      <div class="section wrap split" id="permissions">
-        <div>
-          <h2>You decide what guests can do.</h2>
-          <p>Guests join with every permission off. A brief connection drop can reconnect without replaying missed commands.</p>
-          <h3>What stays private</h3>
-          <p>Azar Remote does not read Azar chat, collect conversation partners’ IP addresses or locations, or relay camera and microphone streams.</p>
+    <section class="wrap section" id="features">
+      <p class="eyebrow">Features</p>
+      <h2>A session on your terms.</h2>
+      <div class="feature-grid">
+        <article class="feature"><span class="feature-index">01</span><h3>Shared controls</h3><p>Allow selected guests to start, stop or skip conversations.</p></article>
+        <article class="feature"><span class="feature-index">02</span><h3>Per-guest permissions</h3><p>Guests start without permissions. Pause control or revoke access at any time.</p></article>
+        <article class="feature"><span class="feature-index">03</span><h3>Private messages</h3><p>Receive messages from authorized guests, with optional local speech playback.</p></article>
+        <article class="feature"><span class="feature-index">04</span><h3>Spotify requests</h3><p>Approve track suggestions and playback requests from your guests.</p></article>
+        <article class="feature"><span class="feature-index">05</span><h3>Audio and OBS</h3><p>Select a local audio output and configure a local OBS session indicator.</p></article>
+        <article class="feature"><span class="feature-index">06</span><h3>Desktop experience</h3><p>Use compact mode, light or dark appearance and signed Windows updates.</p></article>
+      </div>
+    </section>
+
+    <section class="section-band" id="guide">
+      <div class="wrap section">
+        <p class="eyebrow">Getting started</p><h2>From installation to your first session.</h2>
+        <div class="guide-grid">
+          <article><h3>Host · Browser</h3><ol><li>Download the extension ZIP and extract it into a dedicated folder.</li><li>Open your browser’s extensions page, enable developer mode and load the unpacked folder.</li><li>Open Azar, launch the extension and create a session. Keep the session page open.</li></ol></article>
+          <article><h3>Guest · Windows</h3><ol><li>Download and run the Windows setup.</li><li>Open Azar Remote and enter the host’s single-use invitation.</li><li>Use the controls explicitly granted by the host.</li></ol></article>
         </div>
-        <div class="features">
-          <h3>Optional features</h3>
-          <dl>
-            <div><dt>Messages and speech</dt><dd>Allow a guest to send private messages to you. Enable local speech playback if you want to hear them aloud.</dd></div>
-            <div><dt>Spotify requests</dt><dd>Guests can suggest tracks or request playback changes. You approve each request.</dd></div>
-            <div><dt>Local audio and OBS</dt><dd>Choose an audio output for the tab and show a local session indicator in OBS.</dd></div>
-          </dl>
-        </div>
+        <div class="update-guide"><h3>Updating the clients</h3><p>Windows: check for updates in About and run the verified installer. Extension: end the session, back up its folder, replace the files with the new ZIP and reload the existing extension. Do not uninstall it first.</p></div>
+      </div>
+    </section>
+
+    <section class="wrap section privacy">
+      <div><p class="eyebrow">Privacy & security</p><h2>Only the access you grant.</h2></div>
+      <div><p>Single-use invitations, individual permissions and session revocation. Azar Remote does not collect conversation partners’ IP addresses or locations, read their Azar chat or transmit media streams.</p><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Security policy ↗</a></div>
+    </section>
+
+    <section class="section-band" id="changelog">
+      <div class="wrap section">
+        <div class="section-heading"><div><p class="eyebrow">Changelog</p><h2>Release history</h2></div><a href="https://github.com/JimMarley420/azar-tools/releases">All releases on GitHub ↗</a></div>
+        <!-- RELEASE_HISTORY -->
+        <p><a href="https://github.com/JimMarley420/azar-tools/releases">Browse release notes and previous versions on GitHub.</a></p>
+        <!-- /RELEASE_HISTORY -->
       </div>
     </section>
   </main>
-
-  <footer class="wrap footer" id="docs">
-    <nav aria-label="Docs">
-      <a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Development guide</a>
-      <a href="https://github.com/JimMarley420/azar-tools/blob/main/server/v2/README.md">Relay protocol</a>
-      <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
-    </nav>
-    <p>Independent project. No affiliation with Azar, Spotify or OBS.</p>
+  <footer class="wrap footer">
+    <div><a class="brand" href="index.html"><img src="assets/logo.png" width="26" height="26" alt="">Azar Remote</a><p>Independent project. Not affiliated with Azar, Spotify or OBS.</p></div>
+    <nav aria-label="Project resources"><a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Development</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribute</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Security</a><a href="https://github.com/JimMarley420/azar-tools">GitHub</a></nav>
   </footer>
 </body>
 </html>

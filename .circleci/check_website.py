@@ -9,6 +9,7 @@ SITE = ROOT / "website"
 PAGES = {"en": SITE / "index.html", "fr": SITE / "fr/index.html"}
 REPOSITORY = "https://github.com/JimMarley420/azar-tools"
 REPO_BLOB = REPOSITORY + "/blob/main/"
+PUBLIC_SITE = "https://jimmarley420.github.io/azar-tools/"
 
 
 class Page(HTMLParser):
@@ -18,6 +19,8 @@ class Page(HTMLParser):
         self.ids = set()
         self.references = []
         self.alternates = []
+        self.canonicals = []
+        self.search_alternates = []
         self.language = None
         self.feed(path.read_text(encoding="utf-8"))
         self.close()
@@ -33,6 +36,10 @@ class Page(HTMLParser):
         for property_name in ("href", "src"):
             if property_name in attrs:
                 self.references.append((tag, attrs[property_name]))
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonicals.append(attrs.get("href"))
+        if tag == "link" and attrs.get("rel") == "alternate":
+            self.search_alternates.append((attrs.get("hreflang"), attrs.get("href")))
         if tag == "a" and attrs.get("hreflang"):
             self.alternates.append((attrs["hreflang"], attrs.get("href")))
 
@@ -42,7 +49,9 @@ def check_reference(page, tag, reference, pages):
         raise ValueError("empty link or asset reference")
     url = urlsplit(reference)
     fragment = unquote(url.fragment)
-    if reference in (REPOSITORY, REPOSITORY + "/releases") and tag == "a":
+    if tag == "link" and reference in (PUBLIC_SITE, PUBLIC_SITE + "fr/"):
+        return
+    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest") and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()
@@ -69,6 +78,12 @@ def main():
         page = pages[path]
         if page.language != language:
             raise ValueError(f"{path}: expected lang={language}")
+        expected_url = PUBLIC_SITE + ("fr/" if language == "fr" else "")
+        if page.canonicals != [expected_url]:
+            raise ValueError(f"{path}: incorrect canonical URL")
+        expected_alternates = [("en", PUBLIC_SITE), ("fr", PUBLIC_SITE + "fr/"), ("x-default", PUBLIC_SITE)]
+        if sorted(page.search_alternates) != sorted(expected_alternates):
+            raise ValueError(f"{path}: incorrect search language alternatives")
         other = "fr" if language == "en" else "en"
         if len(page.alternates) != 1:
             raise ValueError(f"{path}: expected one language switch link")
@@ -81,7 +96,7 @@ def main():
             except ValueError as error:
                 raise ValueError(f"{path.relative_to(ROOT)}: {error}") from error
     if (SITE / "assets/logo.png").read_bytes() != (ROOT / "extension/icons/icon128.png").read_bytes():
-        raise ValueError("Website logo differs from the Chromium product icon.")
+        raise ValueError("Website logo differs from the extension product icon.")
     print("Validated both landing pages, navigation links and the product logo.")
 
 

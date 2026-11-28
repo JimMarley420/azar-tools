@@ -1,55 +1,80 @@
-<p align="center">
-  <img src="extension/icons/icon128.png" width="76" alt="">
-</p>
-
+<p align="center"><img src="extension/icons/icon128.png" width="84" alt="Azar Remote"></p>
 <h1 align="center">Azar Remote</h1>
+<p align="center">Partagez les commandes de votre session Azar avec vos amis.</p>
 
-<p align="center">Partagez le contrôle de votre session Azar avec vos amis.</p>
-
+<p align="center"><a href="README.md">English</a> · <strong>Français</strong></p>
 <p align="center">
-  <a href="README.md">English</a> · <strong>Français</strong>
+  <a href="https://github.com/JimMarley420/azar-tools/releases/latest"><img alt="Windows release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=v%2A&amp;label=Windows&amp;style=flat-square"></a>
+  <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Extension release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=extension-v%2A&amp;label=Extension&amp;style=flat-square"></a>
+  <a href="LICENSE.txt"><img alt="Client license" src="https://img.shields.io/badge/clients-Apache--2.0-lightgrey?style=flat-square"></a>
+  <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JimMarley420/azar-tools/total?style=flat-square"></a>
 </p>
-
 <p align="center">
-  <strong><a href="https://github.com/JimMarley420/azar-tools/releases">Téléchargements</a></strong> ·
-  <a href="docs/development.md">Développement</a> ·
+  <strong><a href="https://github.com/JimMarley420/azar-tools/releases/latest">Télécharger pour Windows</a></strong> ·
+  <a href="https://github.com/JimMarley420/azar-tools/releases">Extension navigateur</a> ·
   <a href="https://github.com/JimMarley420/azar-tools/issues">Bugs et suggestions</a>
 </p>
 
 ## Présentation
 
-Azar Remote associe une extension de navigateur à une application Windows. L'hôte crée une session dans son navigateur et invite ses amis, qui peuvent demander certaines actions depuis leur ordinateur.
+Azar Remote relie un hôte sur navigateur à des invités sur Windows. L’hôte crée une session et partage une invitation à usage unique. Les invités peuvent uniquement demander les actions autorisées par l’hôte.
 
-L'hôte choisit les commandes autorisées pour chaque invité et peut suspendre le contrôle ou retirer un accès à tout moment.
+| Composant | Rôle | Téléchargement |
+| --- | --- | --- |
+| Application Windows | Invité · Windows 10/11 x64 | [EXE](https://github.com/JimMarley420/azar-tools/releases/latest) |
+| Extension navigateur | Hôte · Manifest V3 | [ZIP](https://github.com/JimMarley420/azar-tools/releases) |
 
-- Invitations à usage unique et reconnexion automatique après une brève coupure.
-- Commandes autorisées pour lancer, arrêter ou passer une conversation.
-- Messages privés à l'hôte, avec lecture vocale locale facultative.
-- Demandes de lecture et de titres Spotify, soumises à l'approbation de l'hôte.
-- Choix de la sortie audio locale et indicateur OBS local.
-- Mode compact sous Windows, avec interfaces en français et en anglais.
+Les deux composants disposent de releases indépendantes. Les tags de l’extension commencent par `extension-v` ; ceux de Windows par `v`.
 
-Les clients Azar Remote ne collectent ni l'adresse IP ni la localisation des interlocuteurs, ne lisent pas leurs conversations et ne transmettent aucun flux multimédia.
+## Fonctionnalités
+
+- Commandes de démarrage, d’arrêt et de passage avec permissions individuelles.
+- Invitations à usage unique, suspension, révocation et reconnexion automatique.
+- Messages privés et lecture vocale locale facultative.
+- Demandes de lecture et de titres Spotify soumises à l’approbation de l’hôte.
+- Choix de la sortie audio locale de l’onglet et indicateur de session OBS.
+- Mode compact Windows, thèmes clair et sombre, français et anglais.
 
 ## Installation
 
-Les fichiers sont disponibles dans les [versions GitHub](https://github.com/JimMarley420/azar-tools/releases).
+### Hôte — extension navigateur
 
-- **Hôte :** téléchargez le ZIP de l'extension, extrayez-le dans un dossier dédié et chargez ce dossier en mode développeur depuis la page des extensions du navigateur.
-- **Invité :** téléchargez l'installeur Windows et suivez l'assistant d'installation.
+1. Téléchargez `AzarRemote-Extension-<version>.zip` depuis une release de l’extension et extrayez-le dans un dossier dédié.
+2. Ouvrez la page des extensions, activez le mode développeur et chargez le dossier décompressé.
+3. Ouvrez l’extension depuis votre onglet Azar, créez une session et partagez l’invitation en privé. Gardez la page de session ouverte.
 
-L'hôte crée une session depuis son onglet Azar et partage un code d'invitation avec l'invité. Le contrôle est limité aux permissions accordées par l'hôte.
+### Invité — Windows
 
-### Mettre à jour l'extension
+1. Téléchargez `AzarRemote-<version>-Setup.exe` depuis la dernière version stable Windows et lancez l’assistant d’installation.
+2. Ouvrez Azar Remote et saisissez l’invitation fournie par l’hôte.
 
-Lorsqu'une mise à jour est disponible, l'extension affiche les versions installée et disponible ainsi qu'un lien vers le ZIP. Terminez la session, sauvegardez le dossier de l'extension, extrayez le nouveau ZIP dans ce dossier et remplacez les fichiers. Rechargez l'extension existante depuis la page des extensions du navigateur, sans la désinstaller. Un fichier SHA-256 permet de vérifier manuellement l'intégrité du ZIP.
+L’hôte accorde les permissions individuellement. Les invités ne peuvent pas utiliser les commandes non autorisées.
 
-## Documentation
+## Mises à jour
 
-[Compiler depuis les sources](docs/development.md#build-from-source) · [Protocole du relais](server/v2/README.md) · [Contribution](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
+**Windows :** Azar Remote vérifie le canal stable au démarrage et propose une recherche manuelle dans À propos. Il vérifie les métadonnées signées et l’installeur avant d’ouvrir l’assistant avec votre accord.
 
-Documentation technique en anglais.
+**Extension :** lorsqu’une mise à jour est proposée, terminez la session, sauvegardez le dossier existant, extrayez le nouveau ZIP dans ce dossier et remplacez les fichiers. Rechargez l’extension sans la désinstaller.
 
-Développé avec C#, .NET 10, WPF, Chromium et Node.js. Le code d'origine de l'application Windows et de l'extension est sous licence [Apache 2.0](LICENSE.txt) ; la licence du serveur importé reste soumise à la [revue de publication](docs/publication-audit.md).
+Les fichiers distribués incluent des sommes SHA-256. Consultez l’[historique des versions](https://github.com/JimMarley420/azar-tools/releases) pour les changements.
+
+## Confidentialité et sécurité
+
+Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs, ne lit pas leurs conversations Azar et ne transmet aucun flux caméra ou microphone. Les invités rejoignent la session sans permissions par défaut. Consultez la [politique de sécurité](SECURITY.md) pour signaler une vulnérabilité.
+
+## Développement
+
+| Dossier | Rôle |
+| --- | --- |
+| `azarSkip.UI/` | C# · .NET 10 · WPF |
+| `extension/` | JavaScript · Manifest V3 |
+| `server/v2/` | Node.js · WebSocket relay |
+| `website/` | Site français et anglais |
+| `Installer/` | Inno Setup |
+| `.circleci/` | CI/CD |
+
+[Compiler depuis les sources](docs/development.md#build-from-source) · [Protocole du relais](server/v2/README.md) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
+
+Le code d’origine de l’application Windows et de l’extension est sous licence [Apache 2.0](LICENSE.txt). Consultez le [périmètre de licence et l’audit](docs/publication-audit.md) pour le relais importé.
 
 Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.
