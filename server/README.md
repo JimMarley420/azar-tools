@@ -18,3 +18,4 @@ The local relay listens on port 4051. Configure `V2_ALLOWED_ORIGINS` for the ext
 
 The Dockerfile packages the session relay. Terminate TLS at the reverse proxy, forward WebSocket upgrades on `/v2`, and use `/healthz` for health checks. See the [relay protocol and configuration](v2/README.md) for the origin allowlist, resource limits, session lifecycle and optional integrations.
 
+The older top-level server and diagnostic scripts are not part of the supported deployment. The old protocol uses a shared password and lacks the authorization boundary of the session relay. Do not expose it to untrusted clients.

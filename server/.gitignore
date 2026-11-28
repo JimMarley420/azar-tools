@@ -1,6 +1,7 @@
 # Secrets & fichiers locaux
 .env
 .env.*
+!.env.example
 .spotify-token.json
 *.pem
 

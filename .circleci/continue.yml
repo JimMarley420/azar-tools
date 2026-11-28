@@ -128,7 +128,9 @@ jobs:
           command: cd server && npm ci
       - run:
           name: Check server syntax
-          command: node --check server/v2/server.cjs
+          command: |
+            node --check server/v2/server.cjs
+            node --check server/server.js
       - run:
           name: Run local integration tests
           command: cd server && npm test

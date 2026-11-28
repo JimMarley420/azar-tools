@@ -65,7 +65,7 @@ async function pair(connect) {
   return { host, guest, created, invited, joined };
 }
 
-test('retired relay routes and shared-password joins are not supported', async t => {
+test('retired relay routes and shared-password joins are not supported by the session relay', async t => {
   const connect = await fixture(t);
   await assert.rejects(connect(undefined, '/'), /403/);
   const client = await connect();

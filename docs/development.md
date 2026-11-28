@@ -72,7 +72,7 @@ The checksum is for integrity comparison, not publisher authentication. The appl
 
 ## Chromium package
 
-Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension. 
+Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension. The retired manifest and scripts are removed from the current source tree.
 
 The [relay guide](../server/v2/README.md) covers local pairing and optional integrations. The original server repository retains its pre-monorepo history; server licensing remains a publication blocker.
 
