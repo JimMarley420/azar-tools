@@ -141,7 +141,7 @@ def plan_from_releases(head, releases, tags):
     if not any(item["rank"] for item in new):
         raise NoRelease("No new Windows release changes since latest allocated version")
     decisions = collect_decisions(base, head)
-    result = make_plan(previous, minimum, decisions, head, allocated=format_version(latest))
+    result = make_plan(previous, minimum, decisions, head, allocated=format_version(latest), new_decisions=new)
     if stable is None or latest > stable:
         result["channel"] = "prerelease"
     return result

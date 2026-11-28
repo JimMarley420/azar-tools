@@ -26,7 +26,7 @@ def format_version(parts):
     return ".".join(map(str, parts))
 
 
-def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None):
+def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None, new_decisions=None):
     if not SHA.fullmatch(sha):
         raise ValueError("Invalid source revision")
     old = version(previous)
@@ -44,7 +44,12 @@ def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None)
             (item["policy"] not in LEVELS if item["rank"] else item["policy"] is not None)):
             raise ValueError("Invalid or duplicate PR decision")
         numbers.add(item["number"])
-    rank = max((item["rank"] for item in decisions), default=0)
+    if new_decisions is not None:
+        if first or not new_decisions or any(item not in decisions for item in new_decisions):
+            raise ValueError("Invalid new release decisions")
+        if len({item["number"] for item in new_decisions}) != len(new_decisions):
+            raise ValueError("Duplicate new release decision")
+    rank = max((item["rank"] for item in (decisions if new_decisions is None else new_decisions)), default=0)
     levels = [item["policy"] for item in decisions if item["rank"]]
     selected = max(levels, key=LEVELS.index, default="optional")
     major, minor, patch = reserved
@@ -57,7 +62,7 @@ def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None)
     version(target_text)
     return {"schema": 1, "sha": sha, "previous": previous, "allocated": format_version(reserved),
             "version": target_text, "tag": "v" + target_text, "release": first or bool(rank),
-            "channel": "prerelease" if any(item["rank"] and item.get("prerelease", False) for item in decisions) else "stable",
+            "channel": "prerelease" if first or reserved > old or any(item["rank"] and item.get("prerelease", False) for item in decisions) else "stable",
             "policy": selected, "minimum_supported_version": format_version(target if selected == "required" else low),
             "decisions": decisions}
 
