@@ -20,6 +20,9 @@ parameters:
   full-validation:
     type: boolean
     default: false
+  renew-manifests:
+    type: boolean
+    default: false
 
 jobs:
   select-validation:
@@ -37,7 +40,8 @@ jobs:
               --candidate << pipeline.parameters.release-candidate >> \
               --publish << pipeline.parameters.publish-prerelease >> \
               --publish-release << pipeline.parameters.publish-release >> \
-              --promote-prerelease << pipeline.parameters.promote-prerelease >>
+              --promote-prerelease << pipeline.parameters.promote-prerelease >> \
+              --renew-manifests << pipeline.parameters.renew-manifests >>
 
 workflows:
   setup-validation:

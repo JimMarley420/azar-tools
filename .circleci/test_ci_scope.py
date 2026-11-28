@@ -145,6 +145,18 @@ class ContinuationScopeTests(unittest.TestCase):
                 parameters("sha", "main", promote_prerelease=True)
 
 
+    def test_renewal_is_a_dedicated_main_workflow(self):
+        with patch("continue_validation.current_plan") as plan, patch("continue_validation.select_promotion") as promotion:
+            self.assertEqual(parameters("sha", "main", automatic=True, renew_manifests=True,
+                                        deploy_relay=True), {"run-manifest-renewal": True})
+            plan.assert_not_called()
+            promotion.assert_not_called()
+        for branch, flags in (("feature", {"automatic": True}), ("main", {}),
+                              ("main", {"automatic": True, "candidate": True}),
+                              ("main", {"automatic": True, "promote_prerelease": True})):
+            with self.assertRaises(ValueError):
+                parameters("sha", branch, renew_manifests=True, **flags)
+
     def test_relay_deployment_requires_enabled_main_pipeline(self):
         self.assertTrue(parameters("sha", "main", deploy_relay=True)["run-relay-deploy"])
         self.assertNotIn("run-relay-deploy", parameters("sha", "main"))
@@ -179,7 +191,7 @@ class TriggerParameterContractTests(unittest.TestCase):
                       {"candidate": True, "publish": True},
                       {"candidate": True, "publish_release": True},
                       {"promote_prerelease": True, "automatic": True},
-                      {"deploy_relay": True}):
+                      {"deploy_relay": True}, {"automatic": True, "renew_manifests": True}):
             with self.subTest(flags=flags), patch(
                     "continue_validation.select_promotion", return_value=("2.1.0", "a" * 64)):
                 result = parameters("sha", "main", **flags)

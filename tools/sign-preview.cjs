@@ -123,13 +123,15 @@ async function promote(installer, keyPath, previewPath, approvedSha256, previous
   sameArtifact(preview, file);
   writeSigned(output, key, 'stable', preview, file);
 }
-async function renewStable(installer, keyPath, previousStablePath, output) {
+async function renewManifest(installer, keyPath, previousPath, output, channel) {
   const key = privateKey(keyPath);
-  const previous = readSigned(previousStablePath, key, 'stable', false);
+  const previous = readSigned(previousPath, key, channel, false);
   const file = await artifact(installer, previous.version);
   sameArtifact(previous, file);
-  writeSigned(output, key, 'stable', previous, file);
+  writeSigned(output, key, channel, previous, file);
 }
+const renewStable = (...args) => renewManifest(...args, 'stable');
+const renewPreview = (...args) => renewManifest(...args, 'preview');
 function verifyLedger(file, channel, publicKey) {
   if (!["stable", "preview"].includes(channel)) throw Error("Invalid ledger channel");
   const key = crypto.createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
@@ -155,7 +157,7 @@ if (require.main === module && process.argv[2] === "verify-key") {
 } else if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
   const operations = { preview: [signPreview, 5], promote: [promote, 6],
-    "promote-approved": [(...args) => promote(...args, false), 6], renew: [renewStable, 4] };
+    "promote-approved": [(...args) => promote(...args, false), 6], renew: [renewStable, 4], "renew-preview": [renewPreview, 4] };
   if (!Object.hasOwn(operations, mode) || args.length !== operations[mode][1]) {
     console.error('Usage:\n  preview <installer> <private-key.pem> <candidate.json> <release-plan.json> <output>\n  promote <installer> <private-key.pem> <preview.json> <approved-sha256> <previous-stable.json|--first-release> <output>\n  renew <installer> <private-key.pem> <previous-stable.json> <output>');
     process.exitCode = 1;
@@ -163,4 +165,4 @@ if (require.main === module && process.argv[2] === "verify-key") {
     operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }
-module.exports = { signPreview, promote, renewStable, verifyLedger, verifySigningKey };
+module.exports = { signPreview, promote, renewStable, renewPreview, verifyLedger, verifySigningKey };

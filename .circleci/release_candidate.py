@@ -109,8 +109,16 @@ def download_manifest(asset):
     return data
 
 
-def verified_release(release, numeric, tags, channel):
-    manifest = download_manifest(manifest_asset(release, channel + ".json"))
+def ledger_manifest(release, channel):
+    name = channel + ".json"
+    # Renewal keeps a verified previous manifest until the replacement is visible.
+    if not any(item["name"] == name for item in release["assets"]):
+        name = channel + "-previous.json"
+    return manifest_asset(release, name)
+
+
+def verified_release(release, numeric, tags, channel, *, asset=None):
+    manifest = download_manifest(asset if asset is not None else ledger_manifest(release, channel))
     with tempfile.TemporaryDirectory() as directory:
         file = Path(directory) / (channel + ".json")
         file.write_bytes(manifest)
@@ -248,7 +256,7 @@ def request(url, method="GET", payload=None, asset=None):
     with opener.open(Request(url, data=body, headers=headers, method=method), timeout=30) as response:
         if method == "DELETE":
             if response.status != 204:
-                raise ValueError("Unexpected draft deletion response")
+                raise ValueError("Unexpected deletion response")
             return None
         return json.load(response)
 
@@ -301,7 +309,7 @@ def previous_stable(releases, directory):
         return "--first-release"
     release = max(stable, key=lambda item: version(item["tag_name"][1:]))
     file = directory / "previous-stable.json"
-    file.write_bytes(download_manifest(manifest_asset(release, "stable.json")))
+    file.write_bytes(download_manifest(ledger_manifest(release, "stable")))
     return file
 
 
@@ -467,7 +475,7 @@ def promote_release(target, approved):
         setup = root / ("AzarRemote-" + target + "-Setup.exe")
         download_installer(manifest_asset(release, setup.name), setup, signed)
         preview = root / "preview.json"
-        preview.write_bytes(download_manifest(manifest_asset(release, "preview.json")))
+        preview.write_bytes(download_manifest(ledger_manifest(release, "preview")))
         stable = root / "stable.json"
         signer("promote-approved", setup, key, preview, approved, previous_stable(releases, root), stable)
         info = file_digest(stable, 16384)
