@@ -249,6 +249,60 @@ test('idle unjoined connections release capacity without waiting for the sweep',
   assert.equal((await host.request('snapshot')).session.members.length, 2);
 });
 
+test('session creation budget is shared across sockets and does not block existing sessions', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now });
+  const host = await connect();
+  const created = await host.request('create');
+  assert.equal(created.type, 'result');
+  const invite = await host.request('invite');
+
+  // Leaving and opening a new socket must not reset the relay-wide budget.
+  for (let i = 0; i < 7; i++) {
+    const client = await connect();
+    assert.equal((await client.request('create')).type, 'result');
+    assert.equal((await client.request('leave')).type, 'result');
+    const closed = once(client.ws, 'close', { signal: AbortSignal.timeout(3000) });
+    client.ws.close();
+    await closed;
+  }
+
+  const blocked = await connect();
+  assert.equal((await blocked.request('create')).code, 'capacity');
+  const guest = await connect();
+  const joined = await guest.request('join', { token: invite.token });
+  assert.equal(joined.type, 'result');
+  assert.equal(joined.session.id, created.session.id);
+  guest.ws.close();
+  await host.next(m => m.type === 'session' &&
+    m.session.members.some(member => member.id === joined.memberId && !member.connected));
+  const resumed = await connect();
+  assert.equal((await resumed.request('resume', { token: joined.resumeToken })).type, 'result');
+  assert.equal((await host.request('snapshot')).session.members.length, 2);
+
+  now += 1999;
+  assert.equal((await blocked.request('create')).code, 'capacity');
+  now += 1;
+  assert.equal((await blocked.request('create')).type, 'result');
+  const second = await connect();
+  assert.equal((await second.request('create')).code, 'capacity');
+});
+
+test('session creation budget remains bounded after an idle period', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now });
+  now += 120000;
+  const client = await connect();
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await client.request('create')).type, 'result');
+    assert.equal((await client.request('leave')).type, 'result');
+  }
+  assert.equal((await client.request('create')).code, 'capacity');
+  // A backward clock adjustment must not replenish the budget.
+  now -= 1000;
+  assert.equal((await client.request('create')).code, 'capacity');
+});
+
 test('invite expiration and session capacity are enforced', async t => {
   let now = 1000;
   const connect = await fixture(t, { now: () => now, maxSessions: 1, inviteTtlMs: 50 });
