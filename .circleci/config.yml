@@ -117,7 +117,7 @@ jobs:
           name: Package private Windows preview
           command: |
             VERSION="$(cat Installer/v2-version.txt | tr -d '\r')"
-            [[ "$VERSION" =~ ^2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+            python3 -c 'import sys; sys.path.insert(0, ".circleci"); from release_plan import version; version(sys.argv[1])' "$VERSION"
             dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:V2Distribution=true "-p:Version=$VERSION" -o /tmp/AzarRemote-preview
             test -s /tmp/AzarRemote-preview/AzarRemote.exe
             dotnet run --project tests/GuestSession.Integration -c Release -- --inspect-distribution /tmp/AzarRemote-preview/AzarRemote.dll

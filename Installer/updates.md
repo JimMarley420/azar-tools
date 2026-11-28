@@ -4,7 +4,13 @@
 
 Distribution builds have no update authority by default. Keep a dedicated RSA 3072 or 4096-bit private key offline, outside the repository and CI. Back it up securely. Embed only the base64 DER SubjectPublicKeyInfo public key (`V2UpdatePublicKey`) and a fixed HTTPS directory ending in / (`V2UpdateBaseUrl`) via build environment variables. A new trusted client build is required to change either; never fetch a replacement key from the feed.
 
-The installer version in `Installer/v2-version.txt` is a numeric v2 version (for example 2.0.0). The release *channel*, not the executable filename or version, distinguishes a test release from a promoted stable release. Existing 2.0.0-preview.1 development builds must be replaced manually with a trusted v2 build; the old updater cannot parse the new numeric version.
+The installer version in `Installer/v2-version.txt` is a numeric version starting at 2.0.0 (Windows components at most 65534). The release *channel*, not the executable filename or version, distinguishes a test release from a promoted stable release. Existing 2.0.0-preview.1 development builds must be replaced manually with a trusted v2 build; the old updater cannot parse the new numeric version.
+
+## Version planning
+
+The read-only planner `.circleci/release_plan.py` reuses the Windows path and update-label policy, classifies exact first-parent main merges, and calculates a proposed numeric version and minimum supported version. Windows changes always require a release bump: breaking changes are major, features minor, and other Windows artifact changes patch. Non-Windows changes do not trigger Windows releases. The strongest update label across included changes determines the proposed policy; required raises the minimum to the target version, otherwise the previous minimum is preserved.
+
+Before the first release, the explicit first-release mode proposes 2.0.0 using the fixed rollout commit. Subsequent planning needs the last verified stable release commit, version, minimum, and the newest allocated version if a newer prerelease exists. The caller must verify the release ledger and fetch upstream main; the planner does not verify signatures or reserve versions by itself. Its output is a proposal, not signed metadata or permission to publish. Existing builds still use the checked-in version file until the candidate pipeline consumes the plan. No tags, releases or update feeds are created.
 
 ## Candidate approval
 

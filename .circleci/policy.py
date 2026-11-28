@@ -28,3 +28,18 @@ def validate_update_label(labels, paths):
             raise ValueError("Windows changes require exactly one label: update: optional, update: recommended, or update: required")
     elif selected:
         raise ValueError("PRs without Windows artifact changes must not have update labels")
+
+
+def release_decision(pr, paths):
+    """Use the same path and label policy for release planning and PR validation."""
+    title = pr["title"]
+    validate_title(title)
+    labels = [label["name"] for label in pr["labels"]]
+    validate_update_label(labels, paths)
+    if not affects_windows(paths):
+        return {"number": pr["number"], "rank": 0, "policy": None}
+    kind, breaking = TITLE.fullmatch(title).groups()
+    body = re.sub(r"<!--.*?(?:-->|\Z)", "", pr.get("body") or "", flags=re.S)
+    rank = 3 if breaking or re.search(r"^BREAKING[ -]CHANGE: \S", body, re.M) else 2 if kind == "feat" else 1
+    selected = next(label.split(": ", 1)[1] for label in labels if label in LEVELS)
+    return {"number": pr["number"], "rank": rank, "policy": selected}
