@@ -18,16 +18,13 @@
   <a href="https://github.com/JimMarley420/azar-tools/issues">Bugs et suggestions</a>
 </p>
 
-## Présentation
+## Première session
 
-Azar Remote est conçu pour [Azar sur le web (azarlive.com)](https://azarlive.com/). Il relie un hôte sur navigateur à des invités sur Windows. L’hôte crée une session et partage une invitation à usage unique. Les invités peuvent uniquement demander les actions autorisées par l’hôte.
+Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitation à usage unique depuis l’extension. Votre ami la colle dans l’application Windows (Windows 10/11 x64). Vous choisissez les commandes auxquelles il a accès.
 
-| Composant | Rôle | Téléchargement |
-| --- | --- | --- |
-| Application Windows | Invité · Windows 10/11 x64 | [EXE](https://github.com/JimMarley420/azar-tools/releases/latest) |
-| Extension navigateur | Hôte · Manifest V3 | [ZIP](https://github.com/JimMarley420/azar-tools/releases) |
+[Guide d’installation](https://github.com/JimMarley420/azar-tools/wiki/Installation-FR) · [Toutes les captures](https://jimmarley420.github.io/azar-tools/fr/#screenshots)
 
-Les deux composants disposent de releases indépendantes. Les tags de l’extension commencent par `extension-v` ; ceux de Windows par `v`.
+![La fenêtre de l’invité connecté affiche les trois commandes autorisées.](website/assets/screenshots/guest-session.png)
 
 ## Fonctionnalités
 
@@ -37,21 +34,6 @@ Les deux composants disposent de releases indépendantes. Les tags de l’extens
 - Demandes de lecture et de titres Spotify soumises à l’approbation de l’hôte.
 - Choix de la sortie audio locale de l’onglet et indicateur de session OBS.
 - Mode compact Windows, thèmes clair et sombre, français et anglais.
-
-## Installation
-
-### Hôte — extension navigateur
-
-1. Téléchargez `AzarRemote-Extension-<version>.zip` depuis une release de l’extension et extrayez-le dans un dossier dédié.
-2. Ouvrez la page des extensions, activez le mode développeur et chargez le dossier décompressé.
-3. Ouvrez [azarlive.com](https://azarlive.com/) dans votre navigateur, lancez l’extension, créez une session et partagez l’invitation en privé. Gardez la page de session ouverte.
-
-### Invité — Windows
-
-1. Téléchargez `AzarRemote-<version>-Setup.exe` depuis la dernière version stable Windows et lancez l’assistant d’installation.
-2. Ouvrez Azar Remote et saisissez l’invitation fournie par l’hôte.
-
-L’hôte accorde les permissions individuellement. Les invités ne peuvent pas utiliser les commandes non autorisées.
 
 ## Mises à jour
 

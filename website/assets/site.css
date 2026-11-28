@@ -110,3 +110,11 @@ h3 { margin: 0; font-size: 1.1rem; }
   .remote { padding: 1rem; }
   .reading { flex-direction: column; }
 }
+
+.screenshots { padding-block: clamp(2.5rem, 5vw, 4.5rem); border-bottom: 1px solid var(--rule); }
+.screen-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+.screen-grid a { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: clamp(.5rem, 1.5vw, 1.4rem); background: #e9edf5; border-radius: .4rem; }
+.screen-grid img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; min-height: 0; object-fit: contain; }
+.screen-grid figcaption { margin-top: .5rem; font-size: .94rem; font-weight: 600; }
+.screenshots summary { margin-top: 1.5rem; color: var(--blue); cursor: pointer; }
+@media (max-width: 48rem) { .screen-grid { grid-template-columns: 1fr; } }
