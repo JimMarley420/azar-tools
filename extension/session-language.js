@@ -196,8 +196,8 @@ const SessionLanguage = (() => {
     "Server address"
   ],
   "hostRelayHint": [
-    "Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.",
-    "Local relay by default. Use a WSS address for a remote server."
+    "Le serveur Azar Remote est sélectionné par défaut. Modifiez cette adresse pour utiliser un autre relais.",
+    "The Azar Remote server is selected by default. Change this address to use another relay."
   ],
   "inviteSomeone": [
     "Inviter quelqu’un",

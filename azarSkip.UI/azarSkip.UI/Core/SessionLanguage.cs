@@ -53,7 +53,7 @@ public static class SessionLanguage
         ["customServer"] = ("Serveur personnalisé", "Custom server"),
         ["endpointLabel"] = ("_Adresse du serveur", "_Server address"),
         ["endpointAccessible"] = ("Adresse du serveur", "Server address"),
-        ["relayHint"] = ("Utilisez une adresse wss:// pour un serveur distant.", "Use a wss:// address for a remote server."),
+        ["relayHint"] = ("Le serveur Azar Remote est sélectionné par défaut. Modifiez cette adresse pour utiliser un autre relais.", "The Azar Remote server is selected by default. Change this address to use another relay."),
         ["legacy"] = ("Mode historique", "Legacy mode"),
         ["legacyHint"] = ("Ancienne interface réservée aux sessions privées existantes.", "Previous interface for existing private sessions."),
         ["openLegacy"] = ("Ouvrir l’ancienne interface", "Open legacy interface"),

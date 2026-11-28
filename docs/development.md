@@ -13,12 +13,12 @@ npm ci --prefix server
 node tools/package-extension.cjs
 ```
 
-Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. Disable any separate legacy extension and copy the v2 extension ID. The packaging command requires a fresh output directory.
+Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. Disable any separate legacy extension. The packaged extension has the fixed ID `bkohdheeooefhmnfchndkfojinokmhjc`. The packaging command requires a fresh output directory.
 
 Start the relay in PowerShell:
 
 ```powershell
-$env:V2_ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"
+$env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"
 npm run start:v2 --prefix server
 ```
 
@@ -28,7 +28,7 @@ Start the isolated Windows guest in another terminal from the repository root:
 dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj -p:V2Distribution=true
 ```
 
-Open the extension on an authorized Azar tab, choose **Open session**, create a session and paste its invitation into the Windows guest. Explicitly grant the guest the required permissions. Keep the host session page open. Both clients default to `ws://127.0.0.1:4051/v2`.
+Open the extension on an authorized Azar tab, choose **Open session**, create a session and paste its invitation into the Windows guest. Explicitly grant the guest the required permissions. Keep the host session page open. Both clients default to `wss://relay-azar.jimmy-marley.space/v2`. Before creating or joining a local session, set the server address in each client's advanced settings to `ws://127.0.0.1:4051/v2`.
 
 The relay binds to loopback; it is not configured for public internet access. A relay acknowledgement indicates a queued request, not completion of an action on the third-party site. See the [relay guide](../server/v2/README.md) for reconnection, permissions and optional integration requirements.
 

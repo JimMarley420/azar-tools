@@ -28,7 +28,7 @@ function element() {
 function load(name, context) {
   const html = fs.readFileSync(path.join(extension, name + '.html'), 'utf8');
   const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], element()]));
-  if (ids.has('endpoint')) ids.get('endpoint').value = 'ws://127.0.0.1:4051/v2';
+  if (ids.has('endpoint')) ids.get('endpoint').value = html.match(/<input\b[^>]*\bid="endpoint"[^>]*\bvalue="([^"]+)"/)[1];
   const translated = [...html.matchAll(/<([a-z][a-z0-9]*)\b([^<>]*data-i18n="([^"]+)"[^<>]*)>([^<]+)<\/\1>/g)].map(match => {
     const id = match[2].match(/\bid="([^"]+)"/)?.[1];
     const node = id ? ids.get(id) : element();
@@ -55,7 +55,7 @@ function load(name, context) {
   return id => document.getElementById(id);
 }
 
-async function host(t, speechWindow = {}, spotifyContext = {}) {
+async function host(t, speechWindow = {}, spotifyContext = {}, localRelay = false) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, spotifyReady: false, members: [guest] };
   const requests = [], commands = [], audio = [], clipboard = [];
@@ -103,7 +103,9 @@ async function host(t, speechWindow = {}, spotifyContext = {}) {
   });
   await tick();
   assert.equal($('create').disabled, false);
+  if (localRelay) $('endpoint').value = 'ws://127.0.0.1:4051/v2';
   await $('create').onclick();
+  assert.equal(client.options.url, localRelay ? 'ws://127.0.0.1:4051/v2' : 'wss://relay-azar.jimmy-marley.space/v2');
   t.after(() => client.stop());
   // The first guest's first checkbox represents the next action.
   const row = $('members').children[0];
@@ -708,7 +710,7 @@ test('audio stop invalidates late route replies and restoration failure is not r
 });
 
 test('OBS is opt-in, cue is host-only, and pause invalidates the source without replay', async t => {
-  const { $, client, session, requests, clipboard, commands } = await host(t);
+  const { $, client, session, requests, clipboard, commands } = await host(t, {}, {}, true);
   assert.equal($('overlay-active').hidden, true);
   await $('overlay-cue').onclick();
   assert.deepEqual(requests, []);
@@ -765,4 +767,13 @@ test('reconnecting host cannot forward a late guest command despite retained gra
   client.publish();
   client.command('next');
   assert.deepEqual(commands, ['next']);
+});
+
+
+test('default remote relay does not expose the local OBS controls', async t => {
+  const { $, requests } = await host(t);
+  assert.equal($('overlay-settings').hidden, true);
+  assert.equal($('overlay-active').hidden, true);
+  await $('overlay-enable').onclick();
+  assert.deepEqual(requests, []);
 });
