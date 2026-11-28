@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
+from release_candidate import StaleMain, API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
 
 TAG = "v2.0.0"
 
@@ -102,6 +102,49 @@ class CandidateTests(unittest.TestCase):
             self.assertEqual(calls[1].kwargs["asset"], path)
             self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
                                              {"draft": False, "prerelease": True, "make_latest": "false"}))
+
+    def test_stale_main_before_draft_creation_does_not_write(self):
+        with patch("release_candidate.exact_main", side_effect=StaleMain("superseded")), \
+             patch("release_candidate.request") as request:
+            with self.assertRaises(StaleMain):
+                upload_release(PLAN, {}, "Changes")
+            request.assert_not_called()
+
+    def test_stale_main_after_verified_upload_discards_only_own_untagged_draft(self):
+        info = {"size": 7, "sha256": self.sha}
+        assets = {self.setup.name: (self.setup, info)}
+        remote = {"id": 23, "name": self.setup.name, "state": "uploaded",
+                  "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [remote], "name": "Azar Remote 2.0.0", "body": "Changes"}
+        for changed in (None, {**draft, "draft": False}, {**draft, "body": "Edited"},
+                        {**draft, "assets": [{**remote, "id": 24}]}):
+            with self.subTest(changed=changed), \
+                 patch("release_candidate.exact_main", side_effect=[SHA, StaleMain("superseded")]), \
+                 patch("release_candidate.git", return_value=""), \
+                 patch("release_candidate.request", side_effect=[draft, remote, draft, repo, repo,
+                       changed or draft, None]) as request:
+                with self.assertRaisesRegex(ValueError, "superseded" if changed is None else "changed"):
+                    upload_release(PLAN, assets, "Changes")
+                writes = [call.args[:2] for call in request.call_args_list if len(call.args) > 1]
+                self.assertNotIn((API + "/releases/7", "PATCH"), writes)
+                self.assertEqual((API + "/releases/7", "DELETE") in writes, changed is None)
+
+    def test_stale_main_does_not_delete_draft_with_existing_tag(self):
+        info = {"size": 7, "sha256": self.sha}
+        asset = {"id": 23, "name": self.setup.name, "state": "uploaded",
+                 "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [asset]}
+        with patch("release_candidate.exact_main", side_effect=[SHA, StaleMain("superseded")]), \
+             patch("release_candidate.git", side_effect=["", SHA + "\trefs/tags/" + TAG]), \
+             patch("release_candidate.request", side_effect=[draft, asset, draft, repo, repo, draft]) as request:
+            with self.assertRaisesRegex(ValueError, "already has a tag"):
+                upload_release(PLAN, {self.setup.name: (self.setup, info)}, "Changes")
+            self.assertFalse(any(len(call.args) > 1 and call.args[1] in ("DELETE", "PATCH")
+                                 for call in request.call_args_list))
 
     def test_bad_upload_leaves_draft_without_publication(self):
         path = self.setup

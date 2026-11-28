@@ -28,6 +28,10 @@ class NoRelease(ValueError):
     pass
 
 
+class StaleMain(ValueError):
+    pass
+
+
 EXTENSION_TAG = re.compile(r"extension-v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})")
 
 
@@ -46,7 +50,7 @@ def exact_main():
     if os.environ.get("CIRCLE_BRANCH") != "main" or os.environ.get("CIRCLE_SHA1") != head:
         raise ValueError("Candidate requires a main pipeline for its checked-out commit")
     if github("/branches/main")["commit"]["sha"] != head:
-        raise ValueError("Candidate is no longer current main")
+        raise StaleMain("Candidate is no longer current main")
     return head
 
 
@@ -234,6 +238,10 @@ def request(url, method="GET", payload=None, asset=None):
         headers["Content-Type"] = "application/json"
     body = json.dumps(payload).encode() if payload is not None else None
     with opener.open(Request(url, data=body, headers=headers, method=method), timeout=30) as response:
+        if method == "DELETE":
+            if response.status != 204:
+                raise ValueError("Unexpected draft deletion response")
+            return None
         return json.load(response)
 
 
@@ -510,7 +518,27 @@ def reconcile_allocation(data):
     return visible
 
 
+def discard_stale_draft(draft, data):
+    # Only roll back the verified draft created by this invocation, before any publish request.
+    rid = draft["id"]
+    url = API + "/releases/" + str(rid)
+    require_private_repo()
+    current = request(url)
+    if (current.get("id") != rid or current.get("draft") is not True or
+            current.get("prerelease") is not True or current.get("tag_name") != data["tag"] or
+            current.get("target_commitish") != data["sha"] or
+            current.get("name") != draft.get("name") or current.get("body") != draft.get("body") or
+            asset_identity(current) != asset_identity(draft)):
+        raise ValueError("Stale draft changed; reconcile manually")
+    if git("ls-remote", "--tags", "origin", "refs/tags/" + data["tag"]):
+        raise ValueError("Stale draft already has a tag; reconcile manually")
+    request(url, "DELETE")
+    print("Discarded unpublished draft for superseded main:", data["tag"], file=sys.stderr)
+
+
 def upload_release(data, assets, notes, *, extension=False):
+    if exact_main() != data["sha"]:
+        raise ValueError("Release candidate does not match main")
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
@@ -530,14 +558,18 @@ def upload_release(data, assets, notes, *, extension=False):
         raise ValueError("Unexpected draft asset set")
     for asset in remote:
         verify_remote_asset(asset, asset["name"], assets[asset["name"]][1])
-    exact_main()
     # The published tag may be created by GitHub from target_commitish.
     # Do not publish a draft whose target changed.
-    if draft.get("target_commitish") != data["sha"]:
+    if draft.get("id") != rid or draft.get("target_commitish") != data["sha"]:
         raise ValueError("Draft target changed")
     if git("ls-remote", "--tags", "origin", "refs/tags/" + tag):
         raise ValueError("Tag appeared before publication; reconcile manually")
     require_private_repo()
+    try:
+        exact_main()
+    except StaleMain:
+        discard_stale_draft(draft, data)
+        raise
     result = request(API + "/releases/" + str(rid), "PATCH",
                      {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true"})
     if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
