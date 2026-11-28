@@ -6,6 +6,9 @@ namespace azarSkip.UI.Core;
 
 public sealed record KnownUpdatePolicy(string Version, string Minimum, string Policy, long Size, string Sha256)
 {
+    public bool RequiresUpdate(string installed) =>
+        Floor(Minimum).CompareTo(UpdateVersion.Parse(installed)) > 0;
+
     internal static UpdateVersion Floor(string value)
     {
         if (value == "0.0.0") return new UpdateVersion(0, 0, 0, null);

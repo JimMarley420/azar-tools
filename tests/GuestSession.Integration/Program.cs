@@ -58,8 +58,18 @@ try
     using (var stored = JsonDocument.Parse(File.ReadAllText(preferencesPath)))
     {
         var names = stored.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray();
-        Check(names.SequenceEqual(new[] { "AlwaysOnTop", "Language", "Theme" }), "Unexpected persisted fields");
+        Check(names.SequenceEqual(new[] { "AlwaysOnTop", "Language", "RemindAfter", "RemindedUpdate", "SkippedUpdate", "Theme" }), "Unexpected persisted fields");
     }
+    var now = DateTimeOffset.Parse("2026-01-01T12:00:00Z");
+    var dismissed = selected with { SkippedUpdate = "2.4.0", RemindedUpdate = "2.5.0", RemindAfter = now.AddHours(24) };
+    Check(dismissed.TrySave(preferencesPath), "Update preferences could not be saved");
+    var restored = SessionPreferences.Load(preferencesPath, out var loadedDismissals);
+    Check(loadedDismissals && restored.SuppressesUpdate("2.4.0", "optional", now), "Skipped version was not remembered");
+    Check(restored.SuppressesUpdate("2.5.0", "recommended", now.AddHours(23)), "Reminder fired too early");
+    Check(!restored.SuppressesUpdate("2.5.0", "recommended", now.AddHours(24)), "Expired reminder still suppresses update");
+    Check(!restored.SuppressesUpdate("2.6.0", "optional", now) &&
+          !restored.SuppressesUpdate("2.6.0", "recommended", now) &&
+          !restored.SuppressesUpdate("2.5.0", "required", now), "Dismissal affected a new or required update");
     var unpinned = selected with { AlwaysOnTop = false };
     Check(unpinned.TrySave(preferencesPath), "Second preference write failed");
     Check(SessionPreferences.Load(preferencesPath, out var loadedUnpinned) == unpinned && loadedUnpinned, "Updated preferences not persisted");
