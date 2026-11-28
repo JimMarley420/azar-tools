@@ -4,6 +4,12 @@ parameters:
   build-installer:
     type: boolean
     default: false
+  release-candidate:
+    type: boolean
+    default: false
+  publish-prerelease:
+    type: boolean
+    default: false
   full-validation:
     type: boolean
     default: false
@@ -139,13 +145,66 @@ jobs:
           name: Check landing pages, links and branding asset
           command: python3 .circleci/check_website.py
 
+  plan-release-candidate:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/release_candidate.py plan
+      - persist_to_workspace:
+          root: release-workspace
+          paths:
+            - release-plan.json
+            - AzarRemote-Chromium-*.zip
+
+  verify-release-candidate:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - attach_workspace:
+          at: release-workspace
+      - run: python3 .circleci/release_candidate.py verify
+      - store_artifacts:
+          path: release-workspace
+          destination: release-candidate
+
+  publish-private-prerelease:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - attach_workspace:
+          at: release-workspace
+      - run: python3 .circleci/release_candidate.py publish
+
   validate-installer:
+    parameters:
+      candidate:
+        type: boolean
+        default: false
     machine:
       image: windows-server-2022-gui:current
     resource_class: windows.medium
     shell: powershell.exe -ExecutionPolicy Bypass
     steps:
       - checkout
+      - when:
+          condition: << parameters.candidate >>
+          steps:
+            - attach_workspace:
+                at: release-workspace
+            - run:
+                name: Verify candidate plan and version
+                command: |
+                  $ErrorActionPreference = 'Stop'
+                  $Plan = Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json
+                  $Head = (git rev-parse HEAD).Trim()
+                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head -or $Plan.release -ne $true -or $Plan.version -cne '2.0.0' -or $Plan.tag -cne 'v2.0.0') { throw 'Invalid release candidate plan' }
+                  if ((Get-Content Installer/v2-version.txt -Raw).Trim() -cne $Plan.version) { throw 'Version does not match initial release plan' }
       - run:
           name: Install pinned .NET SDK
           command: |
@@ -204,6 +263,21 @@ jobs:
       - store_artifacts:
           path: dist/installer-artifacts
           destination: windows-v2-private
+      - when:
+          condition: << parameters.candidate >>
+          steps:
+            - run:
+                name: Stage validated Windows artifacts
+                command: |
+                  $ErrorActionPreference = 'Stop'
+                  New-Item -ItemType Directory release-workspace/windows | Out-Null
+                  Copy-Item dist/installer-artifacts/*.exe release-workspace/windows
+                  Copy-Item dist/installer-artifacts/*.sha256 release-workspace/windows
+                  Copy-Item dist/installer-artifacts/candidate.json release-workspace/windows
+            - persist_to_workspace:
+                root: release-workspace
+                paths:
+                  - windows
 
 workflows:
   validation:
@@ -214,6 +288,31 @@ workflows:
       - validate-server
       - validate-windows
       - validate-website
+      - plan-release-candidate:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.release-candidate
+          requires:
+            - validate-pr-title
+            - validate-update-label
+            - validate-extension
+            - validate-server
+            - validate-windows
+            - validate-website
+      - validate-installer:
+          name: build-release-candidate
+          candidate: true
+          filters: pipeline.git.branch == "main" and pipeline.parameters.release-candidate
+          requires:
+            - plan-release-candidate
+      - verify-release-candidate:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.release-candidate
+          requires:
+            - build-release-candidate
+      - publish-private-prerelease:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.release-candidate and pipeline.parameters.publish-prerelease
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-prerelease
+          requires:
+            - verify-release-candidate
 
   installer-preview:
     when: << pipeline.parameters.build-installer >>

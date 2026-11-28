@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from release_plan import make_plan, collect_decisions, version, ROLLOUT_BASE
+from release_plan import make_plan, collect_decisions, prerelease_at_merge, version, ROLLOUT_BASE
 from policy import release_decision
 
 SHA = "a" * 40
@@ -72,15 +72,16 @@ class ReleasePlanTests(unittest.TestCase):
               "title": "feat: improve settings", "body": "", "changed_files": 1,
               "labels": [{"name": "update: recommended"}]}
         files = [{"filename": WINDOWS[0]}]
+        events = [{"event": "merged", "commit_id": SHA, "created_at": pr["merged_at"]}]
         with patch("release_plan.git", side_effect=[SHA, ROLLOUT_BASE]), \
              patch("release_plan.subprocess.run"), \
-             patch("release_plan.pages", side_effect=[[pr], files]), \
+             patch("release_plan.pages", side_effect=[[pr], files, events]), \
              patch("release_plan.github", side_effect=[pr, pr]):
-            self.assertEqual(collect_decisions(ROLLOUT_BASE, SHA), [decision(42, 2, "recommended")])
+            self.assertEqual(collect_decisions(ROLLOUT_BASE, SHA), [{**decision(42, 2, "recommended"), "prerelease": False}])
         altered = {**pr, "labels": [{"name": "update: required"}]}
         with patch("release_plan.git", side_effect=[SHA, ROLLOUT_BASE]), \
              patch("release_plan.subprocess.run"), \
-             patch("release_plan.pages", side_effect=[[pr], files]), \
+             patch("release_plan.pages", side_effect=[[pr], files, events]), \
              patch("release_plan.github", side_effect=[pr, altered]):
             with self.assertRaisesRegex(ValueError, "metadata changed"):
                 collect_decisions(ROLLOUT_BASE, SHA)
@@ -90,3 +91,54 @@ class ReleasePlanTests(unittest.TestCase):
     def test_baseline_must_be_on_first_parent_chain(self, run, git):
         with self.assertRaisesRegex(ValueError, "first-parent history"):
             collect_decisions(ROLLOUT_BASE, SHA)
+
+
+class ReleaseChannelTests(unittest.TestCase):
+    merged = "2026-11-28T01:00:00Z"
+    before = "2026-11-28T00:59:59Z"
+    after = "2026-11-28T01:00:01Z"
+    label = "release: prerelease"
+
+    def event(self, event, when, event_id):
+        return {"event": event, "created_at": when, "id": event_id, "label": {"name": self.label}}
+
+    def select(self, events, current=False):
+        pr = {"merged_at": self.merged, "labels": [{"name": self.label}] if current else []}
+        return prerelease_at_merge(pr, SHA, events + [{"event": "merged", "commit_id": SHA, "created_at": self.merged}])
+
+    def test_label_added_before_merge_then_removed_after(self):
+        self.assertTrue(self.select([self.event("labeled", self.before, 1), self.event("unlabeled", self.after, 3)]))
+
+    def test_added_after_merge_does_not_change_stable_route(self):
+        self.assertFalse(self.select([self.event("labeled", self.after, 3)], current=True))
+
+    def test_removed_before_merge(self):
+        self.assertFalse(self.select([self.event("labeled", "2026-11-28T00:59:58Z", 1),
+                                      self.event("unlabeled", self.before, 2)]))
+
+    def test_ambiguous_same_second_never_routes_stable(self):
+        self.assertTrue(self.select([self.event("labeled", self.merged, 2)], current=True))
+        self.assertTrue(self.select([self.event("labeled", self.before, 1), self.event("unlabeled", self.merged, 2)]))
+
+    def test_missing_or_conflicting_history_fails(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.select([], current=True)
+        with self.assertRaisesRegex(ValueError, "merge event"):
+            prerelease_at_merge({"merged_at": self.merged, "labels": []}, SHA, [])
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            self.select([self.event("unlabeled", self.before, 1)])
+        with self.assertRaisesRegex(ValueError, "Unknown historical"):
+            self.select([{**self.event("labeled", self.before, 1), "label": {"name": "release: pre"}}])
+
+    def test_route_is_independent_from_update_policy_and_version_bump(self):
+        base = [decision(1, 1, "required"), decision(2, 2, "optional")]
+        stable = make_plan("2.0.0", "0.0.0", base, SHA)
+        preview = make_plan("2.0.0", "0.0.0", [base[0], {**base[1], "prerelease": True}], SHA)
+        self.assertEqual(stable["channel"], "stable")
+        self.assertEqual(preview["channel"], "prerelease")
+        self.assertEqual((stable["version"], stable["policy"], stable["minimum_supported_version"]),
+                         (preview["version"], preview["policy"], preview["minimum_supported_version"]))
+        no_release = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA)
+        self.assertFalse(no_release["release"])
+        initial = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA, first=True)
+        self.assertEqual(initial["channel"], "stable")

@@ -1,0 +1,123 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from release_candidate import API, UPLOAD, TAG, validated_assets, verify_remote_asset, publish
+
+SHA = "a" * 40
+WORKFLOW = "11111111-1111-4111-8111-111111111111"
+PLAN = {"version": "2.0.0", "tag": "v2.0.0", "release": True, "sha": SHA, "channel": "prerelease"}
+
+
+class CandidateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "windows").mkdir()
+        self.setup = self.root / "windows/AzarRemote-2.0.0-Setup.exe"
+        self.setup.write_bytes(b"fixture")
+        self.sha = hashlib.sha256(b"fixture").hexdigest()
+        self.receipt = {"commit": SHA, "version": "2.0.0", "workflow": WORKFLOW, "job": 123,
+                        "size": 7, "sha256": self.sha, "updateBaseUrl": "https://updates.example/v2/",
+                        "updateKeySha256": "b" * 64}
+        self.save()
+        self.setup.with_suffix(".exe.sha256").write_text(self.sha + "  " + self.setup.name + "\n")
+        (self.root / "release-plan.json").write_text(json.dumps(PLAN))
+        (self.root / "AzarRemote-Chromium-1.14.0.zip").write_bytes(b"zip fixture")
+
+    def save(self):
+        (self.root / "windows/candidate.json").write_text(json.dumps(self.receipt))
+
+    def verify(self, **kwargs):
+        return validated_assets(self.root, PLAN, "1.14.0", WORKFLOW, **kwargs)
+
+    def test_exact_bundle(self):
+        self.assertEqual(len(self.verify(publish=True)), 5)
+
+    def test_wrong_artifact_rejected(self):
+        self.setup.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "receipt"):
+            self.verify()
+
+    def test_wrong_workflow_rejected(self):
+        self.receipt["workflow"] = "22222222-2222-4222-8222-222222222222"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "receipt"):
+            self.verify()
+
+    def test_publish_requires_configured_trust(self):
+        self.receipt["updateKeySha256"] = None
+        self.save()
+        self.assertEqual(len(self.verify()), 5)
+        with self.assertRaisesRegex(ValueError, "update trust"):
+            self.verify(publish=True)
+
+    def test_remote_digest_required(self):
+        info = {"size": 7, "sha256": self.sha}
+        good = {"name": self.setup.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
+        verify_remote_asset(good, self.setup.name, info)
+        with self.assertRaises(ValueError):
+            verify_remote_asset({**good, "digest": None}, self.setup.name, info)
+
+    @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
+    @patch("release_candidate.request", return_value={"full_name": "JimMarley420/azar-tools", "private": False})
+    def test_public_repository_never_publishes(self, request, bundle):
+        with self.assertRaisesRegex(ValueError, "private prereleases"):
+            publish()
+        self.assertEqual(request.call_count, 1)
+
+    @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
+    @patch("release_candidate.request", side_effect=[{"full_name": "JimMarley420/azar-tools", "private": True}, [{"draft": True}]])
+    def test_existing_draft_never_overwritten(self, request, bundle):
+        with self.assertRaisesRegex(ValueError, "draft already exists"):
+            publish()
+        self.assertEqual(request.call_count, 2)
+
+    def test_publish_only_after_verified_upload(self):
+        path = self.setup
+        info = {"size": 7, "sha256": self.sha}
+        assets = {path.name: (path, info)}
+        remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [remote]}
+        responses = [repo, [], draft, remote, draft, repo, {**draft, "draft": False}]
+        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
+             patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.git", return_value=""), \
+             patch("release_candidate.request", side_effect=responses) as request:
+            publish()
+            calls = request.call_args_list
+            self.assertEqual(len(calls), 7)
+            self.assertEqual(calls[2].args[:2], (API + "/releases", "POST"))
+            self.assertEqual(calls[2].args[2]["draft"], True)
+            self.assertEqual(calls[2].args[2]["target_commitish"], SHA)
+            self.assertTrue(calls[3].args[0].startswith(UPLOAD + "7/assets?"))
+            self.assertEqual(calls[3].kwargs["asset"], path)
+            self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
+                                             {"draft": False, "prerelease": True, "make_latest": "false"}))
+
+    def test_bad_upload_leaves_draft_without_publication(self):
+        path = self.setup
+        assets = {path.name: (path, {"size": 7, "sha256": self.sha})}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True}
+        remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + "b" * 64}
+        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
+             patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.request", side_effect=[repo, [], draft, remote]) as request:
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                publish()
+            self.assertEqual(request.call_count, 4)
+            self.assertFalse(any(len(call.args) > 1 and call.args[1] == "PATCH" for call in request.call_args_list))
+
+    @patch("release_candidate.verify_bundle", return_value=({**PLAN, "channel": "stable"}, {}))
+    @patch("release_candidate.request")
+    def test_stable_route_cannot_publish_through_preview_job(self, request, bundle):
+        with self.assertRaisesRegex(ValueError, "Stable publication is not enabled"):
+            publish()
+        request.assert_not_called()
