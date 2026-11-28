@@ -7,7 +7,7 @@
   <a href="https://github.com/JimMarley420/azar-tools/releases/latest"><img alt="Windows release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=v%2A&amp;label=Windows&amp;style=flat-square"></a>
   <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Extension release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=extension-v%2A&amp;label=Extension&amp;style=flat-square"></a>
   <a href="https://relay-azar.jimmy-marley.space/healthz"><img alt="État du relais" src="https://img.shields.io/website?url=https%3A%2F%2Frelay-azar.jimmy-marley.space%2Fhealthz&amp;label=Relais&amp;up_message=op%C3%A9rationnel&amp;down_message=indisponible&amp;up_color=brightgreen&amp;down_color=red&amp;style=flat-square&amp;cacheSeconds=300"></a>
-  <a href="LICENSE.txt"><img alt="Client license" src="https://img.shields.io/badge/clients-Apache--2.0-lightgrey?style=flat-square"></a>
+  <a href="LICENSE.txt"><img alt="Licence" src="https://img.shields.io/badge/licence-AGPL--3.0-lightgrey?style=flat-square"></a>
   <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JimMarley420/azar-tools/total?style=flat-square"></a>
 </p>
 <p align="center">
@@ -76,6 +76,6 @@ Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs
 
 [Compiler depuis les sources](docs/development.md#build-from-source) · [Protocole du relais](server/v2/README.md) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
 
-Le code d’origine de l’application Windows et de l’extension est sous licence [Apache 2.0](LICENSE.txt). Consultez le [périmètre de licence et l’audit](docs/publication-audit.md) pour le relais importé.
+Le code original du projet est sous licence [GNU AGPL v3.0 uniquement](LICENSE.txt). Les licences tierces restent applicables. Le logo original et l’identité visuelle officielle font l’objet de droits distincts : consultez la [notice du projet](PROJECT-NOTICE.txt). Le code source correspondant et les instructions de compilation se trouvent dans le tag de la version distribuée. Pour une licence commerciale alternative, contactez le mainteneur ; un accord avec les titulaires de droits concernés est nécessaire. Les distributions antérieures conservent leurs conditions de licence d’origine.
 
 Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.
