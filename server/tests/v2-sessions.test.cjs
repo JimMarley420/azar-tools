@@ -364,6 +364,44 @@ test('request floods close the connection and invalidate host membership', async
   assert.equal((await guest.request('snapshot')).code, 'not_joined');
 });
 
+test('control frames preserve normal ping payloads and share a bounded rate across ping and pong', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now });
+  const { host, guest, created } = await pair(connect);
+  async function ping(payload) {
+    const response = once(host.ws, 'pong', { signal: AbortSignal.timeout(3000) });
+    host.ws.ping(payload);
+    assert.equal((await response)[0].toString(), payload);
+  }
+  for (let i = 0; i < 10; i++) await ping('normal-' + i);
+  assert.equal((await host.request('snapshot')).type, 'result');
+  now += 1000;
+  for (let i = 0; i < 5; i++) await ping('refill-' + i);
+  for (let i = 0; i < 5; i++) host.ws.pong('unsolicited');
+  // A subsequent application response acts as an ordering barrier.
+  assert.equal((await host.request('snapshot')).type, 'result');
+  const closed = once(host.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  let excessReplies = 0;
+  host.ws.on('pong', () => { excessReplies++; });
+  host.ws.ping('over-budget');
+  assert.equal((await closed)[0], 1008);
+  assert.equal(excessReplies, 0);
+  await guest.next(m => m.type === 'session_closed');
+  assert.equal((await guest.request('snapshot')).code, 'not_joined');
+  const replacement = await connect();
+  assert.equal((await replacement.request('resume', { token: created.resumeToken })).code, 'invalid_resume');
+});
+
+test('unsolicited pong floods also close an unjoined socket', async t => {
+  const connect = await fixture(t, { now: () => 1000 });
+  const client = await connect();
+  const closed = once(client.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  for (let i = 0; i < 11; i++) client.ws.pong('unsolicited');
+  assert.equal((await closed)[0], 1008);
+  const other = await connect();
+  assert.equal((await other.request('create')).type, 'result');
+});
+
 test('expired offline guest cannot resume and does not occupy a slot', async t => {
   let now = 1000;
   const connect = await fixture(t, { now: () => now, resumeTtlMs: 100, maxGuests: 1 });
