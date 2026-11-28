@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target
+from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity
 
 TAG = "v2.0.0"
 
@@ -175,3 +175,13 @@ class CandidateTests(unittest.TestCase):
                    {**draft, "draft": False, "prerelease": False}]) as request:
             upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)})
             self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true"})
+
+
+    def test_promotion_identity_ignores_download_count_but_not_asset_replacement(self):
+        asset = {"id": 23, "name": "preview.json", "state": "uploaded",
+                 "size": 7, "digest": "sha256:" + self.sha, "download_count": 1}
+        release = {"id": 8, "tag_name": TAG, "draft": False, "prerelease": True, "assets": [asset]}
+        downloaded = {**release, "assets": [{**asset, "download_count": 2}]}
+        changed = {**release, "assets": [{**asset, "id": 24}]}
+        self.assertEqual(release_identity(release), release_identity(downloaded))
+        self.assertNotEqual(release_identity(release), release_identity(changed))

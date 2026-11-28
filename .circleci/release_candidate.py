@@ -345,6 +345,19 @@ def promotion_target(releases, tags, numeric):
     return release
 
 
+def asset_identity(release):
+    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset["digest"])
+              for asset in release["assets"]]
+    if len({asset[1] for asset in assets}) != len(assets):
+        raise ValueError("Duplicate asset names")
+    return sorted(assets)
+
+
+def release_identity(release):
+    return (release["id"], release["tag_name"], release["draft"],
+            release["prerelease"], asset_identity(release))
+
+
 def promote_release(target, approved):
     numeric = version(target)
     if not HEX.fullmatch(approved):
@@ -366,7 +379,7 @@ def promote_release(target, approved):
     subprocess.run(["git", "merge-base", "--is-ancestor", signed["source"], head], check=True)
     rid = release["id"]
     original = request(API + "/releases/" + str(rid))
-    if original["draft"] or not original["prerelease"] or original["tag_name"] != release["tag_name"]:
+    if release_identity(original) != release_identity(release):
         raise ValueError("Prerelease changed")
     if any(asset["name"] == "stable.json" for asset in original["assets"]):
         raise ValueError("Existing stable manifest requires manual reconciliation")
@@ -381,17 +394,16 @@ def promote_release(target, approved):
         info = file_digest(stable, 16384)
         exact_main()
         require_private_repo()
-        if (tag_versions() != tags or reconciled_releases() != releases or
-                request(API + "/releases/" + str(rid))["assets"] != original["assets"]):
+        if (tag_versions() != tags or
+                sorted(map(release_identity, reconciled_releases())) != sorted(map(release_identity, releases)) or
+                release_identity(request(API + "/releases/" + str(rid))) != release_identity(original)):
             raise ValueError("Release changed before promotion")
         uploaded = request(UPLOAD + str(rid) + "/assets?name=stable.json", "POST", asset=stable)
         verify_remote_asset(uploaded, "stable.json", info)
         current = request(API + "/releases/" + str(rid))
-        expected = {a["name"]: (a["size"], a["digest"]) for a in original["assets"]}
-        expected["stable.json"] = (info["size"], "sha256:" + info["sha256"])
+        expected = asset_identity(original) + [(uploaded["id"], "stable.json", "uploaded", info["size"], "sha256:" + info["sha256"])]
         if (current["draft"] or not current["prerelease"] or current["tag_name"] != release["tag_name"] or
-                len(current["assets"]) != len(expected) or
-                {a["name"]: (a["size"], a["digest"]) for a in current["assets"]} != expected):
+                asset_identity(current) != sorted(expected)):
             raise ValueError("Release assets changed before promotion")
         exact_main()
         require_private_repo()
