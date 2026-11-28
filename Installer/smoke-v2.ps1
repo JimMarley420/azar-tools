@@ -50,7 +50,10 @@ function Assert-Payload {
         throw 'Installed application does not match the published executable.'
     }
     $LicenseRoot = Join-Path $PSScriptRoot '..\azarSkip.UI\azarSkip.UI\licenses'
-    $Expected = @{'AzarRemote.txt' = (Join-Path $PSScriptRoot '..\LICENSE.txt')}
+    $Expected = @{
+        'AzarRemote.txt' = (Join-Path $PSScriptRoot '..\LICENSE.txt')
+        'PROJECT-NOTICE.txt' = (Join-Path $PSScriptRoot '..\PROJECT-NOTICE.txt')
+    }
     Get-ChildItem -LiteralPath $LicenseRoot -File -Filter '*.txt' | ForEach-Object {
         $Expected.Add($_.Name, $_.FullName)
     }

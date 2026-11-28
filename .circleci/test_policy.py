@@ -12,7 +12,7 @@ class PolicyTests(unittest.TestCase):
                 validate_title(title)
 
     def test_windows_change_requires_exactly_one_manual_label(self):
-        for path in ("azarSkip.UI/azarSkip.UI/Core/AuthenticatedUpdates.cs", "Installer/v2-version.txt", "Installer/build-v2.ps1", "azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj", "LICENSE.txt", "azarSkip.UI/azarSkip.UI/licenses/WPF-UI.txt"):
+        for path in ("azarSkip.UI/azarSkip.UI/Core/AuthenticatedUpdates.cs", "Installer/v2-version.txt", "Installer/build-v2.ps1", "azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj", "LICENSE.txt", "PROJECT-NOTICE.txt", "azarSkip.UI/azarSkip.UI/licenses/WPF-UI.txt"):
             for label in ("update: optional", "update: recommended", "update: required"):
                 validate_update_label([label, "type: bug"], [path])
                 validate_update_label([label, "release: prerelease"], [path])

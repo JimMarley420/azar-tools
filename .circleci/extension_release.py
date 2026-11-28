@@ -153,7 +153,7 @@ def release_notes(previous, head):
         raise ValueError("Extension release history is incomplete")
     changes = []
     for sha in commits:
-        if not git("diff", "--name-only", sha + "^1", sha, "--", "extension/", "tools/package-extension.cjs", "LICENSE.txt"):
+        if not git("diff", "--name-only", sha + "^1", sha, "--", "extension/", "tools/package-extension.cjs", "LICENSE.txt", "PROJECT-NOTICE.txt"):
             continue
         matches = [pr for pr in pages("/commits/" + sha + "/pulls", limit=5) if exact_merged_pr(pr, sha)]
         if len(matches) != 1:
