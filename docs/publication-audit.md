@@ -19,7 +19,7 @@ Status: **blocked — private repository only.**
 | Retained historical server | dotenv 16.6.1 (lockfile) | BSD-2-Clause |
 | Windows | [WPF-UI 3.0.5](https://www.nuget.org/packages/WPF-UI/3.0.5) | MIT |
 
-The license identifiers are metadata, not proof that all distribution notices have been included. Review the resolved NuGet graph, the actual self-contained Windows installer, container base image, third-party assets and their license texts before publication. npm and NuGet audit checks are part of CircleCI; passing them does not establish the absence of all vulnerabilities or satisfy licensing obligations.
+The Windows package includes the project license and six upstream WPF-UI license texts copied from [WPF-UI 3.0.5 at commit 9f73807](https://github.com/lepoco/wpfui/tree/9f73807d15c02024c55a0cc05f9d96ccc860f660). The Segoe notice does not grant font redistribution rights; the upstream source tree contains Fluent System Icons fonts, and the actual package must still be reviewed for any restricted font payload. The installer smoke test compares the installed notices against source. License identifiers and included notices alone do not establish complete distribution compliance. Review the resolved NuGet graph, the actual self-contained Windows installer, container base image, third-party assets and their license texts before publication. npm and NuGet audit checks are part of CircleCI; passing them does not establish the absence of all vulnerabilities or satisfy licensing obligations.
 
 ## Local verification before visibility change
 
