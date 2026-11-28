@@ -8,7 +8,7 @@ Status: **blocked — private repository only.**
 | --- | --- | --- |
 | Historical binary artifacts | Commit `66c0ad1198839f7c56f4e6d3458772b364887c1c` contains five legacy setup executables under `dist/` (approximately 48–49 MB each). They are absent from current HEAD, not from history. | Inspect historical binaries and metadata locally. Prefer a new reviewed source-only public repository if history cannot be safely published. Do not change visibility or rewrite history automatically. |
 | Legacy source in current HEAD and history | `server/server.js`, `server/geo-overlay.html` and manual diagnostics remain in the private source tree. Retired Windows and extension implementations remain in history. The supported start command and Docker image use the v2 relay only. | Keep private; exclude retired server functionality from public source and artifacts pending privacy and consent review. Verify all refs before publication. |
-| Server license | Original private `JimMarley420/azar-tools-server` reports no repository license. The root Apache-2.0 license does not by itself establish authority over imported server code. | Obtain rights-holder confirmation and explicit license scope, including dependencies and branding. |
+| First-party ownership and license | On 2026-11-28, the maintainer confirmed ownership of all original project code, including the imported server, and the original logo. The project READMEs clarify Apache-2.0 coverage. The original private server repository has no declared license. | First-party ownership confirmed by the maintainer; verify third-party notices, resources and distribution conditions separately. No public visibility change is authorized. |
 | Incomplete history verification | Connector inspection covers selected trees and current source, not all refs, unreachable objects, binary contents or old server history. | Complete full local scan and rotate any exposed credentials before publication. |
 
 ## Dependency inventory
@@ -37,7 +37,8 @@ Repeat for the original server repository. Use a trusted installed Gitleaks rele
 ## Release blockers
 
 - [ ] Full history and binary/artifact review completed, any exposed credentials rotated.
-- [ ] Rights and licensing for server, assets and dependencies confirmed.
+- [x] Maintainer confirmation of ownership of original project code, imported relay and original logo.
+- [ ] Third-party asset and dependency redistribution conditions verified.
 - [ ] Public source reviewed to exclude unauthorized legacy functionality and private configuration.
 - [ ] V2 real Windows install/upgrade/uninstall, Chromium browser, relay and end-to-end signed-update tests passed on the exact candidate.
 - [ ] Platform authorization and privacy obligations reviewed.

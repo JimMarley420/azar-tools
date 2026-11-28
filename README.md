@@ -7,7 +7,7 @@
   <a href="https://github.com/JimMarley420/azar-tools/releases/latest"><img alt="Windows release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=v%2A&amp;label=Windows&amp;style=flat-square"></a>
   <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Extension release" src="https://img.shields.io/github/v/release/JimMarley420/azar-tools?filter=extension-v%2A&amp;label=Extension&amp;style=flat-square"></a>
   <a href="https://relay-azar.jimmy-marley.space/healthz"><img alt="Relay server status" src="https://img.shields.io/website?url=https%3A%2F%2Frelay-azar.jimmy-marley.space%2Fhealthz&amp;label=Relay%20server&amp;up_message=healthy&amp;down_message=unavailable&amp;up_color=brightgreen&amp;down_color=red&amp;style=flat-square&amp;cacheSeconds=300"></a>
-  <a href="LICENSE.txt"><img alt="Client license" src="https://img.shields.io/badge/clients-Apache--2.0-lightgrey?style=flat-square"></a>
+  <a href="LICENSE.txt"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-lightgrey?style=flat-square"></a>
   <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JimMarley420/azar-tools/total?style=flat-square"></a>
 </p>
 <p align="center">
@@ -76,6 +76,6 @@ Azar Remote does not collect conversation partners’ IP addresses or locations,
 
 [Build from source](docs/development.md#build-from-source) · [Relay protocol](server/v2/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-The original Windows and browser extension source is licensed under [Apache 2.0](LICENSE.txt). See the [license scope and audit](docs/publication-audit.md) for the imported relay.
+Azar Remote's original source code (Windows application, browser extension, relay and website) and original logo are licensed under [Apache 2.0](LICENSE.txt). Third-party components and resources retain their respective licenses. This license does not grant rights to third-party trademarks.
 
 Independent project, not affiliated with Azar, Spotify or OBS.
