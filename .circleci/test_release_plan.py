@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 from release_plan import make_plan, collect_decisions, prerelease_at_merge, version, ROLLOUT_BASE
 from policy import release_decision
+from history_migration import MERGED_PRS
 
 SHA = "a" * 40
 WINDOWS = ["azarSkip.UI/azarSkip.UI/GuestSessionWindow.xaml"]
@@ -12,6 +13,27 @@ def decision(number, rank, policy):
 
 
 class ReleasePlanTests(unittest.TestCase):
+    def test_rewritten_commit_uses_pinned_original_merge_identity(self):
+        rewritten = "d6dd1a64d1506df68813af18b46256c81ea04324"
+        number, original = MERGED_PRS[rewritten]
+        pr = {"number": number, "state": "closed", "merged_at": "2026-11-28T00:00:00Z",
+              "merge_commit_sha": original,
+              "base": {"ref": "main", "repo": {"full_name": "JimMarley420/azar-tools"}},
+              "title": "ci: public metadata", "body": "", "changed_files": 1, "labels": []}
+        with patch("release_plan.git", side_effect=[rewritten, ROLLOUT_BASE]), \
+             patch("release_plan.subprocess.run"), \
+             patch("release_plan.pages", return_value=[{"filename": ".circleci/check_pr.py"}]) as pages, \
+             patch("release_plan.github", side_effect=[pr, pr]) as github:
+            self.assertEqual(collect_decisions(ROLLOUT_BASE, rewritten),
+                             [{**decision(number, 0, None), "prerelease": False}])
+            pages.assert_called_once_with(f"/pulls/{number}/files")
+            self.assertEqual(github.call_count, 2)
+        with patch("release_plan.git", side_effect=[rewritten, ROLLOUT_BASE]), \
+             patch("release_plan.subprocess.run"), \
+             patch("release_plan.github", return_value={**pr, "merge_commit_sha": SHA}):
+            with self.assertRaisesRegex(ValueError, "Merged PR identity changed"):
+                collect_decisions(ROLLOUT_BASE, rewritten)
+
     def test_semver_and_path_aware_classification(self):
         def pr(title, labels, body=""):
             return {"number": 4, "title": title, "body": body, "labels": [{"name": x} for x in labels]}

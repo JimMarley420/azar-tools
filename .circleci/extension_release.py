@@ -16,7 +16,7 @@ from policy import validate_title
 from release_candidate import (EXTENSION_TAG, StaleMain, exact_main, file_digest, git, manifest_asset,
                                open_asset, reconciled_releases, require_release_repo,
                                release_identity, upload_release, verify_remote_asset, windows_releases)
-from release_plan import exact_merged_pr
+from release_plan import exact_merged_pr, merged_pr_identity
 
 MAX_ZIP = 16 * 1024 * 1024
 PREFIX = "extension-v"
@@ -156,11 +156,9 @@ def release_notes(previous, head):
     for sha in commits:
         if not git("diff", "--name-only", sha + "^1", sha, "--", "extension/", "tools/package-extension.cjs", "LICENSE.txt", "PROJECT-NOTICE.txt"):
             continue
-        matches = [pr for pr in pages("/commits/" + sha + "/pulls", limit=5) if exact_merged_pr(pr, sha)]
-        if len(matches) != 1:
-            raise ValueError("Expected one merged extension PR for " + sha)
-        pr = github("/pulls/" + str(matches[0]["number"]))
-        if not exact_merged_pr(pr, sha):
+        number, original_sha = merged_pr_identity(sha)
+        pr = github("/pulls/" + str(number))
+        if pr["number"] != number or not exact_merged_pr(pr, original_sha):
             raise ValueError("Extension PR identity changed")
         validate_title(pr["title"])
         title = pr["title"].split(": ", 1)[1][:240]

@@ -6,6 +6,7 @@ import subprocess
 
 from check_pr import github, pages, changed_paths, REPO
 from policy import release_decision
+from history_migration import MERGED_PRS
 
 ROLLOUT_BASE = "089f767051f9edc7b1f728ebc858c5c7899e4c7d"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -76,6 +77,15 @@ def exact_merged_pr(pr, sha):
             and pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == REPO)
 
 
+def merged_pr_identity(sha):
+    if sha in MERGED_PRS:
+        return MERGED_PRS[sha]
+    matches = [pr for pr in pages(f"/commits/{sha}/pulls", limit=5) if exact_merged_pr(pr, sha)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one merged main PR for {sha}")
+    return matches[0]["number"], sha
+
+
 PRERELEASE_LABEL = "release: prerelease"
 EVENT_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
@@ -139,18 +149,15 @@ def collect_decisions(base, head):
         raise ValueError("Release baseline is not on the bounded first-parent history")
     decisions = []
     for sha in commits:
-        matches = [pr for pr in pages(f"/commits/{sha}/pulls", limit=5) if exact_merged_pr(pr, sha)]
-        if len(matches) != 1:
-            raise ValueError(f"Expected one merged main PR for {sha}")
-        number = matches[0]["number"]
+        number, original_sha = merged_pr_identity(sha)
         pr = github(f"/pulls/{number}")
-        if pr["number"] != number or not exact_merged_pr(pr, sha):
+        if pr["number"] != number or not exact_merged_pr(pr, original_sha):
             raise ValueError("Merged PR identity changed")
         paths = changed_paths(pages(f"/pulls/{number}/files"), pr["changed_files"])
         decision = release_decision(pr, paths)
-        decision["prerelease"] = bool(decision["rank"]) and prerelease_at_merge(pr, sha, pages(f"/issues/{number}/events"))
+        decision["prerelease"] = bool(decision["rank"]) and prerelease_at_merge(pr, original_sha, pages(f"/issues/{number}/events"))
         current = github(f"/pulls/{number}")
-        if (not exact_merged_pr(current, sha) or current["number"] != number or
+        if (not exact_merged_pr(current, original_sha) or current["number"] != number or
                 current["changed_files"] != pr["changed_files"] or
                 release_decision(current, paths) != {key: value for key, value in decision.items() if key != "prerelease"} or
                 (decision["rank"] and

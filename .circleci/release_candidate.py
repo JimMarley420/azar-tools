@@ -14,6 +14,7 @@ from urllib.request import Request, build_opener
 from urllib.error import HTTPError
 
 from check_pr import API, REPO, NoRedirect, github, pages, changed_paths
+from history_migration import source_matches_tag
 from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version, exact_merged_pr
 from policy import release_decision
 from draft_receipt import marked_body, recoverable_draft
@@ -124,7 +125,7 @@ def verified_release(release, numeric, tags, channel, *, asset=None):
         file.write_bytes(manifest)
         signed = json.loads(subprocess.check_output(
             ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), channel], text=True))
-    if signed["version"] != format_version(numeric) or signed["source"] != tags[numeric]:
+    if signed["version"] != format_version(numeric) or not source_matches_tag(numeric, signed["source"], tags[numeric]):
         raise ValueError("Stable manifest does not match its immutable release tag")
     installer = manifest_asset(release, "AzarRemote-" + signed["version"] + "-Setup.exe")
     if installer["size"] != signed["size"] or installer.get("digest") != "sha256:" + signed["sha256"]:
@@ -159,7 +160,7 @@ def plan_from_releases(head, releases, tags):
     if stable_versions:
         stable = max(stable_versions)
         signed = verified_stable(indexed[stable], stable, tags)
-        base, previous, minimum = signed["source"], signed["version"], signed["minimum_supported_version"]
+        base, previous, minimum = tags[stable], signed["version"], signed["minimum_supported_version"]
     else:
         stable = None
         base, previous, minimum = ROLLOUT_BASE, "2.0.0", "0.0.0"
@@ -488,7 +489,7 @@ def promote_release(target, approved):
     signed = verified_release(release, numeric, tags, "preview")
     if signed["sha256"] != approved:
         raise ValueError("Tester-approved digest does not match prerelease")
-    subprocess.run(["git", "merge-base", "--is-ancestor", signed["source"], head], check=True)
+    subprocess.run(["git", "merge-base", "--is-ancestor", tags[numeric], head], check=True)
     rid = release["id"]
     original = request(API + "/releases/" + str(rid))
     if release_identity(original) != release_identity(release):

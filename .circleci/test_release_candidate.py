@@ -264,6 +264,23 @@ class CandidateTests(unittest.TestCase):
             result = plan_from_releases(SHA, releases, {(2, 0, 0): old})
         self.assertEqual((result["version"], result["channel"]), ("2.0.1", "prerelease"))
 
+    def test_rewritten_stable_tag_keeps_signed_source_but_plans_from_new_commit(self):
+        from history_migration import WINDOWS_TAGS, source_matches_tag
+        numeric = (2, 3, 2)
+        old, rewritten = WINDOWS_TAGS[numeric]
+        self.assertTrue(source_matches_tag(numeric, old, old))
+        self.assertTrue(source_matches_tag(numeric, old, rewritten))
+        self.assertFalse(source_matches_tag((2, 3, 3), old, rewritten))
+        self.assertFalse(source_matches_tag(numeric, old, SHA))
+        self.assertFalse(source_matches_tag(numeric, rewritten, old))
+        signed = {"source": old, "version": "2.3.2", "minimum_supported_version": "2.0.0"}
+        releases = [{"tag_name": "v2.3.2", "draft": False, "prerelease": False}]
+        with patch("release_candidate.verified_stable", return_value=signed), \
+             patch("release_candidate.collect_decisions", return_value=[]) as decisions:
+            with self.assertRaisesRegex(ValueError, "No new Windows"):
+                plan_from_releases(SHA, releases, {numeric: rewritten})
+            decisions.assert_called_once_with(rewritten, SHA)
+
     def test_stable_baseline_and_no_duplicate_release(self):
         old = "b" * 40
         releases = [{"tag_name": "v2.1.0", "draft": False, "prerelease": False}]
