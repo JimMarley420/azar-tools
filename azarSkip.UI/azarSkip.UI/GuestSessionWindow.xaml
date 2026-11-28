@@ -1,33 +1,36 @@
-<Window x:Class="azarSkip.UI.GuestSessionWindow"
+<ui:FluentWindow x:Class="azarSkip.UI.GuestSessionWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  Title="Azar Remote" Icon="azar-skip-logo.ico" Width="740" Height="520"
  MinWidth="640" MinHeight="420" WindowStartupLocation="CenterScreen"
+ ExtendsContentIntoTitleBar="True"
  Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
  FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
- <Window.Resources>
+ <ui:FluentWindow.Resources>
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="Themes/SessionTheme.xaml"/>
    </ResourceDictionary.MergedDictionaries>
   </ResourceDictionary>
- </Window.Resources>
+ </ui:FluentWindow.Resources>
  <Grid>
   <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="*"/>
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
-  <Border Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,6">
+  <ui:TitleBar Grid.Row="0" Title="Azar Remote"/>
+  <Border Grid.Row="1" Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,6">
    <WrapPanel>
     <RadioButton x:Name="SessionNav" Content="{DynamicResource L_session}" Tag="session" GroupName="Navigation" IsChecked="True" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
     <RadioButton x:Name="SettingsNav" Content="{DynamicResource L_settings}" Tag="settings" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
     <RadioButton x:Name="AboutNav" Content="{DynamicResource L_about}" Tag="about" GroupName="Navigation" Style="{StaticResource NavItem}" Click="Navigate_Click"/>
    </WrapPanel>
   </Border>
-  <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,8">
+  <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,8">
    <DockPanel>
     <Button x:Name="CompactButton" DockPanel.Dock="Right" Content="{DynamicResource L_compact}" Click="Compact_Click" Style="{StaticResource QuietButton}" Margin="8,0,0,0"/>
     <DockPanel VerticalAlignment="Center">
@@ -36,7 +39,7 @@
     </DockPanel>
    </DockPanel>
   </Border>
-  <ScrollViewer x:Name="PageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="PageScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <Grid Margin="16,14,16,14">
     <StackPanel x:Name="SessionPage">
      <StackPanel x:Name="JoinPanel" MaxWidth="520" HorizontalAlignment="Stretch">
@@ -96,7 +99,7 @@
          <TextBlock Text="{DynamicResource L_messageTitle}" Style="{StaticResource SectionHeading}"/>
          <TextBlock Text="{DynamicResource L_messageHint}" Style="{StaticResource BodyText}" Margin="0,4,0,8"/>
          <Label Content="{DynamicResource L_messageLabel}" Target="{Binding ElementName=MessageBox}" Foreground="{DynamicResource Ink}" Padding="0,0,0,4"/>
-         <TextBox x:Name="MessageBox" MaxLength="240" Padding="8" MinHeight="32" AutomationProperties.Name="{DynamicResource L_messageLabel}"/>
+         <TextBox x:Name="MessageBox" KeyDown="Message_KeyDown" MaxLength="240" Padding="8" MinHeight="32" AutomationProperties.Name="{DynamicResource L_messageLabel}"/>
          <Button x:Name="SendMessageButton" Content="{DynamicResource L_sendMessage}" Click="SendMessage_Click" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" HorizontalAlignment="Left" IsEnabled="False"/>
         </StackPanel>
        </Border>
@@ -112,7 +115,7 @@
           <Button x:Name="SpotifyPauseButton" Tag="pause" Content="{DynamicResource L_spotifyPause}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="4,0,0,0" MinHeight="34" IsEnabled="False"/>
          </UniformGrid>
          <Label Content="{DynamicResource L_spotifyTrackLabel}" Target="{Binding ElementName=SpotifyTrackBox}" Foreground="{DynamicResource Ink}" Padding="0,12,0,4"/>
-         <TextBox x:Name="SpotifyTrackBox" MaxLength="120" Padding="8" MinHeight="32" AutomationProperties.Name="{DynamicResource L_spotifyTrackLabel}"/>
+         <TextBox x:Name="SpotifyTrackBox" KeyDown="Track_KeyDown" MaxLength="120" Padding="8" MinHeight="32" AutomationProperties.Name="{DynamicResource L_spotifyTrackLabel}"/>
          <Button x:Name="SpotifyTrackButton" Tag="track" Content="{DynamicResource L_spotifyTrackRequest}" Click="SpotifyRequest_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" HorizontalAlignment="Left" IsEnabled="False"/>
         </StackPanel>
        </Border>
@@ -174,7 +177,7 @@
      </StackPanel>
    </Grid>
   </ScrollViewer>
-  <Border Grid.Row="3" Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,8">
+  <Border Grid.Row="4" Background="{DynamicResource RailBrush}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,8">
    <DockPanel>
     <Button x:Name="LeaveButton" DockPanel.Dock="Right" Content="{DynamicResource L_leave}" Click="Leave_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="8,0,0,0"/>
     <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
@@ -182,4 +185,4 @@
    </DockPanel>
   </Border>
  </Grid>
-</Window>
+</ui:FluentWindow>

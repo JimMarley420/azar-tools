@@ -84,7 +84,7 @@ public static class SessionLanguage
         ["prefWrite"] = ("Impossible d’enregistrer les préférences sur cet appareil.", "Could not save preferences on this device."),
         ["legacyError"] = ("Impossible d’ouvrir l’ancienne interface.", "Could not open the legacy interface."),
         ["browserError"] = ("Impossible d’ouvrir le navigateur.", "Could not open the browser."),
-        ["invalidInvitation"] = ("Invitation invalide.", "Invalid invitation."),
+        ["invalidInvitation"] = ("Collez l’invitation complète reçue de votre ami.", "Paste the complete invitation from your friend."),
         ["connectionInterrupted"] = ("Connexion interrompue.", "Connection interrupted."),
         ["relayed"] = ("Commande transmise au relais.", "Command sent to the relay."),
         ["unconfirmed"] = ("Transmission non confirmée. Réessayez manuellement.", "Transmission unconfirmed. Retry manually."),

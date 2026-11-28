@@ -11,7 +11,7 @@ using azarSkip.UI.Core;
 
 namespace azarSkip.UI;
 
-public partial class GuestSessionWindow : Window
+public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 {
     private GuestSessionClient? _client;
     private CancellationTokenSource? _lifetime;
@@ -281,6 +281,20 @@ public partial class GuestSessionWindow : Window
             e.Handled = true;
             Join_Click(sender, e);
         }
+    }
+
+    private void Message_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !SendMessageButton.IsEnabled) return;
+        e.Handled = true;
+        SendMessage_Click(SendMessageButton, e);
+    }
+
+    private void Track_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !SpotifyTrackButton.IsEnabled) return;
+        e.Handled = true;
+        SpotifyRequest_Click(SpotifyTrackButton, e);
     }
 
     private async void Join_Click(object sender, RoutedEventArgs e)
