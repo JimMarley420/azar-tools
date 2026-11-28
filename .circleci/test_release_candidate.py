@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import StaleMain, API, UPLOAD, require_release_repo, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
+from release_candidate import bundled_extension_assets, StaleMain, API, UPLOAD, require_release_repo, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
 
 TAG = "v2.0.0"
 
@@ -106,18 +106,57 @@ class CandidateTests(unittest.TestCase):
 
     def test_authorized_public_publication_keeps_verified_bundle_and_upload_path(self):
         public = {"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"}
+        windows = {"AzarRemote-2.0.0-Setup.exe": (self.setup, {"size": 7, "sha256": self.sha})}
+        extension = {name: (self.root / name, {"size": 7, "sha256": self.sha})
+                     for name in ("AzarRemote-Extension-1.16.2.zip", "AzarRemote-Extension-1.16.2.zip.sha256")}
         with patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": "true"}), \
              patch("release_candidate.verify_bundle", return_value=(PLAN, {})) as bundle, \
              patch("release_candidate.request", return_value=public), \
              patch("release_candidate.reconcile_allocation", return_value=[]) as ledger, \
              patch("release_candidate.release_notes", return_value="Changes"), \
-             patch("release_candidate.signed_assets", return_value={}) as signing, \
+             patch("release_candidate.signed_assets", return_value=windows) as signing, \
+             patch("release_candidate.bundled_extension_assets", return_value=extension) as bundled, \
              patch("release_candidate.upload_release") as upload:
             publish()
             bundle.assert_called_once_with(publish=True)
             ledger.assert_called_once_with(PLAN)
             signing.assert_called_once()
-            upload.assert_called_once_with(PLAN, {}, "Changes")
+            bundled.assert_called_once()
+            upload.assert_called_once_with(PLAN, {**windows, **extension}, "Changes")
+
+    def test_windows_bundle_matches_canonical_extension_bytes_even_without_a_version_bump(self):
+        from extension_release import build_zip, version
+        canonical = self.root / "canonical"
+        canonical.mkdir()
+        text, original = build_zip(canonical)
+        numeric = version(text)
+        remote = [{"name": name, "state": "uploaded", "size": info["size"], "digest": "sha256:" + info["sha256"]}
+                  for name, (_, info) in original.items()]
+        release = {"tag_name": "extension-v" + text, "draft": False, "prerelease": False, "assets": remote}
+        unrelated = {"tag_name": "v2.0.0", "assets": []}
+        with patch("extension_release.remote_tags", return_value={numeric: SHA}), \
+             patch("release_candidate.pages", return_value=[unrelated, release]):
+            for attempt in range(2):
+                root = self.root / str(attempt)
+                root.mkdir()
+                assets = bundled_extension_assets(root)
+                self.assertEqual(set(assets), set(original))
+                for name, (path, info) in assets.items():
+                    self.assertEqual(info, original[name][1])
+                    self.assertEqual(path.read_bytes(), original[name][0].read_bytes())
+        for index, assets in enumerate(([], remote[:1], [{**remote[0], "digest": "sha256:" + "0" * 64}, remote[1]])):
+            root = self.root / ("invalid-" + str(index))
+            root.mkdir()
+            with patch("extension_release.remote_tags", return_value={numeric: SHA}), \
+                 patch("release_candidate.pages", return_value=[{**release, "assets": assets}]):
+                with self.assertRaises(ValueError):
+                    bundled_extension_assets(root)
+        root = self.root / "missing"
+        root.mkdir()
+        with patch("extension_release.remote_tags", return_value={}), \
+             patch("release_candidate.pages", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "Publish the current extension"):
+                bundled_extension_assets(root)
 
     @patch("release_candidate.pages", return_value=[])
     @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
