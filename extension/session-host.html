@@ -14,15 +14,6 @@
 <main class="workspace">
   <div class="intro"><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="hostIntro">Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
   <div class="stack">
-    <section id="guide" class="panel stack" aria-labelledby="guide-title" hidden>
-      <h2 id="guide-title" data-i18n="firstSession">Première session</h2>
-      <ol class="guide-steps">
-        <li data-i18n="hostStep1">Créez une session depuis cet onglet.</li>
-        <li data-i18n="hostStep2">Générez une invitation et partagez-la en privé avec votre ami.</li>
-        <li data-i18n="hostStep3">Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.</li>
-      </ol>
-      <div class="actions"><button id="dismiss-guide" disabled data-i18n="gotIt">Compris</button></div>
-    </section>
     <section class="panel stack" aria-labelledby="setup-title">
       <div class="section-head"><h2 id="setup-title" data-i18n="connection">Connexion</h2><span id="target" class="status" data-i18n="checkingTab">Vérification de l’onglet…</span></div>
       <p id="session-description" data-i18n="createIntro">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
@@ -36,7 +27,6 @@
         <label for="endpoint" data-i18n="serverAddress">Adresse du serveur</label>
         <input id="endpoint" value="ws://127.0.0.1:4051/v2" spellcheck="false" autocomplete="off">
         <small data-i18n="hostRelayHint">Relais local par défaut. Utilisez une adresse WSS pour un serveur distant.</small>
-        <div class="actions"><button id="show-guide" disabled data-i18n="reviewGuide">Revoir le guide de démarrage</button></div>
         <label id="speech-option" hidden><input type="checkbox" id="speech-enabled" disabled> <span data-i18n="speechEnable">Lecture vocale locale</span></label>
         <small id="speech-hint" hidden data-i18n="speechHint">Lecture manuelle des messages privés, avec une voix installée sur votre appareil.</small>
         <details id="overlay-settings" hidden><summary data-i18n="overlayTitle">Overlay OBS</summary><div class="field">
@@ -61,7 +51,6 @@
           <p id="spotify-feedback" role="status"></p>
         </div></details>
       </div></details>
-      <p id="guide-feedback" class="feedback" role="status"></p>
     </section>
     <section id="overlay-active" class="panel stack" hidden aria-labelledby="overlay-title">
       <div class="section-head">

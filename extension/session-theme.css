@@ -71,7 +71,6 @@ details > div { margin-top: 14px; }
   .status::before { background: CanvasText; forced-color-adjust: none; }
 }
 
-.guide-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; color: var(--muted); }
 
 select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; }
 

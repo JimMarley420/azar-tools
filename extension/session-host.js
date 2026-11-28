@@ -803,38 +803,6 @@
       message = errorText(error.message);
     } finally { pauseBusy = false; render(); }
   };
-  const guideKey = 'v2GuideDismissed';
-  function setGuideBusy(value) {
-    $('dismiss-guide').disabled = value;
-    $('show-guide').disabled = value;
-  }
-  async function loadGuide() {
-    setGuideBusy(true);
-    try {
-      const settings = await chrome.storage.local.get(guideKey);
-      $('guide').hidden = settings[guideKey] === true;
-    } catch {
-      $('guide').hidden = false;
-      $('guide-feedback').textContent = t('guideRead');
-    } finally {
-      setGuideBusy(false);
-    }
-  }
-  async function setGuideDismissed(dismissed) {
-    setGuideBusy(true);
-    $('guide').hidden = dismissed;
-    $('guide-feedback').textContent = '';
-    try {
-      await chrome.storage.local.set({ [guideKey]: dismissed });
-    } catch {
-      $('guide-feedback').textContent = t('guideWrite');
-    } finally {
-      setGuideBusy(false);
-    }
-  }
-  $('dismiss-guide').onclick = () => setGuideDismissed(true);
-  $('show-guide').onclick = () => setGuideDismissed(false);
-  loadGuide();
   window.addEventListener('pagehide', () => { disableOverlay(); resetSpotify(); clearPrivateMessage(); closePort(); client?.stop(); });
   clearPrivateMessage();
   render();

@@ -83,14 +83,6 @@ const SessionLanguage = (() => {
     "Hors ligne",
     "Offline"
   ],
-  "firstSession": [
-    "Première session",
-    "First session"
-  ],
-  "gotIt": [
-    "Compris",
-    "Got it"
-  ],
   "yourSession": [
     "Votre session",
     "Your session"
@@ -98,10 +90,6 @@ const SessionLanguage = (() => {
   "start": [
     "Démarrer",
     "Start"
-  ],
-  "reviewGuide": [
-    "Revoir le guide de démarrage",
-    "Review getting started guide"
   ],
   "unreachable": [
     "Serveur injoignable.",
@@ -182,18 +170,6 @@ const SessionLanguage = (() => {
   "hostIntro": [
     "Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.",
     "Choose who can control your Azar tab and which commands they can use."
-  ],
-  "hostStep1": [
-    "Créez une session depuis cet onglet.",
-    "Create a session from this tab."
-  ],
-  "hostStep2": [
-    "Générez une invitation et partagez-la en privé avec votre ami.",
-    "Generate an invitation and share it privately with your friend."
-  ],
-  "hostStep3": [
-    "Autorisez uniquement les commandes souhaitées. Vous pouvez suspendre le contrôle à tout moment.",
-    "Grant only the controls you want to share. You can pause control at any time."
   ],
   "connection": [
     "Connexion",
@@ -370,14 +346,6 @@ const SessionLanguage = (() => {
   "hide": [
     "Masquer",
     "Hide"
-  ],
-  "guideRead": [
-    "Impossible de lire les préférences.",
-    "Could not read preferences."
-  ],
-  "guideWrite": [
-    "Impossible d’enregistrer cette préférence.",
-    "Could not save this preference."
   ],
   "tabSelected": [
     "Onglet Azar sélectionné",

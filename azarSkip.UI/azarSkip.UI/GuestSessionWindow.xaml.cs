@@ -61,7 +61,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         ApplyLanguage();
         PinCheck.IsChecked = _preferences.AlwaysOnTop;
         Topmost = _preferences.AlwaysOnTop;
-        GuidePanel.Visibility = _preferences.GuideDismissed ? Visibility.Collapsed : Visibility.Visible;
         if (!loaded) PreferencesFeedback.Text = L("prefRead");
         SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
         Render(new("idle"));
@@ -196,23 +195,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         Topmost = PinCheck.IsChecked == true;
         _preferences = _preferences with { AlwaysOnTop = Topmost };
         SavePreferences();
-    }
-
-    private void DismissGuide_Click(object sender, RoutedEventArgs e)
-    {
-        GuidePanel.Visibility = Visibility.Collapsed;
-        _preferences = _preferences with { GuideDismissed = true };
-        SavePreferences();
-        if (InvitationBox.IsEnabled) InvitationBox.Focus();
-    }
-
-    private void ShowGuide_Click(object sender, RoutedEventArgs e)
-    {
-        GuidePanel.Visibility = Visibility.Visible;
-        _preferences = _preferences with { GuideDismissed = false };
-        SavePreferences();
-        ShowPage("session");
-        DismissGuideButton.Focus();
     }
 
     private void Legacy_Click(object sender, RoutedEventArgs e)
@@ -456,7 +438,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         if (!showSpotify || !state.CanCommand("spotify_request")) SpotifyTrackBox.Clear();
         var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
-        if (!view.ShowJoin) GuidePanel.Visibility = Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
         ActivePanel.Visibility = view.ShowControls ? Visibility.Visible : Visibility.Collapsed;
         LeaveButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
