@@ -54,7 +54,8 @@ def check_reference(page, tag, reference, pages):
     if tag == "link" and reference in (PUBLIC_SITE, PUBLIC_SITE + "fr/"):
         return
     if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest",
-                     WIKI, WIKI + "/Accueil", AZAR_SITE) and tag == "a":
+                     WIKI, WIKI + "/Accueil", WIKI + "/Installation", WIKI + "/Installation-FR",
+                     WIKI + "/Sessions", WIKI + "/Sessions-FR", WIKI + "/Updates", WIKI + "/Mises-a-jour-FR", AZAR_SITE) and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()

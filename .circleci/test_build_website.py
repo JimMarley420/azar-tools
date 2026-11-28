@@ -51,22 +51,12 @@ class WebsiteTests(unittest.TestCase):
             render(SOURCE, output, entries)
             for relative in ("index.html", "fr/index.html"):
                 html = (output / relative).read_text(encoding="utf-8")
-                self.assertIn("Version 2.3.0", html)
-                self.assertIn("Version 1.16.0", html)
-                hero = html.split('<div class="hero-downloads">', 1)[1].split("</div>", 1)[0]
-                downloads = html.split('<div class="download-grid">', 1)[1].split('<p class="fine-print">', 1)[0]
+                page = Page(output / relative)
                 for entry in entries:
                     package, checksum = entry["assets"]
-                    href = 'href="' + package["browser_download_url"] + '"'
-                    self.assertEqual(hero.count(href), 1)
-                    self.assertEqual(downloads.count(href), 1)
-                    self.assertIn(checksum["browser_download_url"], downloads)
-                    self.assertNotIn(checksum["browser_download_url"], hero)
-                self.assertNotIn('href="#downloads"', hero)
-                self.assertNotIn('href="' + REPO + '/releases"', hero)
-                self.assertNotIn('href="' + REPO + '/releases/latest"', hero)
-                self.assertNotIn("<!-- WINDOWS_ACTION -->", html)
-                self.assertNotIn("<!-- EXTENSION_ACTION -->", html)
+                    self.assertEqual(page.references.count(("a", package["browser_download_url"])), 1)
+                    self.assertEqual(page.references.count(("a", checksum["browser_download_url"])), 1)
+                    self.assertIn(("a", REPO + "/releases/tag/" + entry["tag_name"]), page.references)
                 self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
                 self.assertNotIn("<script>alert(1)</script>", html)
                 self.assertNotIn("secret receipt", html)
