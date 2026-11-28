@@ -22,6 +22,15 @@ parameters:
   run-publisher:
     type: boolean
     default: false
+  preview-only:
+    type: boolean
+    default: false
+  promote-version:
+    type: string
+    default: ""
+  approved-sha256:
+    type: string
+    default: ""
 
 jobs:
   validate-pr-title:
@@ -159,7 +168,7 @@ jobs:
           path: release-workspace
           destination: release-candidate
 
-  publish-private-prerelease:
+  publish-private-release:
     docker:
       - image: cimg/node:22
     resource_class: small
@@ -167,7 +176,23 @@ jobs:
       - checkout
       - attach_workspace:
           at: release-workspace
-      - run: python3 .circleci/release_candidate.py publish
+      - run: |
+          if [ "<< pipeline.parameters.preview-only >>" = "true" ]; then
+            python3 .circleci/release_candidate.py publish-prerelease
+          else
+            python3 .circleci/release_candidate.py publish
+          fi
+
+  promote-private-release:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    environment:
+      PROMOTE_VERSION: << pipeline.parameters.promote-version >>
+      APPROVED_SHA256: << pipeline.parameters.approved-sha256 >>
+    steps:
+      - checkout
+      - run: python3 .circleci/release_candidate.py promote
 
   validate-installer:
     parameters:
@@ -309,12 +334,24 @@ workflows:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
           requires:
             - build-release-candidate
-      - publish-private-prerelease:
+      - publish-private-release:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate and pipeline.parameters.run-publisher
           context: azarremote-release
-          serial-group: << pipeline.project.slug >>/private-prerelease
+          serial-group: << pipeline.project.slug >>/private-release
           requires:
             - verify-release-candidate
+      - approve-promotion:
+          type: approval
+          filters: pipeline.git.branch == "main" and pipeline.parameters.promote-version != ""
+          requires:
+            - validate-applications
+            - validate-update-label
+      - promote-private-release:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.promote-version != ""
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-release
+          requires:
+            - approve-promotion
 
   installer-preview:
     when: << pipeline.parameters.run-standalone-installer >>

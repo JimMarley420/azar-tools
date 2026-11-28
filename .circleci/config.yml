@@ -11,6 +11,15 @@ parameters:
   publish-prerelease:
     type: boolean
     default: false
+  publish-release:
+    type: boolean
+    default: false
+  promote-version:
+    type: string
+    default: ""
+  approved-sha256:
+    type: string
+    default: ""
   full-validation:
     type: boolean
     default: false
@@ -20,6 +29,9 @@ jobs:
     docker:
       - image: cimg/node:22
     resource_class: small
+    environment:
+      PROMOTE_VERSION: << pipeline.parameters.promote-version >>
+      APPROVED_SHA256: << pipeline.parameters.approved-sha256 >>
     steps:
       - checkout
       - run:
@@ -29,7 +41,8 @@ jobs:
               --force << pipeline.parameters.full-validation >> \
               --installer << pipeline.parameters.build-installer >> \
               --candidate << pipeline.parameters.release-candidate >> \
-              --publish << pipeline.parameters.publish-prerelease >>
+              --publish << pipeline.parameters.publish-prerelease >> \
+              --publish-release << pipeline.parameters.publish-release >>
 
 workflows:
   setup-validation:

@@ -90,3 +90,23 @@ class ContinuationScopeTests(unittest.TestCase):
                               ("main", {"installer": True, "candidate": True})):
             with self.assertRaises(ValueError):
                 parameters("sha", branch, **flags)
+
+
+    def test_automatic_only_on_main_with_new_plan(self):
+        from release_candidate import NoRelease
+        with patch("continue_validation.current_plan", return_value={}) as plan:
+            self.assertTrue(parameters("sha", "main", automatic=True)["run-publisher"])
+            self.assertFalse(parameters("sha", "feature", automatic=True)["run-publisher"])
+            plan.assert_called_once()
+        with patch("continue_validation.current_plan", side_effect=NoRelease("no changes")):
+            self.assertFalse(parameters("sha", "main", automatic=True)["run-candidate"])
+
+    def test_manual_promotion_requires_exact_digest(self):
+        flags = {"promote_version": "2.1.0", "approved_sha256": "a" * 64}
+        result = parameters("sha", "main", **flags)
+        self.assertEqual(result["promote-version"], "2.1.0")
+        self.assertFalse(result["run-candidate"])
+        for branch, values in (("feature", flags), ("main", {**flags, "approved_sha256": "bad"}),
+                               ("main", {**flags, "candidate": True})):
+            with self.assertRaises(ValueError):
+                parameters("sha", branch, **values)
