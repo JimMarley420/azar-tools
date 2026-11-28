@@ -57,7 +57,7 @@ def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None)
     version(target_text)
     return {"schema": 1, "sha": sha, "previous": previous, "allocated": format_version(reserved),
             "version": target_text, "tag": "v" + target_text, "release": first or bool(rank),
-            "channel": "prerelease" if any(item.get("prerelease", False) for item in decisions) else "stable",
+            "channel": "prerelease" if any(item["rank"] and item.get("prerelease", False) for item in decisions) else "stable",
             "policy": selected, "minimum_supported_version": format_version(target if selected == "required" else low),
             "decisions": decisions}
 
@@ -143,13 +143,14 @@ def collect_decisions(base, head):
             raise ValueError("Merged PR identity changed")
         paths = changed_paths(pages(f"/pulls/{number}/files"), pr["changed_files"])
         decision = release_decision(pr, paths)
-        decision["prerelease"] = prerelease_at_merge(pr, sha, pages(f"/issues/{number}/events"))
+        decision["prerelease"] = bool(decision["rank"]) and prerelease_at_merge(pr, sha, pages(f"/issues/{number}/events"))
         current = github(f"/pulls/{number}")
         if (not exact_merged_pr(current, sha) or current["number"] != number or
                 current["changed_files"] != pr["changed_files"] or
                 release_decision(current, paths) != {key: value for key, value in decision.items() if key != "prerelease"} or
-                {label["name"] for label in current["labels"] if label["name"].casefold().startswith("release:")} !=
-                {label["name"] for label in pr["labels"] if label["name"].casefold().startswith("release:")} or
+                (decision["rank"] and
+                 {label["name"] for label in current["labels"] if label["name"].casefold().startswith("release:")} !=
+                 {label["name"] for label in pr["labels"] if label["name"].casefold().startswith("release:")}) or
                 current["title"] != pr["title"] or current.get("body") != pr.get("body")):
             raise ValueError("PR metadata changed during planning")
         decisions.append(decision)

@@ -141,4 +141,4 @@ class ReleaseChannelTests(unittest.TestCase):
         no_release = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA)
         self.assertFalse(no_release["release"])
         initial = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA, first=True)
-        self.assertEqual(initial["channel"], "prerelease")
+        self.assertEqual(initial["channel"], "stable")
