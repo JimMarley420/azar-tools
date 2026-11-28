@@ -345,6 +345,19 @@ def promotion_target(releases, tags, numeric):
     return release
 
 
+def select_promotion():
+    """Resolve the signed candidate once, before the approval job is created."""
+    exact_main()
+    releases = list(pages("/releases", limit=20))
+    tags = tag_versions()
+    if not tags:
+        raise ValueError("No prerelease to promote")
+    numeric = max(tags)
+    release = promotion_target(releases, tags, numeric)
+    signed = verified_release(release, numeric, tags, "preview")
+    return format_version(numeric), signed["sha256"]
+
+
 def asset_identity(release):
     assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset["digest"])
               for asset in release["assets"]]

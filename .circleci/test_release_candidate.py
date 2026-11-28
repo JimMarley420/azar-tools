@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity
+from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion
 
 TAG = "v2.0.0"
 
@@ -185,3 +185,18 @@ class CandidateTests(unittest.TestCase):
         changed = {**release, "assets": [{**asset, "id": 24}]}
         self.assertEqual(release_identity(release), release_identity(downloaded))
         self.assertNotEqual(release_identity(release), release_identity(changed))
+
+
+    def test_selection_reads_signed_digest_of_latest_only(self):
+        latest = {"tag_name": "v2.1.0", "draft": False, "prerelease": True}
+        releases = [{"tag_name": TAG, "draft": False, "prerelease": False}, latest]
+        tags = {(2, 0, 0): SHA, (2, 1, 0): "b" * 40}
+        with patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.pages", return_value=releases), \
+             patch("release_candidate.tag_versions", return_value=tags), \
+             patch("release_candidate.verified_release", return_value={"sha256": self.sha}) as verify:
+            self.assertEqual(select_promotion(), ("2.1.0", self.sha))
+            verify.assert_called_once_with(latest, (2, 1, 0), tags, "preview")
+            latest["prerelease"] = False
+            with self.assertRaisesRegex(ValueError, "not a prerelease"):
+                select_promotion()

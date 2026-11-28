@@ -341,6 +341,7 @@ workflows:
           requires:
             - verify-release-candidate
       - approve-promotion:
+          name: approve-promotion-v<< pipeline.parameters.target-promotion-version >>
           type: approval
           filters: pipeline.git.branch == "main" and pipeline.parameters.target-promotion-version != ""
           requires:
@@ -351,7 +352,7 @@ workflows:
           context: azarremote-release
           serial-group: << pipeline.project.slug >>/private-release
           requires:
-            - approve-promotion
+            - approve-promotion-v<< pipeline.parameters.target-promotion-version >>
 
   installer-preview:
     when: << pipeline.parameters.run-standalone-installer >>
