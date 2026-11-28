@@ -106,7 +106,7 @@ function mockApis(t, overrides={}) {
     if(path.endsWith("/workflow/"+wid)) return Response.json(workflow);
     if(path.endsWith("/pipeline/"+pid)) return Response.json(pipeline);
     if(path.endsWith("/workflow/"+wid+"/job")) return Response.json({items:[job,...(overrides.otherJobs||[])],next_page_token:null});
-    if(path.endsWith("/workflow/"+wid+"/rerun")) return Response.json({workflow_id:newWid},{status:202});
+    if(path.endsWith("/workflow/"+wid+"/rerun")) return overrides.postFailure ? new Response("unavailable",{status:502}) : Response.json({workflow_id:newWid},{status:202});
     if(path.endsWith("/workflow/"+newWid)) return Response.json({id:newWid,status:"running"});
     throw Error("Unexpected API request "+path);
   });
@@ -168,4 +168,62 @@ test("closed or superseded PR is never rerun", async t=>{
   await q.run();
   assert.equal(q.state().dirty,false);
   assert.equal(calls.filter(x=>x.options.method==="POST").length,0);
+});
+
+test("reject unrelated repository and non-CircleCI status URL without submitting", async t=>{
+  const calls=mockApis(t,{vcs:{target_repository_url:"https://github.com/other/repo"}});
+  await assert.rejects(policyCandidate(policyEnv,pr,sha),/does not match/);
+  assert.equal(calls.filter(x=>x.options.method==="POST").length,0);
+});
+
+test("untrusted status target never receives a CircleCI request",async t=>{
+  const calls=mockApis(t,{combined:{statuses:[{context:"ci/circleci: validate-update-label",target_url:"https://evil.example/workflow/"+wid+"/job/"+jid}]}});
+  await assert.rejects(policyCandidate(policyEnv,pr,sha),/Unexpected policy status URL/);
+  assert.equal(calls.length,1);
+  assert.ok(calls[0].url.startsWith("https://api.github.com/"));
+});
+
+test("ambiguous POST failure does not fall back or automatically resubmit",async t=>{
+  const calls=mockApis(t,{postFailure:true});
+  const q=queue();
+  await q.enqueue(delivery);
+  await q.run();
+  assert.equal(q.state().submitting,true);
+  assert.equal(q.state().dirty,false);
+  await q.enqueue("66666666-6666-4666-8666-666666666666");
+  await q.run();
+  assert.equal(calls.filter(x=>x.options.method==="POST").length,1);
+});
+
+test("a later label change waits for completed rerun and uses its fresh job ID",async t=>{
+  const calls=[];
+  const secondJob="88888888-8888-4888-8888-888888888888";
+  const finalWorkflow="99999999-9999-4999-8999-999999999999";
+  const slug="gh/JimMarley420/azar-tools";
+  let posted=0;
+  t.mock.method(globalThis,"fetch",async (url,options)=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith("/pulls/5")) return Response.json(pr);
+    if(path.endsWith("/status")) return Response.json({sha,statuses:[{context:"ci/circleci: validate-update-label",target_url:"https://app.circleci.com/workflow/"+(posted?newWid:wid)+"/job/"+(posted?secondJob:jid)}]});
+    if(path.endsWith("/pipeline/"+pid)) return Response.json({id:pid,project_slug:slug,vcs:{origin_repository_url:"https://github.com/JimMarley420/azar-tools",target_repository_url:"https://github.com/JimMarley420/azar-tools",revision:sha,branch:"fix/test"}});
+    for(const [workflow,job] of [[wid,jid],[newWid,secondJob]]) {
+      if(path.endsWith("/workflow/"+workflow)) return Response.json({id:workflow,name:"validation",pipeline_id:pid,project_slug:slug,status:"success"});
+      if(path.endsWith("/workflow/"+workflow+"/job")) return Response.json({items:[{id:job,name:"validate-update-label",type:"build",project_slug:slug,status:"success",dependencies:[]}],next_page_token:null});
+      if(path.endsWith("/workflow/"+workflow+"/rerun")) {
+        calls.push([workflow,JSON.parse(options.body)]);
+        posted++;
+        return Response.json({workflow_id:posted===1?newWid:finalWorkflow},{status:202});
+      }
+    }
+    throw Error("Unexpected API request "+path);
+  });
+  const q=queue();
+  await q.enqueue(delivery);
+  await q.run();
+  await q.enqueue("66666666-6666-4666-8666-666666666666");
+  await q.run();
+  assert.equal(calls.length,1);
+  await q.run();
+  assert.deepEqual(calls,[[wid,{jobs:[jid],enable_ssh:false,sparse_tree:true}],[newWid,{jobs:[secondJob],enable_ssh:false,sparse_tree:true}]]);
+  assert.equal(q.state().dirty,false);
 });

@@ -120,14 +120,24 @@ async function enqueuePolicy(p, request, env) {
     body: JSON.stringify({number, sha, delivery})});
 }
 
+class RetryableRead extends Error {}
+
 async function circle(env, path, body) {
-  const response = await fetch("https://circleci.com/api/v2" + path, {
+  let response;
+  try { response = await fetch("https://circleci.com/api/v2" + path, {
     method: body ? "POST" : "GET", redirect:"manual",
     signal: AbortSignal.timeout(3000),
     headers: {"Circle-Token":env.CIRCLECI_TOKEN, "Content-Type":"application/json", Accept:"application/json"},
     ...(body ? {body: JSON.stringify(body)} : {})
   });
-  if (!response.ok) throw new Error("CircleCI request failed (" + response.status + ")");
+  } catch (error) {
+    if (!body) throw new RetryableRead("CircleCI read interrupted");
+    throw error;
+  }
+  if (!response.ok) {
+    if (!body && response.status >= 500) throw new RetryableRead("CircleCI temporarily unavailable");
+    throw new Error("CircleCI request failed (" + response.status + ")");
+  }
   return response.json();
 }
 
@@ -173,7 +183,11 @@ export class PolicyReruns {
     return this.ctx.blockConcurrencyWhile(async () => {
       const event = await request.json();
       let state = await this.storage.get("state");
-      if (state?.deliveries.includes(event.delivery)) return Response.json({queued:false, duplicate:true});
+      if (state?.deliveries.includes(event.delivery)) {
+        if (state.dirty && await this.storage.getAlarm() === null)
+          await this.storage.setAlarm(Date.now() + 5000);
+        return Response.json({queued:false, duplicate:true});
+      }
       if (!state) state = {number:event.number, sha:event.sha, deliveries:[]};
       if (state.number !== event.number || state.sha !== event.sha) return new Response("Queue identity mismatch", {status:400});
       state.deliveries = [...state.deliveries.slice(-31), event.delivery];
@@ -230,6 +244,10 @@ export class PolicyReruns {
         await this.storage.put("state", state);
         console.log("Queued update policy rerun", state.number, state.sha, state.inFlight);
       } catch (error) {
+        if (error instanceof RetryableRead && !state.submitting && Date.now() < state.deadline) {
+          await this.storage.setAlarm(Date.now() + POLL_MS + Math.floor(Math.random() * POLL_MS));
+          return;
+        }
         // Never silently fall back to a full pipeline or fabricate a commit status.
         state.dirty = false;
         await this.storage.put("state", state);
