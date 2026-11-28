@@ -186,12 +186,6 @@
           <TextBlock Text="{DynamicResource L_relayHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,8,0,0"/>
          </StackPanel>
         </Expander>
-        <StackPanel x:Name="LegacySettings">
-         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,16,0,14"/>
-         <TextBlock Text="{DynamicResource L_legacy}" FontWeight="SemiBold"/>
-         <TextBlock Text="{DynamicResource L_legacyHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,5,0,12"/>
-         <Button x:Name="LegacyButton" Content="{DynamicResource L_openLegacy}" Style="{StaticResource SecondaryButton}" Click="Legacy_Click" HorizontalAlignment="Left"/>
-        </StackPanel>
        </StackPanel>
       </Border>
      </StackPanel>
@@ -210,7 +204,7 @@
         <Button Content="{DynamicResource L_repo}" Style="{StaticResource SecondaryButton}" Click="Repository_Click" Margin="0,16,0,0" HorizontalAlignment="Left"/>
        </StackPanel>
       </Border>
-      <StackPanel x:Name="UpdatePanel" Visibility="Collapsed" Margin="0,22,0,0">
+      <StackPanel x:Name="UpdatePanel" Margin="0,22,0,0">
        <TextBlock Text="{DynamicResource L_updates}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
        <Border Style="{StaticResource SectionSurface}" Padding="16">
         <StackPanel>
