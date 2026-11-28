@@ -106,9 +106,10 @@ select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); backg
 .guests-panel .permissions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .guests-panel .permissions label { align-items: flex-start; }
 .guests-panel input[type=checkbox] { flex: none; margin-top: 2px; }
-.module-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.module-grid { display: grid; gap: 16px; align-items: start; }
+.module-grid:has(.module-results > section:not([hidden]), .module-results > .feedback:not([hidden]):not(:empty)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .module-results { min-width: 0; }
-.module-results:has(> :not([hidden]):not(:empty)) { align-content: start; }
+.module-results:not(:has(> section:not([hidden]), > .feedback:not([hidden]):not(:empty))) { display: none; }
 .settings-panel details > summary { padding-block: 3px; }
 .settings-panel details > .field { gap: 10px; }
 .settings-panel #speech-option { display: flex; gap: 8px; align-items: center; }
@@ -123,7 +124,7 @@ select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); backg
 .launcher-language { border-top: 1px solid var(--line); padding-top: 14px; }
 #language-feedback:empty { display: none; }
 @media (max-width: 740px) {
-  .session-controls, .module-grid { grid-template-columns: minmax(0, 1fr); }
+  .session-controls, .module-grid:has(.module-results > section:not([hidden]), .module-results > .feedback:not([hidden]):not(:empty)) { grid-template-columns: minmax(0, 1fr); }
   .host .workspace { padding: 24px 16px; }
 }
 @media (max-width: 420px) {
