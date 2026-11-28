@@ -21,6 +21,12 @@ parameters:
   full-validation:
     type: boolean
     default: false
+  renew-manifests:
+    type: boolean
+    default: false
+  run-manifest-renewal:
+    type: boolean
+    default: false
   scope-extension:
     type: boolean
     default: true
@@ -228,6 +234,14 @@ jobs:
       - checkout
       - run: python3 .circleci/extension_release.py
 
+  renew-update-manifests:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/renew_manifests.py
+
   promote-private-release:
     docker:
       - image: cimg/node:22
@@ -352,7 +366,15 @@ jobs:
                   - windows
 
 workflows:
+  manifest-renewal:
+    when: << pipeline.parameters.run-manifest-renewal >>
+    jobs:
+      - renew-update-manifests:
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-release
   validation:
+    when:
+      not: << pipeline.parameters.run-manifest-renewal >>
     jobs:
       - validate-pr-title
       - validate-update-label

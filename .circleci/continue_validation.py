@@ -14,7 +14,12 @@ from release_plan import version
 
 
 def parameters(sha, branch, *, force=False, installer=False, candidate=False, publish=False,
-               publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False):
+               publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False,
+               renew_manifests=False):
+    if renew_manifests:
+        if branch != "main" or not automatic or any((force, installer, candidate, publish, publish_release, promote_prerelease)):
+            raise ValueError("Manifest renewal requires enabled main publication without other trigger flags")
+        return {"run-manifest-renewal": True}
     if publish_release and (not candidate or publish):
         raise ValueError("publish-release requires release-candidate and excludes publish-prerelease")
     extension_publish = automatic and branch == "main" and not (installer or candidate or promote_prerelease)
@@ -71,7 +76,7 @@ def continue_pipeline(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("force", "installer", "candidate", "publish", "publish-release", "promote-prerelease"):
+    for option in ("force", "installer", "candidate", "publish", "publish-release", "promote-prerelease", "renew-manifests"):
         parser.add_argument("--" + option, choices=("true", "false"), default="false")
     args = parser.parse_args()
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()

@@ -67,7 +67,7 @@ Manifests expire after three days. Renew the last approved stable version with t
 node tools/sign-preview.cjs renew /artifacts/AzarRemote-2.0.0-Setup.exe /offline/private-key.pem /ledger/stable.json /artifacts/stable-renewed.json
 ```
 
-Keep the signed manifests and artifacts. Manifest renewal on GitHub is not yet automated; do not allow an expired release manifest to remain the active update source.
+Keep the signed manifests and artifacts. The `renew-manifests: true` main pipeline renews the newest stable manifest and, when newer, the newest prerelease manifest with less than 48 hours of validity remaining. Configure a daily CircleCI schedule trigger on `main` using that Boolean parameter, with the existing restricted publishing context. The workflow uses the shared release serial group, verifies the signed ledger and exact installer bytes, uploads and verifies a staged manifest, renames the previous asset to a backup, installs the staged manifest, then removes the backup. An interrupted rename is recovered by the next renewal. Asset renaming is not atomic: clients may temporarily be unable to retrieve the manifest during replacement; neither the installer nor its version, source, digest, policy or minimum supported version changes. Monitor renewal failures; no new installer or release is created.
 
 ## Incident / rollback
 

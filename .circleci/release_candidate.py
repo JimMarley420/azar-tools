@@ -109,8 +109,14 @@ def download_manifest(asset):
     return data
 
 
-def verified_release(release, numeric, tags, channel):
-    manifest = download_manifest(manifest_asset(release, channel + ".json"))
+def verified_release(release, numeric, tags, channel, *, asset=None):
+    if asset is None:
+        name = channel + ".json"
+        # Renewal keeps a verified previous manifest until the replacement is visible.
+        if not any(item["name"] == name for item in release["assets"]):
+            name = channel + "-previous.json"
+        asset = manifest_asset(release, name)
+    manifest = download_manifest(asset)
     with tempfile.TemporaryDirectory() as directory:
         file = Path(directory) / (channel + ".json")
         file.write_bytes(manifest)
@@ -248,7 +254,7 @@ def request(url, method="GET", payload=None, asset=None):
     with opener.open(Request(url, data=body, headers=headers, method=method), timeout=30) as response:
         if method == "DELETE":
             if response.status != 204:
-                raise ValueError("Unexpected draft deletion response")
+                raise ValueError("Unexpected deletion response")
             return None
         return json.load(response)
 
