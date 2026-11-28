@@ -211,7 +211,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         return update.Version.CompareTo(_current) > 0 ? update : null;
     }
 
-    public async Task DownloadAsync(VerifiedUpdate update, string destination, CancellationToken cancellationToken = default)
+    public async Task DownloadAsync(VerifiedUpdate update, string destination, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         if (!ReferenceEquals(update.Owner, this) || update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
             throw new InvalidDataException("Update is no longer eligible.");
@@ -236,6 +236,8 @@ public sealed class AuthenticatedUpdates : IDisposable
                 await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
                 var chunk = new byte[81920];
                 long received = 0;
+                int reported = 0;
+                progress?.Report(0);
                 int count;
                 while ((count = await input.ReadAsync(chunk, deadline.Token)) != 0)
                 {
@@ -243,6 +245,12 @@ public sealed class AuthenticatedUpdates : IDisposable
                     if (received > update.Size) throw new InvalidDataException("Installer too large.");
                     hash.AppendData(chunk, 0, count);
                     await file.WriteAsync(chunk.AsMemory(0, count), deadline.Token);
+                    int percent = (int)Math.Min(99, received * 100 / update.Size);
+                    if (percent > reported)
+                    {
+                        reported = percent;
+                        progress?.Report(percent);
+                    }
                 }
                 if (received != update.Size ||
                     !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(update.Sha256)))
@@ -254,6 +262,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             _policyStore?.AssertCurrent(update.Channel, update.Snapshot);
             File.Move(temporary, fullPath, overwrite: false);
             created = false;
+            progress?.Report(100);
         }
         finally
         {
