@@ -137,7 +137,7 @@ class ContinuationScopeTests(unittest.TestCase):
     def test_windows_publication_waits_for_extension_job(self):
         config = Path(__file__).with_name("continue.yml").read_text(encoding="utf-8")
         workflow = config.split("\nworkflows:", 1)[1]
-        publish = workflow.split("      - publish-private-release:", 1)[1].split("      - ", 1)[0]
+        publish = workflow.split("      - publish-private-release:", 1)[1].split("\n      - ", 1)[0]
         self.assertIn("            - verify-release-candidate", publish)
         self.assertIn("            - publish-extension", publish)
 
