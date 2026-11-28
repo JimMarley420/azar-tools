@@ -15,6 +15,7 @@
   <meta property="og:url" content="https://jimmarley420.github.io/azar-tools/">
   <meta property="og:image" content="https://jimmarley420.github.io/azar-tools/assets/logo.png">
   <link rel="icon" href="assets/logo.png">
+  <script src="assets/theme.js"></script>
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
@@ -27,6 +28,7 @@
         <a href="https://github.com/JimMarley420/azar-tools/wiki">Wiki</a>
         <a class="source-nav" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
         <a class="language" href="fr/index.html" hreflang="fr" lang="fr" aria-label="Français">FR</a>
+        <button class="theme-toggle" type="button" hidden data-light="Switch to light mode" data-dark="Switch to dark mode"></button>
       </nav>
     </div>
   </header>
@@ -92,6 +94,33 @@
         <a href="https://github.com/JimMarley420/azar-tools/wiki/Sessions">Guest permissions and session controls</a>
         <a href="https://github.com/JimMarley420/azar-tools/wiki/Updates">Updating the app and extension</a>
       </div>
+    </section>
+
+    <section class="wrap screenshots" id="screenshots" aria-labelledby="screens-title">
+      <h2 id="screens-title">Inside a session</h2>
+      <div class="screen-grid">
+          <figure>
+            <a href="assets/screenshots/host-session.png"><img src="assets/screenshots/host-session.png" width="1101" height="861" loading="lazy" alt="The host can allow Skip, Start and End for each guest."></a>
+            <figcaption>Browser · Guest permissions</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/screenshots/guest-session.png"><img src="assets/screenshots/guest-session.png" width="877" height="613" loading="lazy" alt="Skip, Start and End are available in the connected guest’s window."></a>
+            <figcaption>Windows · Session controls</figcaption>
+          </figure>
+      </div>
+      <details>
+        <summary>See the invitation screens</summary>
+        <div class="screen-grid">
+          <figure>
+            <a href="assets/screenshots/host-popup.png"><img src="assets/screenshots/host-popup.png" width="351" height="385" loading="lazy" alt="Extension popup with the Azar tab selected."></a>
+            <figcaption>Browser · Open the session</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/screenshots/guest-join.png"><img src="assets/screenshots/guest-join.png" width="868" height="610" loading="lazy" alt="Invitation field in the Windows app before joining."></a>
+            <figcaption>Windows · Enter an invitation</figcaption>
+          </figure>
+        </div>
+      </details>
     </section>
 
     <section class="wrap releases" id="changelog" aria-labelledby="history-title">
