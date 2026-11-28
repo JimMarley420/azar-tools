@@ -43,6 +43,7 @@ Repeat for the original server repository. Use a trusted installed Gitleaks rele
 - [ ] Public source reviewed to exclude unauthorized legacy functionality and private configuration.
 - [ ] V2 real Windows install/upgrade/uninstall, Chromium browser, relay and end-to-end signed-update tests passed on the exact candidate.
 - [ ] Platform authorization and privacy obligations reviewed.
+- [ ] Public contribution CI verified on an external PR without secrets; trusted main/release credentials and merge checks isolated from untrusted code.
 - [ ] Maintainer explicitly approves public source and distribution.
 
 A source-only public repository is a proposed safer option, not a created or published repository. Keep the original repository and production service private. No public release is authorized by passing CI.

@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 from policy import validate_title, validate_update_label
 
 REPO = "JimMarley420/azar-tools"
@@ -18,14 +18,16 @@ class NoRedirect(HTTPRedirectHandler):
 
 def github(path):
     token = os.environ.get("PR_METADATA_TOKEN")
-    if not token:
-        raise ValueError("Configure read-only PR_METADATA_TOKEN in CircleCI")
-    request = Request(API + path, headers={
-        "Authorization": "Bearer " + token,
+    headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "AzarRemote-pr-validation",
         "X-GitHub-Api-Version": "2022-11-28",
-    })
+    }
+    # Public metadata does not require a credential. Private repositories
+    # still require the read-only token; API errors must fail closed.
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = Request(API + path, headers=headers)
     with build_opener(NoRedirect).open(request, timeout=20) as response:
         return json.load(response)
 
