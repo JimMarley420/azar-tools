@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import validated_assets, verify_remote_asset, publish
+from release_candidate import API, UPLOAD, TAG, validated_assets, verify_remote_asset, publish
 
 SHA = "a" * 40
 WORKFLOW = "11111111-1111-4111-8111-111111111111"
@@ -76,3 +76,41 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "draft already exists"):
             publish()
         self.assertEqual(request.call_count, 2)
+
+    def test_publish_only_after_verified_upload(self):
+        path = self.setup
+        info = {"size": 7, "sha256": self.sha}
+        assets = {path.name: (path, info)}
+        remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [remote]}
+        responses = [repo, [], draft, remote, draft, repo, {**draft, "draft": False}]
+        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
+             patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.git", return_value=""), \
+             patch("release_candidate.request", side_effect=responses) as request:
+            publish()
+            calls = request.call_args_list
+            self.assertEqual(len(calls), 7)
+            self.assertEqual(calls[2].args[:2], (API + "/releases", "POST"))
+            self.assertEqual(calls[2].args[2]["draft"], True)
+            self.assertEqual(calls[2].args[2]["target_commitish"], SHA)
+            self.assertTrue(calls[3].args[0].startswith(UPLOAD + "7/assets?"))
+            self.assertEqual(calls[3].kwargs["asset"], path)
+            self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
+                                             {"draft": False, "prerelease": True, "make_latest": "false"}))
+
+    def test_bad_upload_leaves_draft_without_publication(self):
+        path = self.setup
+        assets = {path.name: (path, {"size": 7, "sha256": self.sha})}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True}
+        remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + "b" * 64}
+        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
+             patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.request", side_effect=[repo, [], draft, remote]) as request:
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                publish()
+            self.assertEqual(request.call_count, 4)
+            self.assertFalse(any(len(call.args) > 1 and call.args[1] == "PATCH" for call in request.call_args_list))

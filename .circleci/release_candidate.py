@@ -4,13 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 
 from check_pr import API, REPO, NoRedirect, github, pages
-from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version
+from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan
 
 ROOT = Path("release-workspace")
 TAG = "v2.0.0"
@@ -38,18 +39,17 @@ def first_release_available():
 
 def current_plan():
     head = exact_main()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
     first_release_available()
     return make_plan("2.0.0", "0.0.0", collect_decisions(ROLLOUT_BASE, head), head, first=True)
 
 
 def plan():
-    if git("rev-parse", "--is-shallow-repository") == "true":
-        subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
     data = current_plan()
     ROOT.mkdir(exist_ok=False)
     (ROOT / "release-plan.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     subprocess.run(["node", "tools/package-extension.cjs"], check=True)
-    import shutil
     ext = extension_version()
     shutil.make_archive(str(ROOT / ("AzarRemote-Chromium-" + ext)), "zip", "dist/extension-v2")
 
@@ -70,8 +70,17 @@ def read_json(path):
 def file_digest(path, maximum=MAX_INSTALLER):
     if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size <= maximum:
         raise ValueError("Missing or oversized candidate asset: " + path.name)
+    digest = hashlib.sha256()
+    size = 0
     with path.open("rb") as stream:
-        return {"size": path.stat().st_size, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(chunk)
+            if size > maximum:
+                raise ValueError("Candidate asset exceeded size limit")
+            digest.update(chunk)
+    if size != path.stat().st_size:
+        raise ValueError("Candidate asset changed during hashing")
+    return {"size": size, "sha256": digest.hexdigest()}
 
 
 def validated_assets(root, data, ext, workflow, *, publish=False):
@@ -165,6 +174,8 @@ def publish():
         raise ValueError("Draft target changed")
     if git("ls-remote", "--tags", "origin", "refs/tags/" + TAG):
         raise ValueError("Tag appeared before publication; reconcile manually")
+    if request(API).get("private") is not True:
+        raise ValueError("Repository visibility changed during upload")
     result = request(API + "/releases/" + str(rid), "PATCH",
                      {"draft": False, "prerelease": True, "make_latest": "false"})
     if result.get("draft") is not False or result.get("prerelease") is not True or result.get("tag_name") != TAG:
