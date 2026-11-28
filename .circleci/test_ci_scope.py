@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 from ci_scope import ALL, APPLICATION, lanes, select, pr_scope
+from continue_validation import parameters
 from check_pr import REPO
 
 
@@ -54,3 +55,38 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(select("sha", "feature"), ALL)
         with patch("ci_scope.pages", side_effect=[[pr], []]), patch("ci_scope.github", return_value=pr):
             self.assertEqual(select("sha", "feature"), ALL)
+
+
+class ContinuationScopeTests(unittest.TestCase):
+    def test_documentation_excludes_every_application_executor(self):
+        with patch("ci_scope.pr_scope", return_value=frozenset()):
+            result = parameters("sha", "feature")
+        self.assertEqual({k for k, v in result.items() if v}, set())
+
+    def test_selected_application_lanes_are_forwarded(self):
+        with patch("ci_scope.pr_scope", return_value={"server", "windows"}):
+            result = parameters("sha", "feature")
+        self.assertEqual({k for k, v in result.items() if v}, {"scope-server", "scope-windows"})
+
+    def test_main_and_explicit_builds_keep_full_validation(self):
+        for branch, flags in (("main", {}), ("feature", {"force": True}),
+                              ("feature", {"installer": True}), ("main", {"candidate": True, "publish": True})):
+            with patch("ci_scope.pr_scope") as scope:
+                result = parameters("sha", branch, **flags)
+                scope.assert_not_called()
+                self.assertTrue(all(result["scope-" + lane] for lane in ALL))
+                self.assertEqual(result["run-standalone-installer"], flags.get("installer", False))
+                self.assertEqual(result["run-candidate"], flags.get("candidate", False))
+                self.assertEqual(result["run-publisher"], flags.get("publish", False))
+
+    def test_ambiguous_scope_keeps_every_lane(self):
+        with patch("ci_scope.pr_scope", side_effect=ValueError("incomplete metadata")):
+            result = parameters("sha", "feature")
+        self.assertTrue(all(result["scope-" + lane] for lane in ALL))
+
+    def test_invalid_publication_or_duplicate_installer_requests_rejected(self):
+        for branch, flags in (("feature", {"candidate": True}),
+                              ("main", {"publish": True}),
+                              ("main", {"installer": True, "candidate": True})):
+            with self.assertRaises(ValueError):
+                parameters("sha", branch, **flags)

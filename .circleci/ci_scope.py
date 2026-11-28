@@ -1,7 +1,4 @@
 """Conservative PR validation scope. Uncertain scope always runs the full suite."""
-import argparse
-import os
-import subprocess
 import sys
 from check_pr import github, pages, matching_prs, changed_paths
 
@@ -66,14 +63,3 @@ def select(sha, branch, force=False):
         print(f"Scope unavailable ({type(error).__name__}); running full validation.", file=sys.stderr)
         return ALL
 
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("lane", choices=sorted(ALL))
-    parser.add_argument("--force", choices=("true", "false"), default="false")
-    parser.add_argument("--installer", choices=("true", "false"), default="false")
-    args = parser.parse_args()
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    required = select(sha, os.environ.get("CIRCLE_BRANCH", ""),
-                      args.force == "true" or args.installer == "true")
-    print("run" if args.lane in required else "skip")
