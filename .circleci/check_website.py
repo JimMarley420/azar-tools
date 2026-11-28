@@ -10,6 +10,7 @@ PAGES = {"en": SITE / "index.html", "fr": SITE / "fr/index.html"}
 REPOSITORY = "https://github.com/JimMarley420/azar-tools"
 REPO_BLOB = REPOSITORY + "/blob/main/"
 PUBLIC_SITE = "https://jimmarley420.github.io/azar-tools/"
+AZAR_SITE = "https://azarlive.com/"
 
 
 class Page(HTMLParser):
@@ -51,7 +52,7 @@ def check_reference(page, tag, reference, pages):
     fragment = unquote(url.fragment)
     if tag == "link" and reference in (PUBLIC_SITE, PUBLIC_SITE + "fr/"):
         return
-    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest") and tag == "a":
+    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest", AZAR_SITE) and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()
@@ -90,6 +91,8 @@ def main():
         lang, href = page.alternates[0]
         if not href or lang != other or (path.parent / href).resolve() != PAGES[other]:
             raise ValueError(f"{path}: language switch must link to {other}")
+        if ("a", AZAR_SITE) not in page.references:
+            raise ValueError(f"{path}: missing Azar web link")
         for tag, reference in page.references:
             try:
                 check_reference(page, tag, reference, pages)
