@@ -79,6 +79,14 @@ class DraftRecoveryTests(unittest.TestCase):
             self.assertEqual(reconciled_releases(new_tag=TAG), [])
             self.assertEqual(request.call_args.args, (API + "/releases/7", "DELETE"))
 
+    def test_listing_is_reconciled_before_any_deletion(self):
+        published = {"id": 8, "tag_name": "v2.2.0", "prerelease": False, "draft": False}
+        with patch("release_candidate.pages", return_value=[published, self.draft]), \
+             patch("release_candidate.request", return_value=[self.draft]) as request:
+            with self.assertRaisesRegex(ValueError, "credentials disagree"):
+                reconciled_releases(new_tag=TAG)
+            self.assertEqual(request.call_count, 1)
+
     def test_manual_or_changed_draft_is_not_deleted(self):
         repo = {"full_name": REPO, "private": True}
         for listed, current in (({**self.draft, "body": "manual"}, self.draft),

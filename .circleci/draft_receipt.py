@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import binascii
 import re
 import subprocess
 
@@ -68,6 +69,8 @@ def recoverable_draft(release):
     if release.get("draft") is not True or release.get("prerelease") is not True:
         return False
     body = release.get("body") or ""
+    if not isinstance(body, str):
+        return False
     notes, marker, proof = body.rpartition(MARKER)
     if not marker or len(proof) > 2 * MAX_PROOF or not proof.endswith(" -->"):
         return False
@@ -89,5 +92,5 @@ def recoverable_draft(release):
         result = subprocess.run(["node", "-e", VERIFY, public, signature], input=DOMAIN + raw,
                                 env=crypto_env(), capture_output=True, timeout=10)
         return result.returncode == 0
-    except (ValueError, KeyError, TypeError, OSError, subprocess.TimeoutExpired):
+    except (ValueError, KeyError, TypeError, OSError, binascii.Error, subprocess.TimeoutExpired):
         return False

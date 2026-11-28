@@ -419,7 +419,7 @@ def select_promotion():
 
 
 def asset_identity(release):
-    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset["digest"])
+    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset.get("digest"))
               for asset in release["assets"]]
     if len({asset[1] for asset in assets}) != len(assets):
         raise ValueError("Duplicate asset names")
@@ -496,6 +496,7 @@ def reconciled_releases(*, new_tag=None, extension=False):
     visible = [item for item in selected(pages("/releases", limit=20)) if not recoverable_draft(item)]
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
+    interrupted = []
     for page in range(1, 21):
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
@@ -503,8 +504,7 @@ def reconciled_releases(*, new_tag=None, extension=False):
         scoped = selected(items)
         for item in scoped:
             if recoverable_draft(item):
-                exact_main()
-                discard_stale_draft(item, {"tag": item["tag_name"], "sha": item["target_commitish"]})
+                interrupted.append(item)
             elif item.get("draft") or item["tag_name"] == new_tag:
                 raise ValueError("A release or draft already exists; reconcile manually")
             else:
@@ -516,6 +516,10 @@ def reconciled_releases(*, new_tag=None, extension=False):
     if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
             (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
         raise ValueError("Release listing changed or credentials disagree")
+    # Never mutate a paginated collection while enumerating it.
+    for item in interrupted:
+        exact_main()
+        discard_stale_draft(item, {"tag": item["tag_name"], "sha": item["target_commitish"]})
     return visible
 
 
@@ -527,7 +531,7 @@ def reconcile_allocation(data):
 
 
 def discard_stale_draft(draft, data):
-    # Only roll back the verified draft created by this invocation, before any publish request.
+    # Only roll back a verified, unchanged CI draft with no allocated tag.
     rid = draft["id"]
     url = API + "/releases/" + str(rid)
     require_private_repo()
@@ -549,11 +553,11 @@ def upload_release(data, assets, notes, *, extension=False):
         raise ValueError("Release candidate does not match main")
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
-    name = ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"]
+    release_name = ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"]
     with signing_key() as key:
-        body = marked_body(REPO, data, name, notes, assets, key)
+        body = marked_body(REPO, data, release_name, notes, assets, key)
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": name, "body": body,
+        "name": release_name, "body": body,
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
@@ -563,7 +567,7 @@ def upload_release(data, assets, notes, *, extension=False):
         verify_remote_asset(uploaded, name, info)
     draft = request(API + "/releases/" + str(rid))
     if (draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag or
-            draft.get("body") != body or draft.get("name") != name):
+            draft.get("body") != body or draft.get("name") != release_name):
         raise ValueError("Draft changed during upload")
     remote = draft.get("assets") or []
     if len(remote) != len(assets) or {a["name"] for a in remote} != set(assets):
