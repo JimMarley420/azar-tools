@@ -42,6 +42,9 @@ parameters:
   run-publisher:
     type: boolean
     default: false
+  run-extension-publisher:
+    type: boolean
+    default: false
   run-relay-deploy:
     type: boolean
     default: false
@@ -97,13 +100,13 @@ jobs:
           name: Check extension syntax and manifest references
           command: node tools/check-extension.cjs
       - run:
-          name: Package isolated Chromium preview
+          name: Package browser extension
           command: |
             node tools/package-extension.cjs
-            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-Chromium-preview', 'zip', 'dist/extension-v2')"
+            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-Extension-preview', 'zip', 'dist/extension-v2')"
       - store_artifacts:
-          path: /tmp/AzarRemote-Chromium-preview.zip
-          destination: AzarRemote-Chromium-preview.zip
+          path: /tmp/AzarRemote-Extension-preview.zip
+          destination: AzarRemote-Extension-preview.zip
 
   validate-server:
     docker:
@@ -188,7 +191,6 @@ jobs:
           root: release-workspace
           paths:
             - release-plan.json
-            - AzarRemote-Chromium-*.zip
 
   verify-release-candidate:
     docker:
@@ -217,6 +219,14 @@ jobs:
           else
             python3 .circleci/release_candidate.py publish
           fi
+
+  publish-extension:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/extension_release.py
 
   promote-private-release:
     docker:
@@ -251,7 +261,14 @@ jobs:
                   $ErrorActionPreference = 'Stop'
                   $Plan = Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json
                   $Head = (git rev-parse HEAD).Trim()
-                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head -or $Plan.release -ne $true -or $Plan.version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or $Plan.tag -cne ('v' + $Plan.version)) { throw 'Invalid release candidate plan' }
+                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head) { throw 'Invalid release candidate checkout' }
+                  if ($Plan.superseded -is [bool] -and $Plan.superseded) {
+                    Write-Host 'Installer build skipped: a newer main revision is present.'
+                    circleci-agent step halt
+                    if ($LASTEXITCODE -ne 0) { throw 'Unable to halt superseded build' }
+                    exit 0
+                  }
+                  if ($Plan.release -ne $true -or $Plan.version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or $Plan.tag -cne ('v' + $Plan.version)) { throw 'Invalid release candidate plan' }
                   if (@($Plan.version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Invalid Windows version component' }
       - run:
           name: Install pinned .NET SDK
@@ -382,6 +399,13 @@ workflows:
           serial-group: << pipeline.project.slug >>/private-release
           requires:
             - verify-release-candidate
+      - publish-extension:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-extension-publisher
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-release
+          requires:
+            - validate-applications
+            - validate-update-label
       - approve-promotion:
           name: approve-promotion-v<< pipeline.parameters.target-promotion-version >>
           type: approval

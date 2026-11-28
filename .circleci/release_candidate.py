@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from contextlib import contextmanager
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +16,7 @@ from urllib.error import HTTPError
 from check_pr import API, REPO, NoRedirect, github, pages, changed_paths
 from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version, exact_merged_pr
 from policy import release_decision
+from draft_receipt import marked_body, recoverable_draft
 
 ROOT = Path("release-workspace")
 MAX_INSTALLER = 512 * 1024 * 1024
@@ -29,12 +29,29 @@ class NoRelease(ValueError):
     pass
 
 
+class StaleMain(ValueError):
+    pass
+
+
+EXTENSION_TAG = re.compile(r"extension-v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})")
+
+
+def is_extension_release(release):
+    tag = release.get("tag_name", "")
+    match = EXTENSION_TAG.fullmatch(tag)
+    return bool(match and any(map(int, match.groups())) and max(map(int, match.groups())) <= 65535)
+
+
+def windows_releases(releases):
+    return [release for release in releases if not is_extension_release(release)]
+
+
 def exact_main():
     head = git("rev-parse", "HEAD")
     if os.environ.get("CIRCLE_BRANCH") != "main" or os.environ.get("CIRCLE_SHA1") != head:
         raise ValueError("Candidate requires a main pipeline for its checked-out commit")
     if github("/branches/main")["commit"]["sha"] != head:
-        raise ValueError("Candidate is no longer current main")
+        raise StaleMain("Candidate is no longer current main")
     return head
 
 
@@ -113,8 +130,10 @@ def verified_stable(release, numeric, tags):
 
 def plan_from_releases(head, releases, tags):
     indexed = {}
-    for release in releases:
+    for release in windows_releases(releases):
         if release["draft"]:
+            if recoverable_draft(release):
+                continue
             raise ValueError("Resolve existing release draft before allocating a new version")
         tag = release["tag_name"]
         if not tag.startswith("v"):
@@ -156,19 +175,14 @@ def current_plan():
 
 
 def plan():
-    data = current_plan()
+    try:
+        data = current_plan()
+    except StaleMain:
+        # Downstream jobs share this explicit no-candidate workspace receipt.
+        data = {"sha": os.environ["CIRCLE_SHA1"], "superseded": True}
+        print("Release planning skipped: a newer main revision is present.", file=sys.stderr)
     ROOT.mkdir(exist_ok=False)
     (ROOT / "release-plan.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    subprocess.run(["node", "tools/package-extension.cjs"], check=True)
-    ext = extension_version()
-    shutil.make_archive(str(ROOT / ("AzarRemote-Chromium-" + ext)), "zip", "dist/extension-v2")
-
-
-def extension_version():
-    ext = json.loads(Path("extension/manifest.json").read_text())["version"]
-    if not re.fullmatch(r"(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){1,3}", ext) or any(int(x) > 65535 for x in ext.split(".")):
-        raise ValueError("Invalid Chromium version")
-    return ext
 
 
 def read_json(path):
@@ -193,7 +207,7 @@ def file_digest(path, maximum=MAX_INSTALLER):
     return {"size": size, "sha256": digest.hexdigest()}
 
 
-def validated_assets(root, data, ext, workflow, *, publish=False):
+def validated_assets(root, data, workflow, *, publish=False):
     version(data["version"])
     if (data["tag"] != "v" + data["version"] or data["release"] is not True or
             data.get("channel") not in ("stable", "prerelease")):
@@ -213,8 +227,7 @@ def validated_assets(root, data, ext, workflow, *, publish=False):
         if (receipt.get("updateRepository") != REPO or
                 not HEX.fullmatch(receipt.get("updateKeySha256") or "")):
             raise ValueError("Release publication requires configured update trust")
-    files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json",
-             root / ("AzarRemote-Chromium-" + ext + ".zip")]
+    files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json"]
     return {path.name: (path, file_digest(path)) for path in files}
 
 
@@ -233,14 +246,19 @@ def request(url, method="GET", payload=None, asset=None):
         headers["Content-Type"] = "application/json"
     body = json.dumps(payload).encode() if payload is not None else None
     with opener.open(Request(url, data=body, headers=headers, method=method), timeout=30) as response:
+        if method == "DELETE":
+            if response.status != 204:
+                raise ValueError("Unexpected draft deletion response")
+            return None
         return json.load(response)
 
 
 def verify_bundle(publish=False):
+    expected = current_plan()
     data = read_json(ROOT / "release-plan.json")
-    if data != current_plan():
+    if data != expected:
         raise ValueError("Release plan changed; rebuild from current main")
-    assets = validated_assets(ROOT, data, extension_version(), os.environ.get("CIRCLE_WORKFLOW_ID"), publish=publish)
+    assets = validated_assets(ROOT, data, os.environ.get("CIRCLE_WORKFLOW_ID"), publish=publish)
     return data, assets
 
 
@@ -278,7 +296,7 @@ def signer(*args):
 
 
 def previous_stable(releases, directory):
-    stable = [release for release in releases if not release["draft"] and not release["prerelease"]]
+    stable = [release for release in windows_releases(releases) if not release["draft"] and not release["prerelease"]]
     if not stable:
         return "--first-release"
     release = max(stable, key=lambda item: version(item["tag_name"][1:]))
@@ -376,6 +394,7 @@ def download_installer(asset, destination, expected):
 
 
 def promotion_target(releases, tags, numeric):
+    releases = [release for release in windows_releases(releases) if not recoverable_draft(release)]
     if any(release["draft"] for release in releases):
         raise ValueError("Resolve existing drafts before promotion")
     indexed = {}
@@ -406,7 +425,7 @@ def select_promotion():
 
 
 def asset_identity(release):
-    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset["digest"])
+    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset.get("digest"))
               for asset in release["assets"]]
     if len({asset[1] for asset in assets}) != len(assets):
         raise ValueError("Duplicate asset names")
@@ -476,17 +495,26 @@ def promote_release(target, approved):
     print("Promoted approved prerelease:", target)
 
 
-def reconciled_releases(*, new_tag=None):
-    visible = list(pages("/releases", limit=20))
+def reconciled_releases(*, new_tag=None, extension=False):
+    def selected(items):
+        return [item for item in items if is_extension_release(item) == extension]
+
+    visible = [item for item in selected(pages("/releases", limit=20)) if not recoverable_draft(item)]
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
+    interrupted = []
     for page in range(1, 21):
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
-        if any(item.get("draft") or item["tag_name"] == new_tag for item in items):
-            raise ValueError("A release or draft already exists; reconcile manually")
-        write_visible.extend(items)
+        scoped = selected(items)
+        for item in scoped:
+            if recoverable_draft(item):
+                interrupted.append(item)
+            elif item.get("draft") or item["tag_name"] == new_tag:
+                raise ValueError("A release or draft already exists; reconcile manually")
+            else:
+                write_visible.append(item)
         if len(items) < 100:
             break
     else:
@@ -494,6 +522,10 @@ def reconciled_releases(*, new_tag=None):
     if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
             (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
         raise ValueError("Release listing changed or credentials disagree")
+    # Never mutate a paginated collection while enumerating it.
+    for item in interrupted:
+        exact_main()
+        discard_stale_draft(item, {"tag": item["tag_name"], "sha": item["target_commitish"]})
     return visible
 
 
@@ -504,11 +536,34 @@ def reconcile_allocation(data):
     return visible
 
 
-def upload_release(data, assets, notes):
+def discard_stale_draft(draft, data):
+    # Only roll back a verified, unchanged CI draft with no allocated tag.
+    rid = draft["id"]
+    url = API + "/releases/" + str(rid)
+    require_private_repo()
+    current = request(url)
+    if (current.get("id") != rid or current.get("draft") is not True or
+            current.get("prerelease") is not True or current.get("tag_name") != data["tag"] or
+            current.get("target_commitish") != data["sha"] or
+            current.get("name") != draft.get("name") or current.get("body") != draft.get("body") or
+            asset_identity(current) != asset_identity(draft)):
+        raise ValueError("Stale draft changed; reconcile manually")
+    if git("ls-remote", "--tags", "origin", "refs/tags/" + data["tag"]):
+        raise ValueError("Stale draft already has a tag; reconcile manually")
+    request(url, "DELETE")
+    print("Discarded interrupted unpublished draft:", data["tag"], file=sys.stderr)
+
+
+def upload_release(data, assets, notes, *, extension=False):
+    if exact_main() != data["sha"]:
+        raise ValueError("Release candidate does not match main")
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
+    release_name = ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"]
+    with signing_key() as key:
+        body = marked_body(REPO, data, release_name, notes, assets, key)
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": "Azar Remote " + data["version"], "body": notes,
+        "name": release_name, "body": body,
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
@@ -517,31 +572,35 @@ def upload_release(data, assets, notes):
         uploaded = request(UPLOAD + str(rid) + "/assets?" + urlencode({"name": name}), "POST", asset=path)
         verify_remote_asset(uploaded, name, info)
     draft = request(API + "/releases/" + str(rid))
-    if draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag:
+    if (draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag or
+            draft.get("body") != body or draft.get("name") != release_name):
         raise ValueError("Draft changed during upload")
     remote = draft.get("assets") or []
     if len(remote) != len(assets) or {a["name"] for a in remote} != set(assets):
         raise ValueError("Unexpected draft asset set")
     for asset in remote:
         verify_remote_asset(asset, asset["name"], assets[asset["name"]][1])
-    exact_main()
     # The published tag may be created by GitHub from target_commitish.
     # Do not publish a draft whose target changed.
-    if draft.get("target_commitish") != data["sha"]:
+    if draft.get("id") != rid or draft.get("target_commitish") != data["sha"]:
         raise ValueError("Draft target changed")
     if git("ls-remote", "--tags", "origin", "refs/tags/" + tag):
         raise ValueError("Tag appeared before publication; reconcile manually")
     require_private_repo()
+    try:
+        exact_main()
+    except StaleMain:
+        discard_stale_draft(draft, data)
+        raise
     result = request(API + "/releases/" + str(rid), "PATCH",
-                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview else "true"})
+                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true", "body": notes})
     if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
     print("Private release published:", tag, data["channel"])
 
 
-if __name__ == "__main__":
+def run_command(command):
     try:
-        command = sys.argv[1:]
         if command == ["plan"]:
             plan()
         elif command == ["verify"]:
@@ -555,5 +614,16 @@ if __name__ == "__main__":
             promote_release(os.environ.get("PROMOTE_VERSION", ""), os.environ.get("APPROVED_SHA256", ""))
         else:
             raise ValueError("Expected plan, verify, publish, publish-prerelease or promote")
+    except StaleMain:
+        # Promotion is an explicit approval of a frozen artifact; never report
+        # that it succeeded when its approval conditions could not be checked.
+        if command not in (["verify"], ["publish"], ["publish-prerelease"]):
+            raise
+        print("Release " + command[0] + " skipped: a newer main revision is present.", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        run_command(sys.argv[1:])
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error))

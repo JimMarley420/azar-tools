@@ -9,7 +9,7 @@ from urllib.request import Request, build_opener
 
 from check_pr import NoRedirect
 from ci_scope import ALL, select
-from release_candidate import current_plan, NoRelease, select_promotion, HEX
+from release_candidate import current_plan, NoRelease, StaleMain, select_promotion, HEX
 from release_plan import version
 
 
@@ -17,6 +17,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
                publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False):
     if publish_release and (not candidate or publish):
         raise ValueError("publish-release requires release-candidate and excludes publish-prerelease")
+    extension_publish = automatic and branch == "main" and not (installer or candidate or promote_prerelease)
     promotion = {}
     if promote_prerelease:
         if branch != "main" or installer or candidate or publish or publish_release:
@@ -31,6 +32,9 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             current_plan()
         except NoRelease:
             print("No new Windows release inputs", file=sys.stderr)
+        except StaleMain:
+            print("Automatic publication skipped: a newer main revision is present.", file=sys.stderr)
+            extension_publish = deploy_relay = False
         else:
             candidate = publish_release = True
     if publish and not candidate:
@@ -44,6 +48,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             "run-standalone-installer": installer,
             "run-candidate": candidate,
             "run-publisher": publish or publish_release,
+            **({"run-extension-publisher": True} if extension_publish else {}),
             **({"run-relay-deploy": True} if deploy_relay and branch == "main" and not (installer or promote_prerelease) else {}),
             **({"preview-only": True} if publish else {}),
             **promotion}
