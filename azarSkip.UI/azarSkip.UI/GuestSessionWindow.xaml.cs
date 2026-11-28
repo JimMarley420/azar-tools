@@ -35,8 +35,8 @@ public partial class GuestSessionWindow : Window
     private CancellationTokenSource? _updateCancellation;
     private string? _updateBaseUrl, _updatePublicKey;
     private string? _previewVersion;
-    private double _normalWidth = 860;
-    private double _normalHeight = 600;
+    private double _normalWidth = 740;
+    private double _normalHeight = 520;
     private WindowState _normalState;
     private static readonly string[] ThemeKeys =
         ["Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled"];
@@ -152,8 +152,6 @@ public partial class GuestSessionWindow : Window
             _normalHeight = RestoreBounds.Height > 0 ? RestoreBounds.Height : Height;
             WindowState = WindowState.Normal;
             ShowPage("session");
-            Rail.Visibility = Visibility.Collapsed;
-            RailColumn.Width = new GridLength(0);
             MinWidth = 360;
             MinHeight = 360;
             Width = 400;
@@ -162,15 +160,27 @@ public partial class GuestSessionWindow : Window
         }
         else
         {
-            MinWidth = 720;
-            MinHeight = 480;
+            MinWidth = 640;
+            MinHeight = 420;
             Width = Math.Max(MinWidth, _normalWidth);
             Height = Math.Max(MinHeight, _normalHeight);
-            RailColumn.Width = new GridLength(188);
-            Rail.Visibility = Visibility.Visible;
             WindowState = _normalState;
             CompactButton.Content = L("compact");
         }
+    }
+
+    private void Controls_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeControls();
+
+    private void ArrangeControls()
+    {
+        if (SpotifyPanel is null || ControlGrid is null || ControlGap is null || SpotifyColumn is null) return;
+        var showSpotify = SpotifyPanel.Visibility == Visibility.Visible;
+        var sideBySide = showSpotify && ControlGrid.ActualWidth >= 590;
+        ControlGap.Width = new GridLength(sideBySide ? 20 : 0);
+        SpotifyColumn.Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetColumn(SpotifyPanel, sideBySide ? 2 : 0);
+        Grid.SetRow(SpotifyPanel, sideBySide ? 0 : 1);
+        SpotifyPanel.Margin = new Thickness(0, showSpotify && !sideBySide ? 18 : 0, 0, 0);
     }
 
     private void SavePreferences()
@@ -421,12 +431,14 @@ public partial class GuestSessionWindow : Window
         if (!showMessage) MessageBox.Clear();
         var showSpotify = !idle && state.Session?.SpotifyReady == true && state.HasCapability("spotify_request");
         SpotifyPanel.Visibility = showSpotify ? Visibility.Visible : Visibility.Collapsed;
+        ArrangeControls();
         SpotifyPreviousButton.IsEnabled = SpotifyNextButton.IsEnabled = SpotifyPlayButton.IsEnabled = SpotifyPauseButton.IsEnabled =
             !_busy && !_leaving && !_closing && state.CanCommand("spotify_request");
         SpotifyTrackBox.IsEnabled = SpotifyTrackButton.IsEnabled = SpotifyPlayButton.IsEnabled;
         if (!showSpotify || !state.CanCommand("spotify_request")) SpotifyTrackBox.Clear();
         var view = SessionPresentation.From(state, _preferences.Language);
         JoinPanel.Visibility = view.ShowJoin ? Visibility.Visible : Visibility.Collapsed;
+        if (!view.ShowJoin) GuidePanel.Visibility = Visibility.Collapsed;
         WaitingPanel.Visibility = view.ShowWaiting ? Visibility.Visible : Visibility.Collapsed;
         ActivePanel.Visibility = view.ShowControls ? Visibility.Visible : Visibility.Collapsed;
         LeaveButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
@@ -437,7 +449,7 @@ public partial class GuestSessionWindow : Window
         StatusText.Text = view.Status;
         StatusDot.Fill = (Brush)FindResource(view.Tone == "online" ? "Online" : view.Tone == "warning" ? "Warning" : "Muted");
         SessionDetail.Text = view.Detail;
-        HostText.Text = view.Host;
+        HostText.Text = string.IsNullOrEmpty(view.Host) ? "" : L("host") + " · " + view.Host;
         PermissionText.Text = view.Permission;
         ControlHint.Text = view.Hint;
         if (state.Error is { } error) FeedbackText.Text = ErrorText(error);

@@ -13,12 +13,12 @@
  <SolidColorBrush x:Key="Warning" Color="#F0C078"/>
  <SolidColorBrush x:Key="Disabled" Color="#858B95"/>
  <Style x:Key="PageHeading" TargetType="TextBlock">
-  <Setter Property="FontSize" Value="28"/>
+  <Setter Property="FontSize" Value="20"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="TextWrapping" Value="Wrap"/>
  </Style>
  <Style x:Key="SectionHeading" TargetType="TextBlock">
-  <Setter Property="FontSize" Value="15"/>
+  <Setter Property="FontSize" Value="14"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
  </Style>
  <Style x:Key="BodyText" TargetType="TextBlock">
@@ -36,15 +36,15 @@
   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
   <Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="Padding" Value="14,9"/>
-  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Padding" Value="10,6"/>
+  <Setter Property="FontWeight" Value="Normal"/>
   <Setter Property="HorizontalContentAlignment" Value="Center"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template">
    <Setter.Value>
     <ControlTemplate TargetType="Button">
-     <Border x:Name="Frame" CornerRadius="6" Padding="{TemplateBinding Padding}"
+     <Border x:Name="Frame" CornerRadius="4" Padding="{TemplateBinding Padding}"
       Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
       BorderThickness="{TemplateBinding BorderThickness}">
       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -76,8 +76,8 @@
  </Style>
  <Style x:Key="NavItem" TargetType="RadioButton">
   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-  <Setter Property="Margin" Value="0,0,0,4"/>
-  <Setter Property="Padding" Value="12,11"/>
+  <Setter Property="Margin" Value="0,0,4,0"/>
+  <Setter Property="Padding" Value="12,7"/>
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template">
    <Setter.Value>
