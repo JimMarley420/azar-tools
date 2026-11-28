@@ -35,7 +35,8 @@ class RenewalTests(unittest.TestCase):
         self.assertEqual(active_releases([], {}), [])
 
     def exercise(self, entries, expected, *, failure=None, signed=None):
-        remote = release(asset(100, "AzarRemote-2.2.0-Setup.exe"), *entries)
+        original_entries = copy.deepcopy(entries)
+        remote = release(asset(100, "AzarRemote-2.2.0-Setup.exe"), *copy.deepcopy(entries))
         writes = []
         identity = signed or {1: OLD, 2: NEW}
         def request(url, method="GET", payload=None):
@@ -62,10 +63,13 @@ class RenewalTests(unittest.TestCase):
             if failure:
                 with self.assertRaises(OSError):
                     renewal.recover()
-                self.assertEqual(ledger_manifest(remote, "stable")["id"], 1)
+                self.assertEqual(ledger_manifest(remote, "stable")["id"], 2 if failure == 3 else 1)
+                # A new invocation must not inherit the simulated network fault.
+                failure = None
                 renewal = ManifestRenewal(copy.deepcopy(remote), (2, 2, 0), "stable", TAGS)
                 writes.clear()
             renewal.recover()
+        self.assertEqual(entries, original_entries, "Test fixtures must not be mutated")
         self.assertEqual(writes, expected)
         self.assertEqual([a["name"] for a in remote["assets"]].count("stable.json"), 1)
         self.assertEqual({a["name"] for a in remote["assets"]},
@@ -79,7 +83,9 @@ class RenewalTests(unittest.TestCase):
         self.exercise([asset(1, "stable-previous.json"), asset(2, "stable-renewal.json")], swap[1:])
         self.exercise([asset(1, "stable-previous.json"), asset(2, "stable.json")], swap[2:])
         self.exercise([asset(1, "stable-previous.json")], [("PATCH", 1, {"name": "stable.json"})])
-        self.exercise(entries, swap[1:], failure=2)
+        for failure in (1, 2, 3):
+            with self.subTest(interrupted_write=failure):
+                self.exercise(entries, swap[failure - 1:], failure=failure)
 
     def test_incomplete_upload_is_removed_without_touching_original(self):
         starter = {**asset(2, "stable-renewal.json"), "state": "starter", "size": 0, "digest": None}
