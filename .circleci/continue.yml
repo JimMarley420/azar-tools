@@ -25,10 +25,10 @@ parameters:
   preview-only:
     type: boolean
     default: false
-  promote-version:
+  target-promotion-version:
     type: string
     default: ""
-  approved-sha256:
+  target-approved-sha256:
     type: string
     default: ""
 
@@ -188,8 +188,8 @@ jobs:
       - image: cimg/node:22
     resource_class: small
     environment:
-      PROMOTE_VERSION: << pipeline.parameters.promote-version >>
-      APPROVED_SHA256: << pipeline.parameters.approved-sha256 >>
+      PROMOTE_VERSION: << pipeline.parameters.target-promotion-version >>
+      APPROVED_SHA256: << pipeline.parameters.target-approved-sha256 >>
     steps:
       - checkout
       - run: python3 .circleci/release_candidate.py promote
@@ -342,12 +342,12 @@ workflows:
             - verify-release-candidate
       - approve-promotion:
           type: approval
-          filters: pipeline.git.branch == "main" and pipeline.parameters.promote-version != ""
+          filters: pipeline.git.branch == "main" and pipeline.parameters.target-promotion-version != ""
           requires:
             - validate-applications
             - validate-update-label
       - promote-private-release:
-          filters: pipeline.git.branch == "main" and pipeline.parameters.promote-version != ""
+          filters: pipeline.git.branch == "main" and pipeline.parameters.target-promotion-version != ""
           context: azarremote-release
           serial-group: << pipeline.project.slug >>/private-release
           requires:

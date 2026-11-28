@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { signPreview, promote, renewStable, verifyLedger } = require('./sign-preview.cjs');
+const { signPreview, promote, renewStable, verifyLedger, verifySigningKey } = require('./sign-preview.cjs');
 
 test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
@@ -69,6 +69,8 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   assert.equal(approved.source, receipt.commit);
   assert.equal(candidate.source, receipt.commit);
   const pinnedKey = publicKey.export({format:"der",type:"spki"}).toString("base64");
+  verifySigningKey(key, pinnedKey);
+  assert.throws(() => verifySigningKey(key, Buffer.alloc(400).toString("base64")), /configured public key/);
   assert.deepEqual(verifyLedger(stable, "stable", pinnedKey), approved);
   assert.throws(() => verifyLedger(preview, "stable", pinnedKey), /Invalid signed release metadata/);
   assert.equal(approved.policy, "required");

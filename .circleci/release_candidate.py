@@ -268,6 +268,7 @@ def signing_key():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as stream:
             stream.write(key)
+        signer("verify-key", path)
         yield path
 
 
@@ -352,9 +353,13 @@ def promote_release(target, approved):
     if git("rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
     require_private_repo()
-    releases = list(pages("/releases", limit=20))
+    releases = reconciled_releases()
     tags = tag_versions()
     release = promotion_target(releases, tags, numeric)
+    stable_releases = [item for item in releases if not item["prerelease"]]
+    if stable_releases:
+        latest_stable = max(stable_releases, key=lambda item: version(item["tag_name"][1:]))
+        verified_stable(latest_stable, version(latest_stable["tag_name"][1:]), tags)
     signed = verified_release(release, numeric, tags, "preview")
     if signed["sha256"] != approved:
         raise ValueError("Tester-approved digest does not match prerelease")
@@ -376,7 +381,8 @@ def promote_release(target, approved):
         info = file_digest(stable, 16384)
         exact_main()
         require_private_repo()
-        if tag_versions() != tags or request(API + "/releases/" + str(rid))["assets"] != original["assets"]:
+        if (tag_versions() != tags or reconciled_releases() != releases or
+                request(API + "/releases/" + str(rid))["assets"] != original["assets"]):
             raise ValueError("Release changed before promotion")
         uploaded = request(UPLOAD + str(rid) + "/assets?name=stable.json", "POST", asset=stable)
         verify_remote_asset(uploaded, "stable.json", info)
@@ -389,6 +395,8 @@ def promote_release(target, approved):
             raise ValueError("Release assets changed before promotion")
         exact_main()
         require_private_repo()
+        if tag_versions() != tags:
+            raise ValueError("Release tags changed during promotion")
         result = request(API + "/releases/" + str(rid), "PATCH",
                          {"prerelease": False, "make_latest": "true"})
         if result.get("prerelease") is not False or result.get("draft") is not False or result.get("tag_name") != release["tag_name"]:
@@ -396,8 +404,7 @@ def promote_release(target, approved):
     print("Promoted approved prerelease:", target)
 
 
-def reconcile_allocation(data):
-    tag = data["tag"]
+def reconciled_releases(*, new_tag=None):
     visible = list(pages("/releases", limit=20))
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
@@ -405,7 +412,7 @@ def reconcile_allocation(data):
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
-        if any(item.get("draft") or item["tag_name"] == tag for item in items):
+        if any(item.get("draft") or item["tag_name"] == new_tag for item in items):
             raise ValueError("A release or draft already exists; reconcile manually")
         write_visible.extend(items)
         if len(items) < 100:
@@ -415,9 +422,13 @@ def reconcile_allocation(data):
     if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
             (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
         raise ValueError("Release listing changed or credentials disagree")
+    return visible
+
+
+def reconcile_allocation(data):
+    visible = reconciled_releases(new_tag=data["tag"])
     if data != plan_from_releases(exact_main(), visible, tag_versions()):
         raise ValueError("Release allocation changed")
-
     return visible
 
 

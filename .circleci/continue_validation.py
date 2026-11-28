@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from urllib.request import Request, build_opener
 
 from check_pr import NoRedirect
@@ -24,7 +25,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
         try:
             current_plan()
         except NoRelease:
-            print("No new Windows release inputs", file=__import__("sys").stderr)
+            print("No new Windows release inputs", file=sys.stderr)
         else:
             candidate = publish_release = True
     if publish and not candidate:
@@ -39,7 +40,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             "run-candidate": candidate,
             "run-publisher": publish or publish_release,
             **({"preview-only": True} if publish else {}),
-            **({"promote-version": promote_version, "approved-sha256": approved_sha256} if promote_version else {})}
+            **({"target-promotion-version": promote_version, "target-approved-sha256": approved_sha256} if promote_version else {})}
 
 
 def continue_pipeline(values):

@@ -104,7 +104,7 @@ class ContinuationScopeTests(unittest.TestCase):
     def test_manual_promotion_requires_exact_digest(self):
         flags = {"promote_version": "2.1.0", "approved_sha256": "a" * 64}
         result = parameters("sha", "main", **flags)
-        self.assertEqual(result["promote-version"], "2.1.0")
+        self.assertEqual(result["target-promotion-version"], "2.1.0")
         self.assertFalse(result["run-candidate"])
         for branch, values in (("feature", flags), ("main", {**flags, "approved_sha256": "bad"}),
                                ("main", {**flags, "candidate": True})):

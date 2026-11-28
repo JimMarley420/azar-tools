@@ -99,8 +99,6 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
   const key = privateKey(keyPath);
   const fingerprint = crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex');
   if (receipt.updateKeySha256 !== fingerprint) throw Error('Candidate was not built for this update signing key');
-  if (process.env.V2UpdatePublicKey && crypto.createHash('sha256').update(Buffer.from(process.env.V2UpdatePublicKey, 'base64')).digest('hex') !== fingerprint)
-    throw Error('Signing key does not match configured public key');
   const endpoint = new URL(receipt.updateBaseUrl);
   if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
       endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
@@ -111,8 +109,6 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
 }
 async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output, requireFresh = true) {
   const key = privateKey(keyPath);
-  if (process.env.V2UpdatePublicKey && crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex') !== crypto.createHash('sha256').update(Buffer.from(process.env.V2UpdatePublicKey, 'base64')).digest('hex'))
-    throw Error('Signing key does not match configured public key');
   const preview = readSigned(previewPath, key, 'preview', requireFresh);
   if (preview.sha256 !== approvedSha256) throw Error('Tester-approved digest does not match');
   let floor = "0.0.0";
@@ -142,7 +138,17 @@ function verifyLedger(file, channel, publicKey) {
     throw Error("Invalid ledger public key");
   return readSigned(file, key, channel, false);
 }
-if (require.main === module && process.argv[2] === "verify-ledger") {
+function verifySigningKey(keyPath, configured) {
+  const actual = crypto.createPublicKey(privateKey(keyPath)).export({ format: "der", type: "spki" });
+  if (typeof configured !== "string" || !actual.equals(Buffer.from(configured, "base64")))
+    throw Error("Signing key does not match configured public key");
+}
+if (require.main === module && process.argv[2] === "verify-key") {
+  try {
+    if (process.argv.length !== 4) throw Error("Expected verify-key <private-key.pem>");
+    verifySigningKey(process.argv[3], process.env.V2UpdatePublicKey);
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+} else if (require.main === module && process.argv[2] === "verify-ledger") {
   try {
     if (process.argv.length !== 5 || !process.env.V2UpdatePublicKey) throw Error("Expected verify-ledger <manifest> <channel> and V2UpdatePublicKey");
     console.log(JSON.stringify(verifyLedger(process.argv[3], process.argv[4], process.env.V2UpdatePublicKey)));
@@ -158,4 +164,4 @@ if (require.main === module && process.argv[2] === "verify-ledger") {
     operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }
-module.exports = { signPreview, promote, renewStable, verifyLedger };
+module.exports = { signPreview, promote, renewStable, verifyLedger, verifySigningKey };
