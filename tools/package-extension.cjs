@@ -12,6 +12,7 @@ const files = [
 function packageExtension(destination) {
   // Refuse to reuse a directory: an old legacy file must never leak into a v2 package.
   fs.mkdirSync(destination);
+  fs.copyFileSync(path.join(source, '..', 'LICENSE.txt'), path.join(destination, 'LICENSE.txt'), fs.constants.COPYFILE_EXCL);
   for (const file of files) {
     const output = path.join(destination, file);
     fs.mkdirSync(path.dirname(output), { recursive: true });
