@@ -36,10 +36,10 @@ internal static class UpdateVerificationTests
         var installer = new byte[] { 1, 2, 3, 4, 5 };
         var sha = Convert.ToHexString(SHA256.HashData(installer)).ToLowerInvariant();
         byte[] Envelope(string version = "2.0.0-preview.2", string channel = "preview", long? expiry = null,
-            RSA? signer = null, long? size = null, string? digest = null)
+            RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2)
         {
             var payload = JsonSerializer.SerializeToUtf8Bytes(new {
-                schema = 1, product = "AzarRemote-win-x64", channel, version,
+                schema, product = "AzarRemote-win-x64", channel, version, policy, minimum_supported_version = minimum,
                 size = size ?? installer.Length, sha256 = digest ?? sha, expires = expiry ?? now.AddDays(3).ToUnixTimeSeconds()
             });
             var signature = (signer ?? key).SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
@@ -107,6 +107,8 @@ internal static class UpdateVerificationTests
                 Envelope(signer: other), Envelope(channel: "stable"), Envelope(expiry: now.ToUnixTimeSeconds()),
                 Envelope(expiry: now.AddDays(8).ToUnixTimeSeconds()), Envelope(version: "2.0.0-preview.02"),
                 Envelope(size: AuthenticatedUpdates.MaxInstallerBytes + 1), Envelope(digest: "bad"),
+                Envelope(schema: 1), Envelope(policy: "unknown"), Envelope(policy: "required"),
+                Envelope(minimum: "3.0.0"), Envelope(minimum: "2.0.0-preview.1"),
                 new byte[16385], new byte[] { 1, 2, 3 }
             })
             {
@@ -124,6 +126,59 @@ internal static class UpdateVerificationTests
             Check(Directory.GetFiles(root).Length == 0, "Expired download left files");
         }
         finally { Directory.Delete(root, recursive: true); }
-        Console.WriteLine("PASS: signed preview metadata, version, expiry, download integrity and cleanup");
+        now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var stateRoot = Path.Combine(Path.GetTempPath(), "azar-policy-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Authenticate persisted bytes independently of Windows DPAPI for cross-platform CI.
+            var secret = RandomNumberGenerator.GetBytes(32);
+            byte[] Protect(byte[] bytes, string channel) =>
+                HMACSHA256.HashData(secret, System.Text.Encoding.UTF8.GetBytes(channel).Concat(bytes).ToArray()).Concat(bytes).ToArray();
+            byte[] Unprotect(byte[] bytes, string channel)
+            {
+                if (bytes.Length < 32 || !CryptographicOperations.FixedTimeEquals(bytes.AsSpan(0, 32),
+                    Protect(bytes[32..], channel).AsSpan(0, 32))) throw new CryptographicException("Invalid protected state");
+                return bytes[32..];
+            }
+            UpdatePolicyStore Store() => new(stateRoot, Protect, Unprotect);
+            AuthenticatedUpdates Client(string channel = "stable") => new("https://updates.example/preview/", publicKey, "2.0.0",
+                new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) }),
+                () => now, channel, Store());
+            metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0");
+            using (var first = Client())
+            {
+                var verified = await first.CheckAsync() ?? throw new Exception("Required update missing");
+                Check(verified.Policy == "required" && verified.MinimumSupportedVersion == "2.1.0", "Wrong signed policy");
+            }
+            Check(Store().Load("stable")?.Minimum == "2.1.0", "Minimum not persisted");
+            using (var second = Client())
+            {
+                metadata = Envelope(version: "2.0.1", channel: "stable");
+                await Reject(async () => { _ = await second.CheckAsync(); });
+                metadata = Envelope(version: "2.2.0", channel: "stable");
+                await Reject(async () => { _ = await second.CheckAsync(); });
+                metadata = Envelope(version: "2.1.0", channel: "stable", policy: "optional", minimum: "2.1.0");
+                await Reject(async () => { _ = await second.CheckAsync(); });
+                metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0", digest: new string('a', 64));
+                await Reject(async () => { _ = await second.CheckAsync(); });
+                metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0");
+                Check((await second.CheckAsync())?.Policy == "recommended", "Valid release preserving minimum refused");
+            }
+            using (var preview = Client("preview"))
+            {
+                metadata = Envelope(version: "3.0.0", channel: "preview", policy: "required", minimum: "3.0.0");
+                Check(await preview.CheckAsync() is not null, "Preview update rejected");
+                Check(Store().Load("stable")?.Minimum == "2.1.0", "Preview raised stable minimum");
+            }
+            var statePath = Path.Combine(stateRoot, "stable.dat");
+            var saved = File.ReadAllBytes(statePath);
+            File.WriteAllBytes(statePath, [1, 2, 3]);
+            await Reject(() => Task.FromResult(Store().Load("stable")));
+            File.WriteAllBytes(statePath, saved);
+            File.Delete(statePath);
+            await Reject(() => Task.FromResult(Store().Load("stable")));
+        }
+        finally { Directory.Delete(stateRoot, recursive: true); }
+        Console.WriteLine("PASS: signed policy, version, expiry, download integrity, persistence and rollback rejection");
     }
 }

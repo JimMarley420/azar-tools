@@ -21,6 +21,9 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
     updateBaseUrl: 'https://updates.example/v2/',
     updateKeySha256: crypto.createHash('sha256').update(publicKey.export({ format: 'der', type: 'spki' })).digest('hex') };
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
+  const plan = {schema:1, release:true, sha:receipt.commit, version, tag:"v"+version,
+    policy:"required", minimum_supported_version:version};
+  fs.writeFileSync(at('plan.json'), JSON.stringify(plan));
   const key = at('test.pem'), preview = at('preview.json'), stable = at('stable.json');
   const read = file => {
     const envelope = JSON.parse(fs.readFileSync(file));
@@ -29,13 +32,18 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
     return JSON.parse(payload);
   };
   fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateKeySha256: null }));
-  await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /signing key/);
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /signing key/);
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   fs.writeFileSync(installer, Buffer.from('different'));
-  await assert.rejects(signPreview(installer, key, at('candidate.json'), preview), /differs/);
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /differs/);
   assert.equal(fs.existsSync(preview), false);
   fs.writeFileSync(installer, bytes);
-  await signPreview(installer, key, at('candidate.json'), preview);
+  fs.writeFileSync(at('plan.json'), JSON.stringify({...plan, sha:"b".repeat(40)}));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /plan does not match/);
+  fs.writeFileSync(at('plan.json'), JSON.stringify({...plan, minimum_supported_version:"0.0.0"}));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /Invalid release policy/);
+  fs.writeFileSync(at('plan.json'), JSON.stringify(plan));
+  await signPreview(installer, key, at('candidate.json'), at('plan.json'), preview);
   assert.equal(read(preview).channel, 'preview');
   await assert.rejects(promote(installer, key, preview, '0'.repeat(64), '--first-release', stable), /approved/);
   fs.writeFileSync(installer, Buffer.from('tampered'));
@@ -52,21 +60,30 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   assert.equal(approved.version, candidate.version);
   assert.equal(approved.sha256, candidate.sha256);
   assert.equal(approved.size, candidate.size);
+  assert.equal(approved.policy, "required");
+  assert.equal(approved.minimum_supported_version, version);
+  assert.equal(candidate.minimum_supported_version, version);
   await assert.rejects(promote(installer, key, preview, hash, stable, at('next.json')), /increase/);
   await assert.rejects(promote(installer, key, preview, hash, '--first-release', stable), /EEXIST/);
   await renewStable(installer, key, stable, at('renewed.json'));
   assert.equal(read(at('renewed.json')).sha256, hash);
+  assert.equal(read(at('renewed.json')).minimum_supported_version, version);
+  assert.equal(read(at('renewed.json')).policy, "required");
   // A valid major release must retain the same cryptographic and artifact checks.
   const nextMajor = String(Number(version.split('.')[0]) + 1) + '.0.0';
   const majorInstaller = at('AzarRemote-' + nextMajor + '-Setup.exe');
   fs.writeFileSync(majorInstaller, bytes);
-  const majorPayload = Buffer.from(JSON.stringify({ ...candidate, version: nextMajor }));
+  const majorPayload = Buffer.from(JSON.stringify({ ...candidate, version: nextMajor, policy: 'recommended' }));
   const majorSignature = crypto.sign('sha256', majorPayload, {
     key: privateKey, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32
   });
   fs.writeFileSync(at('major-preview.json'), JSON.stringify({
     payload: majorPayload.toString('base64'), signature: majorSignature.toString('base64')
   }));
+  const lowered = Buffer.from(JSON.stringify({...candidate, version:nextMajor, policy:"optional", minimum_supported_version:"0.0.0"}));
+  fs.writeFileSync(at('lowered.json'), JSON.stringify({payload:lowered.toString('base64'),
+    signature:crypto.sign('sha256', lowered, {key:privateKey,padding:crypto.constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64')}));
+  await assert.rejects(promote(majorInstaller, key, at('lowered.json'), hash, stable, at('lowered-stable.json')), /minimum version/);
   await promote(majorInstaller, key, at('major-preview.json'), hash, stable, at('major-stable.json'));
   assert.equal(read(at('major-stable.json')).version, nextMajor);
   assert.equal(read(at('major-stable.json')).sha256, hash);

@@ -40,24 +40,28 @@ public sealed class AuthenticatedUpdates : IDisposable
     private readonly UpdateVersion _current;
     private readonly string _channel;
     private readonly Func<DateTimeOffset> _now;
+    private readonly UpdatePolicyStore? _policyStore;
 
     public sealed class VerifiedUpdate
     {
-        internal VerifiedUpdate(AuthenticatedUpdates owner, UpdateVersion version, long size, string sha256, DateTimeOffset expires)
-        { Owner = owner; Version = version; Size = size; Sha256 = sha256; Expires = expires; }
+        internal VerifiedUpdate(AuthenticatedUpdates owner, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum)
+        { Owner = owner; Version = version; Size = size; Sha256 = sha256; Expires = expires; Policy = policy; MinimumSupportedVersion = minimum; }
         internal AuthenticatedUpdates Owner { get; }
         public UpdateVersion Version { get; }
         public long Size { get; }
         public string Sha256 { get; }
         public DateTimeOffset Expires { get; }
+        public string Policy { get; }
+        public string MinimumSupportedVersion { get; }
+        internal KnownUpdatePolicy Snapshot => new(Version.ToString(), MinimumSupportedVersion, Policy, Size, Sha256);
         public string FileName => $"AzarRemote-{Version}-Setup.exe";
     }
 
-    public AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, string channel = "stable")
+    public AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, UpdatePolicyStore policyStore, string channel = "stable")
         : this(baseUrl, publicKey, currentVersion, new HttpClientHandler
-        { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow, channel) { }
+        { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow, channel, policyStore ?? throw new ArgumentNullException(nameof(policyStore))) { }
 
-    internal AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable")
+    internal AuthenticatedUpdates(string baseUrl, string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable", UpdatePolicyStore? policyStore = null)
     {
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) ||
@@ -65,6 +69,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid update endpoint.");
         if (channel is not ("stable" or "preview")) throw new InvalidDataException("Invalid update channel.");
         _channel = channel;
+        _policyStore = policyStore;
         _current = UpdateVersion.Parse(currentVersion);
         _baseUri = uri;
         _now = now;
@@ -99,8 +104,8 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid update signature.");
         using var document = JsonDocument.Parse(payload);
         var root = document.RootElement;
-        RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires");
-        if (root.GetProperty("schema").GetInt32() != 1 ||
+        RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires", "policy", "minimum_supported_version");
+        if (root.GetProperty("schema").GetInt32() != 2 ||
             root.GetProperty("product").GetString() != "AzarRemote-win-x64" ||
             root.GetProperty("channel").GetString() != _channel)
             throw new InvalidDataException("Wrong update product or channel.");
@@ -114,7 +119,11 @@ public sealed class AuthenticatedUpdates : IDisposable
         if (size <= 0 || size > MaxInstallerBytes || !Regex.IsMatch(sha, @"\A[0-9a-f]{64}\z") ||
             expires <= now || expires > now.AddDays(7))
             throw new InvalidDataException("Invalid or expired update metadata.");
-        return new VerifiedUpdate(this, version, size, sha, expires);
+        var policy = root.GetProperty("policy").GetString() ?? "";
+        var minimum = root.GetProperty("minimum_supported_version").GetString() ?? "";
+        var result = new VerifiedUpdate(this, version, size, sha, expires, policy, minimum);
+        result.Snapshot.Validate();
+        return result;
     }
 
     public async Task<VerifiedUpdate?> CheckAsync(CancellationToken cancellationToken = default)
@@ -135,6 +144,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             buffer.Write(chunk, 0, count);
         }
         var update = Verify(buffer.ToArray());
+        _policyStore?.Observe(_channel, update.Snapshot);
         return update.Version.CompareTo(_current) > 0 ? update : null;
     }
 
@@ -142,6 +152,7 @@ public sealed class AuthenticatedUpdates : IDisposable
     {
         if (!ReferenceEquals(update.Owner, this) || update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
             throw new InvalidDataException("Update is no longer eligible.");
+        _policyStore?.AssertCurrent(_channel, update.Snapshot);
         var fullPath = Path.GetFullPath(destination);
         if (!string.Equals(Path.GetFileName(fullPath), update.FileName, StringComparison.Ordinal))
             throw new InvalidDataException("Unexpected installer filename.");
@@ -177,6 +188,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             }
             deadline.Token.ThrowIfCancellationRequested();
             if (update.Expires <= _now()) throw new InvalidDataException("Update expired during download.");
+            _policyStore?.AssertCurrent(_channel, update.Snapshot);
             File.Move(temporary, fullPath, overwrite: false);
             created = false;
         }
