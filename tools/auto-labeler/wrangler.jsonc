@@ -3,5 +3,21 @@
   "main": "worker.mjs",
   "compatibility_date": "2026-11-27",
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "POLICY_RERUNS",
+        "class_name": "PolicyReruns"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PolicyReruns"
+      ]
+    }
+  ]
 }

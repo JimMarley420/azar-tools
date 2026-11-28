@@ -50,8 +50,8 @@ export async function validSignature(body, secret, signature) {
   const bytes = Uint8Array.from(signature.slice(7).match(/../g), h => parseInt(h,16));
   return crypto.subtle.verify("HMAC", key, bytes, body);
 }
-async function github(env, path, method="GET", body) {
-  const response = await fetch(API + path, {method, redirect:"manual", headers:{
+async function github(env, path, method="GET", body, timeout=10000) {
+  const response = await fetch(API + path, {method, redirect:"manual", signal:AbortSignal.timeout(timeout), headers:{
     Authorization:"Bearer " + env.GITHUB_TOKEN, Accept:"application/vnd.github+json",
     "User-Agent":"AzarRemote-labeler", "X-GitHub-Api-Version":"2022-11-28", "Content-Type":"application/json"
   }, ...(body ? {body:JSON.stringify(body)} : {})});
@@ -86,6 +86,177 @@ function authorizedNumber(event, payload) {
       ["OWNER", "MEMBER", "COLLABORATOR"].includes(comment.author_association)) return issue?.number;
 }
 
+
+const JOB = "validate-update-label";
+const CONTEXT = "ci/circleci: " + JOB;
+const REPO_URL = "https://github.com/" + REPO;
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const SHA = /^[0-9a-f]{40}$/;
+const TERMINAL = new Set(["success", "failed", "error", "canceled", "unauthorized", "not_run"]);
+const POLL_MS = 30000;
+const WAIT_MS = 60 * 60 * 1000;
+
+function updateLabelEvent(event, p) {
+  return event === "pull_request" && ["labeled", "unlabeled"].includes(p.action) &&
+    typeof p.label?.name === "string" && p.label.name.toLowerCase().startsWith("update:");
+}
+
+function validPull(pr, number, sha) {
+  return pr?.number === number && pr.state === "open" && pr.base?.ref === "main" &&
+    pr.base.repo?.full_name === REPO && pr.head?.repo?.full_name === REPO &&
+    pr.head.sha === sha && typeof pr.head.ref === "string" && pr.head.ref !== "main";
+}
+
+async function enqueuePolicy(p, request, env) {
+  const {number, pull_request: pr} = p;
+  const sha = pr?.head?.sha;
+  if (p.repository?.full_name !== REPO || !Number.isSafeInteger(number) || number < 1 ||
+      !SHA.test(sha || "") || !validPull(pr, number, sha)) return new Response("Ignored");
+  if (!env.CIRCLECI_TOKEN || !env.POLICY_RERUNS) return new Response("Policy rerun not configured", {status:503});
+  const delivery = request.headers.get("X-GitHub-Delivery");
+  if (!UUID.test(delivery || "")) return new Response("Invalid delivery ID", {status:400});
+  const stub = env.POLICY_RERUNS.get(env.POLICY_RERUNS.idFromName(number + ":" + sha));
+  return stub.fetch("https://policy.internal/enqueue", {method:"POST",
+    body: JSON.stringify({number, sha, delivery})});
+}
+
+class RetryableRead extends Error {}
+
+async function circle(env, path, body) {
+  let response;
+  try { response = await fetch("https://circleci.com/api/v2" + path, {
+    method: body ? "POST" : "GET", redirect:"manual",
+    signal: AbortSignal.timeout(3000),
+    headers: {"Circle-Token":env.CIRCLECI_TOKEN, "Content-Type":"application/json", Accept:"application/json"},
+    ...(body ? {body: JSON.stringify(body)} : {})
+  });
+  } catch (error) {
+    if (!body) throw new RetryableRead("CircleCI read interrupted");
+    throw error;
+  }
+  if (!response.ok) {
+    if (!body && response.status >= 500) throw new RetryableRead("CircleCI temporarily unavailable");
+    throw new Error("CircleCI request failed (" + response.status + ")");
+  }
+  return response.json();
+}
+
+// Status URLs identify candidates; only independently verified CircleCI objects authorize a rerun.
+export async function policyCandidate(env, pr, sha) {
+  const combined = await github(env, "/commits/" + sha + "/status", "GET", undefined, 3000);
+  if (combined.sha !== sha || !Array.isArray(combined.statuses)) throw new Error("Invalid commit status response");
+  const status = combined.statuses.find(s => s.context === CONTEXT);
+  if (!status) return null;
+  const match = /^https:\/\/app\.circleci\.com\/workflow\/([0-9a-f-]{36})\/job\/([0-9a-f-]{36})$/i.exec(status.target_url || "");
+  if (!match || !UUID.test(match[1]) || !UUID.test(match[2])) throw new Error("Unexpected policy status URL");
+  const [, workflowId, jobId] = match;
+  const workflow = await circle(env, "/workflow/" + workflowId);
+  if (workflow.id !== workflowId || workflow.name !== "validation" || !UUID.test(workflow.pipeline_id || ""))
+    throw new Error("Unexpected workflow");
+  const pipeline = await circle(env, "/pipeline/" + workflow.pipeline_id);
+  const vcs = pipeline.vcs;
+  const repoUrl = value => value === REPO_URL || value === REPO_URL + ".git";
+  if (pipeline.id !== workflow.pipeline_id || pipeline.project_slug !== workflow.project_slug ||
+      !repoUrl(vcs?.origin_repository_url) || !repoUrl(vcs?.target_repository_url) ||
+      vcs.revision !== sha || vcs.branch !== pr.head.ref)
+    throw new Error("Pipeline does not match PR head and repository");
+  if (!TERMINAL.has(workflow.status)) return null;
+  const list = await circle(env, "/workflow/" + workflowId + "/job");
+  if (!Array.isArray(list.items) || list.next_page_token) throw new Error("Incomplete workflow jobs");
+  const jobs = list.items.filter(j => j.name === JOB);
+  const job = jobs[0];
+  if (jobs.length !== 1 || job.id !== jobId || job.type !== "build" ||
+      job.project_slug !== workflow.project_slug || !TERMINAL.has(job.status) ||
+      !Array.isArray(job.dependencies) || job.dependencies.length ||
+      Object.keys(job.requires || {}).length ||
+      list.items.some(j => j.dependencies?.includes(jobId) || Object.hasOwn(j.requires || {}, jobId)))
+    throw new Error("Update policy job is not an independent verified job");
+  return {workflowId, jobId};
+}
+
+// One durable queue per PR head. A later label edit waits for the previous
+// rerun to finish. Only the normal CircleCI job can publish its status.
+export class PolicyReruns {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.storage = ctx.storage; }
+
+  async fetch(request) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const event = await request.json();
+      let state = await this.storage.get("state");
+      if (state?.deliveries.includes(event.delivery)) {
+        if (state.dirty && await this.storage.getAlarm() === null)
+          await this.storage.setAlarm(Date.now() + 5000);
+        return Response.json({queued:false, duplicate:true});
+      }
+      if (!state) state = {number:event.number, sha:event.sha, deliveries:[]};
+      if (state.number !== event.number || state.sha !== event.sha) return new Response("Queue identity mismatch", {status:400});
+      state.deliveries = [...state.deliveries.slice(-31), event.delivery];
+      state.dirty = true;
+      state.deadline = Date.now() + WAIT_MS;
+      await this.storage.put("state", state);
+      if (await this.storage.getAlarm() === null) await this.storage.setAlarm(Date.now() + 5000);
+      return Response.json({queued:true}, {status:202});
+    });
+  }
+
+  async alarm() {
+    // Bound external calls, serialize queue updates and keep the POST at most once
+    // per recorded attempt; an ambiguous POST requires manual reconciliation.
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const state = await this.storage.get("state");
+      if (!state?.dirty) return;
+      try {
+        if (state.submitting) throw new Error("Previous rerun submission is ambiguous; reconcile manually");
+        if (Date.now() >= state.deadline) throw new Error("Timed out waiting for policy job");
+        const pr = await github(this.env, "/pulls/" + state.number, "GET", undefined, 3000);
+        if (!validPull(pr, state.number, state.sha)) {
+          state.dirty = false;
+          await this.storage.put("state", state);
+          return;
+        }
+        if (state.inFlight) {
+          const previous = await circle(this.env, "/workflow/" + state.inFlight);
+          if (previous.id !== state.inFlight) throw new Error("Unexpected rerun workflow");
+          if (!TERMINAL.has(previous.status)) { await this.storage.setAlarm(Date.now() + POLL_MS); return; }
+          // Wait for GitHub's status to point at the completed rerun before selecting again.
+          const combined = await github(this.env, "/commits/" + state.sha + "/status", "GET", undefined, 3000);
+          const status = combined.statuses?.find(s => s.context === CONTEXT);
+          if (combined.sha !== state.sha || !status?.target_url?.startsWith("https://app.circleci.com/workflow/" + state.inFlight + "/job/")) {
+            await this.storage.setAlarm(Date.now() + POLL_MS);
+            return;
+          }
+          delete state.inFlight;
+          await this.storage.put("state", state);
+          await this.storage.setAlarm(Date.now() + 1000);
+          return;
+        }
+        const candidate = await policyCandidate(this.env, pr, state.sha);
+        if (!candidate) { await this.storage.setAlarm(Date.now() + POLL_MS); return; }
+        state.submitting = true;
+        await this.storage.put("state", state);
+        const result = await circle(this.env, "/workflow/" + candidate.workflowId + "/rerun",
+          {jobs:[candidate.jobId], enable_ssh:false, sparse_tree:true});
+        if (!UUID.test(result.workflow_id || "") || result.workflow_id === candidate.workflowId)
+          throw new Error("Invalid rerun workflow response");
+        state.inFlight = result.workflow_id;
+        state.dirty = false;
+        delete state.submitting;
+        await this.storage.put("state", state);
+        console.log("Queued update policy rerun", state.number, state.sha, state.inFlight);
+      } catch (error) {
+        if (error instanceof RetryableRead && !state.submitting && Date.now() < state.deadline) {
+          await this.storage.setAlarm(Date.now() + POLL_MS + Math.floor(Math.random() * POLL_MS));
+          return;
+        }
+        // Never silently fall back to a full pipeline or fabricate a commit status.
+        state.dirty = false;
+        await this.storage.put("state", state);
+        console.error("Update policy rerun requires attention", state.number, error.message);
+      }
+    });
+  }
+}
+
 export async function handle(request,env) {
   const url=new URL(request.url);
   if(url.pathname!=="/github") return new Response("Not found",{status:404});
@@ -112,6 +283,7 @@ export async function handle(request,env) {
   let p;
   try { p=JSON.parse(new TextDecoder().decode(body)); } catch { return new Response("Invalid JSON",{status:400}); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return new Response("Invalid JSON object",{status:400});
+  if (updateLabelEvent(event,p)) return enqueuePolicy(p,request,env);
   const number=authorizedNumber(event,p);
   if (!Number.isSafeInteger(number) || number < 1) return new Response("Ignored");
   const issue=await github(env,"/issues/"+number);

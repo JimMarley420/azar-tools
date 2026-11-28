@@ -8,7 +8,7 @@ A PR touching Windows application source or installer payload/build inputs requi
 
 PR metadata checks query GitHub for the exact checked-out commit and one open PR to main. Create a fine-grained PAT scoped only to this repository with Pull requests: Read-only and Metadata: Read-only. Set it as `PR_METADATA_TOKEN` in CircleCI Project Settings > Environment Variables; do not commit it. Do not expose private tokens to fork builds or untrusted collaborators. Before public contribution is enabled, replace this private-development setup with a trusted metadata-check execution boundary. Missing credentials or ambiguous/missing PRs fail closed.
 
-After editing a title or label, rerun the affected checks (or rerun the workflow). GitHub commit statuses do not automatically invalidate on metadata edits: the maintainer must verify the current title and labels immediately before merge. The release procedure remains manual; no labels or check results publish an installer.
+After editing a title, rerun the title check. Once the Worker policy rerun is configured, adding or removing an update label queues only the existing update-label job for the exact current PR commit. GitHub commit statuses do not automatically invalidate on metadata edits: the maintainer must verify the current title and labels and the fresh job result immediately before merge. The release procedure remains manual; no labels or check results publish an installer.
 
 ## Validation scope
 
@@ -34,15 +34,24 @@ This creates or updates the named labels without deleting others. Type and area 
 
 The dedicated [Worker](../tools/auto-labeler/worker.mjs) accepts signed GitHub webhooks at `/github`. It handles issues opened/reopened/edited, PRs opened/reopened/synchronized/edited, and the maintainer's `/label-this` comment. It checks the repository identity and HMAC, uses both current and previous file paths, adds only existing type/area labels and never posts comments.
 
-Use a separate fine-grained PAT for the Worker, restricted to this repository, with Issues: Read and write, Pull requests: Read-only, Metadata: Read-only. Generate a separate high-entropy webhook secret. Keep both out of Git and CI. With Wrangler already installed and authenticated, from `tools/auto-labeler`:
+Use a separate fine-grained PAT for the Worker, restricted to this repository, with Issues: Read and write, Pull requests: Read-only, Metadata: Read-only and Commit statuses: Read-only (for locating the policy job). Generate a separate high-entropy webhook secret. Keep both out of Git and CI. With Wrangler already installed and authenticated, from `tools/auto-labeler`:
 
 ```sh
 wrangler deploy
 wrangler secret put GITHUB_TOKEN
 wrangler secret put WEBHOOK_SECRET
+wrangler secret put CIRCLECI_TOKEN
 ```
 
 Add a GitHub repository webhook using the actual deployed HTTPS Worker URL plus `/github`, content type application/json, the same webhook secret, SSL verification enabled, and individual events Issues, Pull requests and Issue comments. Check a ping and a test issue/PR delivery. Do not reuse the PresetLauncher token or webhook secret. Deploy only after maintainer authorization; the Worker does not require changes to the relay.
+
+### Targeted update-label reruns
+
+Use a dedicated CircleCI personal API token as `CIRCLECI_TOKEN` in the Worker only. CircleCI v2 workflow rerun requires a personal token; restrict the token's account access wherever possible and revoke it if exposed. Never place the token in PR pipelines, repository variables or webhook payloads. Deploy the updated Worker with its SQLite Durable Object migration; no additional webhook event subscription is needed.
+
+The signed PR labeled/unlabeled events for the `update:` namespace enqueue a rerun per exact same-repository PR head. Other labels do not trigger CircleCI. The queue coalesces nearby deliveries, waits for a terminal workflow, independently verifies the pipeline repository, branch and revision and the standalone job's identity/dependencies, and posts only its UUID to CircleCI with SSH disabled. A later edit waits for the earlier rerun and its updated GitHub status. Missing workflow status or an active workflow is polled for up to one hour; temporary CircleCI read failures are retried with jitter; rate-limit responses and ambiguous submissions are logged for manual reconciliation, not retried blindly. An ambiguous submission disables automatic retries on that PR head; use a targeted manual rerun or a new commit. No commit status is written by the Worker.
+
+Use a disposable PR to verify additions, removals, two labels, unrelated labels, and label changes during an active workflow. Confirm that only validate-update-label gets a new job and that the other check results remain unchanged. Inspect Worker logs if the rerun is not queued or completed. A failed delivery or API failure requires a targeted manual rerun. The existing commit-status race remains: this is an automation convenience, not atomic metadata enforcement, and it does not protect against malicious branch code or a privileged status writer. Keep manual merge verification until a trusted merge-time enforcement boundary is available.
 
 ## Ruleset
 
