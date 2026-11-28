@@ -14,8 +14,9 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 from urllib.error import HTTPError
 
-from check_pr import API, REPO, NoRedirect, github, pages
-from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version
+from check_pr import API, REPO, NoRedirect, github, pages, changed_paths
+from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version, exact_merged_pr
+from policy import release_decision
 
 ROOT = Path("release-workspace")
 MAX_INSTALLER = 512 * 1024 * 1024
@@ -290,7 +291,9 @@ def signed_assets(data, assets, releases, directory, key):
     setup = assets["AzarRemote-" + data["version"] + "-Setup.exe"][0]
     preview = directory / "preview.json"
     signer("preview", setup, key, ROOT / "windows/candidate.json", ROOT / "release-plan.json", preview)
-    result = {**assets, preview.name: (preview, file_digest(preview, 16384))}
+    result = {name: value for name, value in assets.items()
+              if name not in ("candidate.json", "release-plan.json")}
+    result[preview.name] = (preview, file_digest(preview, 16384))
     if data["channel"] == "stable":
         stable = directory / "stable.json"
         signer("promote", setup, key, preview, assets[setup.name][1]["sha256"],
@@ -299,14 +302,60 @@ def signed_assets(data, assets, releases, directory, key):
     return result
 
 
+def release_notes(data):
+    """Build release notes from the same merged PRs used for version allocation."""
+    lines = []
+    seen = set()
+    if data["version"] == "2.0.0":
+        # The rollout baseline postdates the initial v2 application work.
+        lines.extend([
+            "## What's new",
+            "",
+            "- Redesigned Windows and Chromium session interfaces. (#6, #7, #29)",
+            "- Isolated sessions, invitation-based access and secure reconnection. (#2, #3)",
+            "- English and French interfaces, first-run guidance and saved preferences. (#8, #9)",
+            "- Optional guest messages, local speech, Spotify requests, audio output and OBS integration. (#10–#16)",
+            "- Signed installer downloads and update rollback protection. (#19, #33)",
+            "",
+        ])
+    changes = []
+    for decision in data["decisions"]:
+        number = decision["number"]
+        if not decision["rank"]:
+            continue
+        if number in seen or type(number) is not int or number <= 0:
+            raise ValueError("Invalid release notes decision")
+        seen.add(number)
+        pull = github(f"/pulls/{number}")
+        if pull["number"] != number or not exact_merged_pr(pull, pull.get("merge_commit_sha")):
+            raise ValueError("Release notes require a merged main PR")
+        paths = changed_paths(pages(f"/pulls/{number}/files"), pull["changed_files"])
+        if release_decision(pull, paths) != {key: value for key, value in decision.items() if key != "prerelease"}:
+            raise ValueError("PR release metadata changed while generating notes")
+        title = pull["title"].split(": ", 1)[1]
+        title = re.sub(r"[\x00-\x1f\x7f]", " ", title).strip()[:240]
+        # Do not interpret contributor titles as arbitrary Markdown or HTML.
+        title = re.sub(r"([\\\x60*_\[\]#<>!~|])", r"\\\1", title).replace("@", "＠")
+        if not title:
+            raise ValueError("Empty release note")
+        changes.append(f"- {title[0].upper() + title[1:]} (#{number})")
+    if changes:
+        lines.extend(["## Changes", "", *changes, ""])
+    notes = "\n".join(lines).strip()
+    if not notes or len(notes.encode("utf-8")) > 48000 or len(changes) > 500:
+        raise ValueError("Release notes are empty or exceed the supported size")
+    return notes
+
+
 def publish(*, preview_only=False):
     data, assets = verify_bundle(publish=True)
     if preview_only and data["channel"] != "prerelease":
         raise ValueError("Prerelease-only publication cannot publish a stable route")
     require_private_repo()
     releases = reconcile_allocation(data)
+    notes = release_notes(data)
     with tempfile.TemporaryDirectory() as directory, signing_key() as key:
-        upload_release(data, signed_assets(data, assets, releases, Path(directory), key))
+        upload_release(data, signed_assets(data, assets, releases, Path(directory), key), notes)
 
 
 def download_installer(asset, destination, expected):
@@ -455,11 +504,11 @@ def reconcile_allocation(data):
     return visible
 
 
-def upload_release(data, assets):
+def upload_release(data, assets, notes):
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": "Azar Remote " + data["version"], "body": "## Azar Remote " + data["version"] + "\n\nSource: " + data["sha"],
+        "name": "Azar Remote " + data["version"], "body": notes,
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:

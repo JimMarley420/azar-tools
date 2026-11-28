@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion
+from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
 
 TAG = "v2.0.0"
 
@@ -92,12 +92,13 @@ class CandidateTests(unittest.TestCase):
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=responses) as request:
-            upload_release(PLAN, assets)
+            upload_release(PLAN, assets, "## Changes\n\n- Session improvements")
             calls = request.call_args_list
             self.assertEqual(len(calls), 5)
             self.assertEqual(calls[0].args[:2], (API + "/releases", "POST"))
             self.assertEqual(calls[0].args[2]["draft"], True)
             self.assertEqual(calls[0].args[2]["target_commitish"], SHA)
+            self.assertEqual(calls[0].args[2]["body"], "## Changes\n\n- Session improvements")
             self.assertTrue(calls[1].args[0].startswith(UPLOAD + "7/assets?"))
             self.assertEqual(calls[1].kwargs["asset"], path)
             self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
@@ -112,7 +113,7 @@ class CandidateTests(unittest.TestCase):
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.request", side_effect=[draft, remote]) as request:
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
-                upload_release(PLAN, assets)
+                upload_release(PLAN, assets, "## Changes\n\n- Session improvements")
             self.assertEqual(request.call_count, 2)
             self.assertFalse(any(len(call.args) > 1 and call.args[1] == "PATCH" for call in request.call_args_list))
 
@@ -173,7 +174,7 @@ class CandidateTests(unittest.TestCase):
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=[draft, asset, draft, repo,
                    {**draft, "draft": False, "prerelease": False}]) as request:
-            upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)})
+            upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)}, "## Changes\n\n- Session improvements")
             self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true"})
 
 
@@ -228,3 +229,35 @@ class CandidateTests(unittest.TestCase):
             result = plan_from_releases(SHA, releases, {(2, 0, 0): stable_sha, (2, 1, 0): preview_sha})
         self.assertEqual((result["version"], result["policy"], result["channel"], result["minimum_supported_version"]),
                          ("2.1.1", "required", "prerelease", "2.1.1"))
+
+
+    def test_signing_retains_evidence_but_only_publishes_downloads_and_manifest(self):
+        assets = self.verify(publish=True)
+        def sign(*args):
+            self.assertEqual(args[0], "preview")
+            Path(args[-1]).write_bytes(b"signed manifest fixture")
+        with patch("release_candidate.signer", side_effect=sign) as signer:
+            result = signed_assets(PLAN, assets, [], self.root, self.root / "key.pem")
+        self.assertEqual(set(result), {self.setup.name, self.setup.name + ".sha256",
+                                      "AzarRemote-Chromium-1.14.0.zip", "preview.json"})
+        self.assertTrue(assets["candidate.json"][0].is_file())
+        self.assertTrue(assets["release-plan.json"][0].is_file())
+        signer.assert_called_once()
+
+    def test_release_notes_use_merged_windows_changes_not_internal_pr_body(self):
+        data = {**PLAN, "version": "2.1.0", "decisions": [
+            {"number": 1, "rank": 0, "policy": None, "prerelease": False},
+            {"number": 2, "rank": 1, "policy": "optional", "prerelease": False}]}
+        pr = {"number": 2, "title": "fix(windows): restore settings [layout]",
+              "body": "Internal implementation notes", "state": "closed",
+              "merged_at": "2026-11-28T02:00:00Z", "merge_commit_sha": SHA,
+              "base": {"ref": "main", "repo": {"full_name": "JimMarley420/azar-tools"}},
+              "labels": [{"name": "update: optional"}], "changed_files": 1}
+        with patch("release_candidate.github", return_value=pr) as github, \
+             patch("release_candidate.pages", return_value=[{"filename": "azarSkip.UI/GuestSessionWindow.xaml"}]):
+            notes = release_notes(data)
+            self.assertEqual(notes, "## Changes\n\n- Restore settings \\[layout\\] (#2)")
+            github.assert_called_once_with("/pulls/2")
+            pr["labels"] = [{"name": "update: required"}]
+            with self.assertRaisesRegex(ValueError, "metadata changed"):
+                release_notes(data)
