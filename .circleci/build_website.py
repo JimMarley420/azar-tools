@@ -80,37 +80,24 @@ def download_package(kind, entry):
     return number, url, size, checksum
 
 
-def hero_download(kind, package, fr):
-    number, url, _, _ = package
-    windows = kind == "windows"
-    if fr:
-        title = "Télécharger pour Windows" if windows else "Télécharger l’extension"
-        role = "Rejoindre une session" if windows else "Héberger une session"
+def download_row(kind, package, fr):
+    number, url, size, _ = package
+    if kind == "windows":
+        title = "Télécharger pour Windows" if fr else "Download for Windows"
+        role = "Invité" if fr else "Guest"
+        platform = "Windows 10/11 x64"
+        amount = f"{size / 1_000_000:.1f}"
+        unit = "Mo" if fr else "MB"
     else:
-        title = "Download for Windows" if windows else "Download extension"
-        role = "Join a session" if windows else "Host a session"
-    format_label = "EXE · x64" if windows else "ZIP"
-    css = "button primary" if windows else "button"
-    return (f'<a class="{css}" href="{escape(url, quote=True)}">'
-            f'<span>{title}</span><small>{role}</small>'
-            f'<small class="download-version">{number} · {format_label}</small></a>')
-
-
-def download_card(kind, entry, package, fr):
-    _, release = entry
-    number, url, size, checksum = package
-    windows = kind == "windows"
-    title = ("Application Windows" if windows else "Extension navigateur") if fr else ("Windows application" if windows else "Browser extension")
-    role = ("Invité" if windows else "Hôte") if fr else ("Guest" if windows else "Host")
-    platform = "Windows 10 / 11 · x64 · EXE" if windows else "Manifest V3 · ZIP"
-    amount = f"{size / 1_000_000:.1f}" if windows else f"{size / 1000:.0f}"
-    unit = ("Mo" if windows else "Ko") if fr else ("MB" if windows else "KB")
+        title = "Télécharger l’extension" if fr else "Download browser extension"
+        role = "Hôte" if fr else "Host"
+        platform = "Chrome / Edge · ZIP"
+        amount = f"{size / 1000:.0f}"
+        unit = "Ko" if fr else "KB"
     if fr:
         amount = amount.replace(".", ",")
-    button = link(url, ("Télécharger l’installeur" if windows else "Télécharger le ZIP") if fr else ("Download installer" if windows else "Download ZIP"), "button primary" if windows else "button")
-    return (f'<article class="download-card"><p class="eyebrow">{role}</p><h3>{title}</h3>'
-            f'<p class="version">Version {number} · {date(release, fr)}</p><p>{platform} · {amount} {unit}</p>{button}'
-            '<div class="download-links">' + link(checksum, "SHA-256") + link(release_url(release), "Notes de version" if fr else "Release notes") + '</div></article>')
+    return (link(url, title, "package-link")
+            + f"<small>{role} · {platform} · v{number} · {amount} {unit}</small>")
 
 
 def history(result, fr):
@@ -124,11 +111,14 @@ def history(result, fr):
             notes = re.sub(r"(?m)^#{1,6}\s+", "", notes).strip()
             notes = notes[:12000]
             published = datetime.fromisoformat(release["published_at"].replace("Z", "+00:00")).date().isoformat()
-            articles.append(f'<article class="release-entry"><div class="release-head"><strong>{number}</strong>'
-                            f'<time datetime="{published}">{date(release, fr)}</time></div>'
+            articles.append(f'<details class="release-entry"><summary><strong>v{number}</strong>'
+                            f'<time datetime="{published}">{date(release, fr)}</time></summary>'
                             f'<div class="release-notes">{escape(notes)}</div>' +
-                            link(release_url(release), "Version sur GitHub" if fr else "Release on GitHub") + '</article>')
-        columns.append(f'<div class="history-column"><h3>{title}</h3>' + "".join(articles) + '</div>')
+                            link(release_url(release), "Version sur GitHub" if fr else "Release on GitHub") + '</details>')
+        checksum = download_package(kind, entries[0])[3]
+        checksum_label = ("SHA-256 de la version actuelle" if fr else "Current release SHA-256")
+        columns.append(f'<div class="history-column"><h3>{title}</h3>' + "".join(articles)
+                       + link(checksum, checksum_label, "checksum") + '</div>')
     return '<div class="history-grid">' + "".join(columns) + '</div>'
 
 
@@ -151,8 +141,7 @@ def render(source, output, releases):
         html = (source / relative).read_text(encoding="utf-8")
         for kind, entries in result.items():
             package = download_package(kind, entries[0])
-            html = substitute(html, kind.upper() + "_ACTION", hero_download(kind, package, fr))
-            html = substitute(html, kind.upper() + "_RELEASE", download_card(kind, entries[0], package, fr))
+            html = substitute(html, kind.upper() + "_RELEASE", download_row(kind, package, fr))
         rendered[relative] = substitute(html, "RELEASE_HISTORY", history(result, fr))
     shutil.copytree(source, output)
     for relative, html in rendered.items():

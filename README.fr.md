@@ -13,6 +13,8 @@
 <p align="center">
   <strong><a href="https://github.com/JimMarley420/azar-tools/releases/latest">Télécharger pour Windows</a></strong> ·
   <a href="https://github.com/JimMarley420/azar-tools/releases">Extension navigateur</a> ·
+  <a href="https://jimmarley420.github.io/azar-tools/fr/">Site web</a> ·
+  <a href="https://github.com/JimMarley420/azar-tools/wiki/Accueil">Wiki</a> ·
   <a href="https://github.com/JimMarley420/azar-tools/issues">Bugs et suggestions</a>
 </p>
 
@@ -74,7 +76,7 @@ Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs
 | `Installer/` | Inno Setup |
 | `.circleci/` | CI/CD |
 
-[Compiler depuis les sources](docs/development.md#build-from-source) · [Protocole du relais](server/v2/README.md) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
+[Documentation](https://github.com/JimMarley420/azar-tools/wiki/Accueil) · [Compiler depuis les sources](CONTRIBUTING.md#build-from-source) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
 
 Le code original du projet est sous licence [GNU AGPL v3.0 uniquement](LICENSE.txt). Les licences tierces restent applicables. Le logo original et l’identité visuelle officielle font l’objet de droits distincts : consultez la [notice du projet](PROJECT-NOTICE.txt). Le code source correspondant et les instructions de compilation se trouvent dans le tag de la version distribuée. Pour une licence commerciale alternative, contactez le mainteneur ; un accord avec les titulaires de droits concernés est nécessaire. Les distributions antérieures conservent leurs conditions de licence d’origine.
 

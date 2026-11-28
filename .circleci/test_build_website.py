@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from build_website import SOURCE, REPO, channels, render
+from check_website import Page, PAGES, WIKI, check_reference
 
 
 def release(tag, *, draft=False, preview=False, notes="## Changes\n- Fixed a bug"):
@@ -19,6 +20,18 @@ def release(tag, *, draft=False, preview=False, notes="## Changes\n- Fixed a bug
 
 
 class WebsiteTests(unittest.TestCase):
+    def test_documentation_links_point_to_wiki(self):
+        pages = {path: Page(path) for path in PAGES.values()}
+        for language, target in (("en", WIKI), ("fr", WIKI + "/Accueil")):
+            page = pages[PAGES[language]]
+            self.assertIn(("a", target), page.references)
+            check_reference(page, "a", target, pages)
+            for invalid in (WIKI + "/Unknown", WIKI + "?redirect=elsewhere",
+                            REPO + "/blob/main/docs/development.md",
+                            "https://example.com/wiki"):
+                with self.subTest(language=language, reference=invalid), self.assertRaises(ValueError):
+                    check_reference(page, "a", invalid, pages)
+
     def test_independent_numeric_stable_versions(self):
         entries = [release("v2.9.0"), release("v2.10.0"), release("v99.0.0", preview=True),
                    release("extension-v1.9.0"), release("extension-v1.10.0"), release("extension-v9.0.0", draft=True)]
@@ -38,22 +51,12 @@ class WebsiteTests(unittest.TestCase):
             render(SOURCE, output, entries)
             for relative in ("index.html", "fr/index.html"):
                 html = (output / relative).read_text(encoding="utf-8")
-                self.assertIn("Version 2.3.0", html)
-                self.assertIn("Version 1.16.0", html)
-                hero = html.split('<div class="hero-downloads">', 1)[1].split("</div>", 1)[0]
-                downloads = html.split('<div class="download-grid">', 1)[1].split('<p class="fine-print">', 1)[0]
+                page = Page(output / relative)
                 for entry in entries:
                     package, checksum = entry["assets"]
-                    href = 'href="' + package["browser_download_url"] + '"'
-                    self.assertEqual(hero.count(href), 1)
-                    self.assertEqual(downloads.count(href), 1)
-                    self.assertIn(checksum["browser_download_url"], downloads)
-                    self.assertNotIn(checksum["browser_download_url"], hero)
-                self.assertNotIn('href="#downloads"', hero)
-                self.assertNotIn('href="' + REPO + '/releases"', hero)
-                self.assertNotIn('href="' + REPO + '/releases/latest"', hero)
-                self.assertNotIn("<!-- WINDOWS_ACTION -->", html)
-                self.assertNotIn("<!-- EXTENSION_ACTION -->", html)
+                    self.assertEqual(page.references.count(("a", package["browser_download_url"])), 1)
+                    self.assertEqual(page.references.count(("a", checksum["browser_download_url"])), 1)
+                    self.assertIn(("a", REPO + "/releases/tag/" + entry["tag_name"]), page.references)
                 self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
                 self.assertNotIn("<script>alert(1)</script>", html)
                 self.assertNotIn("secret receipt", html)

@@ -9,6 +9,7 @@ SITE = ROOT / "website"
 PAGES = {"en": SITE / "index.html", "fr": SITE / "fr/index.html"}
 REPOSITORY = "https://github.com/JimMarley420/azar-tools"
 REPO_BLOB = REPOSITORY + "/blob/main/"
+WIKI = REPOSITORY + "/wiki"
 PUBLIC_SITE = "https://jimmarley420.github.io/azar-tools/"
 AZAR_SITE = "https://azarlive.com/"
 
@@ -52,7 +53,9 @@ def check_reference(page, tag, reference, pages):
     fragment = unquote(url.fragment)
     if tag == "link" and reference in (PUBLIC_SITE, PUBLIC_SITE + "fr/"):
         return
-    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest", AZAR_SITE) and tag == "a":
+    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest",
+                     WIKI, WIKI + "/Accueil", WIKI + "/Installation", WIKI + "/Installation-FR",
+                     WIKI + "/Sessions", WIKI + "/Sessions-FR", WIKI + "/Updates", WIKI + "/Mises-a-jour-FR", AZAR_SITE) and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()

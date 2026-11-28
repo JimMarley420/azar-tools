@@ -5,7 +5,7 @@ from check_pr import github, pages, matching_prs, changed_paths
 APPLICATION = frozenset({"extension", "server", "windows"})
 ALL = APPLICATION | {"website"}
 WEBSITE_TOOLS = {".circleci/check_website.py", ".circleci/build_website.py", ".circleci/test_build_website.py"}
-WEBSITE_INPUTS = WEBSITE_TOOLS | {"docs/development.md", "CONTRIBUTING.md", "SECURITY.md",
+WEBSITE_INPUTS = WEBSITE_TOOLS | {"CONTRIBUTING.md", "SECURITY.md",
                   "server/v2/README.md", "extension/icons/icon128.png"}
 DOCUMENTATION = {
     "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md",

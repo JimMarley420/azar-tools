@@ -1,19 +1,59 @@
 # Contributing
 
-## Changes
+Use a branch from `main` and open a focused pull request. Write code, commits and PRs in English; keep the French and English interfaces in sync.
 
-Start from current `main` and use a dedicated branch. Keep each pull request focused on one behavior or bug. Describe the affected components, the expected behavior and the actual verification. Use the [development guide](docs/development.md) for test commands. Include a regression test when changing protocol, authorization or update verification behavior. Do not weaken tests to pass CI.
+## Pull requests
 
-The three application checks and both metadata checks must pass on the proposed commit. Use the [repository governance policy](docs/governance.md) for Conventional Commit titles, update labels and reruns after metadata edits. Changes to installer behavior also require the optional native Windows job before distribution. The maintainer reviews and merges; a green pipeline does not authorize a release or deployment.
+- Use Conventional Commits for PR titles.
+- Include a regression test for changes to protocol, authorization or update verification.
+- Windows distribution changes need one maintainer-assigned update label: `update: optional`, `update: recommended` or `update: required`. Other changes do not.
+- Wait for `validate-pr-title`, `validate-update-label` and `validate-applications` before merging.
 
-## Boundaries
+See the [development guide](https://github.com/JimMarley420/azar-tools/wiki/Development) and [CI and releases](https://github.com/JimMarley420/azar-tools/wiki/CI-and-releases).
 
-Do not introduce collection of third-party personal data, automatic guest actions outside explicit grants, credential logging or integrations that bypass platform restrictions. Do not restore historical Windows code or include archived browser or relay scripts in distribution packages. Never commit installers, local environment files, signing keys or test logs containing private data.
+## Build from source
 
-Use English for code, commits and PRs. User-facing changes must preserve French and English translations. Keep documentation consistent with shipped behavior. Do not add dependencies without a specific need and review of licensing and security.
+Windows, .NET 10 SDK, Node.js 22, Python 3 and Inno Setup 6.7.4.
 
-For a vulnerability, follow [SECURITY.md](SECURITY.md), not the public issue form. Publication remains subject to [the audit checklist](docs/publication-audit.md).
+From the repository root:
 
-## Licensing contributions
+```powershell
+npm ci --prefix server
+node tools/package-extension.cjs
+dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
+.\Installer\build-v2.ps1
+```
 
-By submitting a contribution for inclusion, you confirm that you have the right to contribute it under AGPL-3.0-only, the project's code license. You retain copyright in your contribution. Keep third-party notices and disclose any code or resources under other terms. An alternative commercial license requires separate authorization from the relevant rights holders; a pull request alone does not grant relicensing rights. See [project notice](PROJECT-NOTICE.txt) for the branding boundary.
+The extension is generated in `dist/extension-v2`; use a fresh output directory. The installer and checksum are generated in `dist/windows-v2`. Local builds do not publish releases or sign update metadata. See [release verification](Installer/updates.md).
+
+For a local session, load the unpacked extension, start the relay and run the guest in another terminal:
+
+```powershell
+$env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"
+npm start --prefix server
+```
+
+```powershell
+dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj
+```
+
+Set both clients' server address to `ws://127.0.0.1:4051/v2`. See the [relay protocol](server/v2/README.md).
+
+## Tests
+
+```sh
+node tools/check-extension.cjs
+npm test --prefix server
+node --test tools/release-promotion.test.cjs
+node --test tools/auto-labeler/worker.test.mjs
+python -m unittest discover -s .circleci -p 'test_*.py'
+dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
+```
+
+Use a disposable Windows account for native installer tests. Do not commit build outputs, credentials or logs containing personal data.
+
+## License
+
+Contributions are licensed under AGPL-3.0-only. You retain copyright in your contributions. Disclose third-party code and resources and retain their notices. See [PROJECT-NOTICE.txt](PROJECT-NOTICE.txt) for branding rights.
+
+Report security issues according to [SECURITY.md](SECURITY.md).
