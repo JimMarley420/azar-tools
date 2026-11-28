@@ -47,9 +47,10 @@ public sealed class AuthenticatedUpdates : IDisposable
 
     public sealed class VerifiedUpdate
     {
-        internal VerifiedUpdate(AuthenticatedUpdates owner, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum)
-        { Owner = owner; Version = version; Size = size; Sha256 = sha256; Expires = expires; Policy = policy; MinimumSupportedVersion = minimum; }
+        internal VerifiedUpdate(AuthenticatedUpdates owner, string channel, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum)
+        { Owner = owner; Channel = channel; Version = version; Size = size; Sha256 = sha256; Expires = expires; Policy = policy; MinimumSupportedVersion = minimum; }
         internal AuthenticatedUpdates Owner { get; }
+        public string Channel { get; }
         public UpdateVersion Version { get; }
         public long Size { get; }
         public string Sha256 { get; }
@@ -92,7 +93,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid update metadata fields.");
     }
 
-    private VerifiedUpdate Verify(byte[] envelope)
+    private VerifiedUpdate Verify(byte[] envelope, string channel)
     {
         using var outer = JsonDocument.Parse(envelope);
         RequireFields(outer.RootElement, "payload", "signature");
@@ -106,12 +107,12 @@ public sealed class AuthenticatedUpdates : IDisposable
         RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires", "policy", "minimum_supported_version", "source");
         if (root.GetProperty("schema").GetInt32() != 2 ||
             root.GetProperty("product").GetString() != "AzarRemote-win-x64" ||
-            root.GetProperty("channel").GetString() != _channel)
+            root.GetProperty("channel").GetString() != channel)
             throw new InvalidDataException("Wrong update product or channel.");
         if (!Regex.IsMatch(root.GetProperty("source").GetString() ?? "", @"\A[0-9a-f]{40}\z"))
             throw new InvalidDataException("Invalid release source revision.");
         var version = UpdateVersion.Parse(root.GetProperty("version").GetString() ?? "");
-        if (_channel == "stable" && version.Revision is not null)
+        if (channel == "stable" && version.Revision is not null)
             throw new InvalidDataException("Preview version on stable channel.");
         var size = root.GetProperty("size").GetInt64();
         var sha = root.GetProperty("sha256").GetString() ?? "";
@@ -122,7 +123,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid or expired update metadata.");
         var policy = root.GetProperty("policy").GetString() ?? "";
         var minimum = root.GetProperty("minimum_supported_version").GetString() ?? "";
-        var result = new VerifiedUpdate(this, version, size, sha, expires, policy, minimum);
+        var result = new VerifiedUpdate(this, channel, version, size, sha, expires, policy, minimum);
         result.Snapshot.Validate();
         return result;
     }
@@ -147,7 +148,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         return buffer.ToArray();
     }
 
-    private async Task<UpdateVersion?> FindReleaseAsync(CancellationToken token)
+    private async Task<(UpdateVersion Version, string Channel)?> FindReleaseAsync(CancellationToken token)
     {
         UpdateVersion? newest = null;
         bool newestPreview = false;
@@ -178,7 +179,7 @@ public sealed class AuthenticatedUpdates : IDisposable
                 }
             }
             if (entries.GetArrayLength() < 30)
-                return _channel == "preview" && !newestPreview ? null : newest;
+                return newest is null ? null : (newest, newestPreview ? "preview" : "stable");
         }
         throw new InvalidDataException("Release list limit exceeded.");
     }
@@ -202,11 +203,11 @@ public sealed class AuthenticatedUpdates : IDisposable
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
         var release = await FindReleaseAsync(deadline.Token);
-        if (release is null) return null;
-        using var response = await GetAssetAsync(AssetUri(release, _channel + ".json"), deadline.Token);
-        var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token));
-        if (update.Version != release) throw new InvalidDataException("Signed version does not match release tag.");
-        _policyStore?.Observe(_channel, update.Snapshot);
+        if (release is not { } selected) return null;
+        using var response = await GetAssetAsync(AssetUri(selected.Version, selected.Channel + ".json"), deadline.Token);
+        var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token), selected.Channel);
+        if (update.Version != selected.Version) throw new InvalidDataException("Signed version does not match release tag.");
+        _policyStore?.Observe(selected.Channel, update.Snapshot);
         return update.Version.CompareTo(_current) > 0 ? update : null;
     }
 
@@ -214,7 +215,7 @@ public sealed class AuthenticatedUpdates : IDisposable
     {
         if (!ReferenceEquals(update.Owner, this) || update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
             throw new InvalidDataException("Update is no longer eligible.");
-        _policyStore?.AssertCurrent(_channel, update.Snapshot);
+        _policyStore?.AssertCurrent(update.Channel, update.Snapshot);
         var fullPath = Path.GetFullPath(destination);
         if (!string.Equals(Path.GetFileName(fullPath), update.FileName, StringComparison.Ordinal))
             throw new InvalidDataException("Unexpected installer filename.");
@@ -250,7 +251,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             }
             deadline.Token.ThrowIfCancellationRequested();
             if (update.Expires <= _now()) throw new InvalidDataException("Update expired during download.");
-            _policyStore?.AssertCurrent(_channel, update.Snapshot);
+            _policyStore?.AssertCurrent(update.Channel, update.Snapshot);
             File.Move(temporary, fullPath, overwrite: false);
             created = false;
         }

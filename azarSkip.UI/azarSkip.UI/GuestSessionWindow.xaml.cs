@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Input;
@@ -226,6 +228,13 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
 
+    private void PreviewUpdates_Checked(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.MessageBox.Show(this, L("previewWarning"), L("previewConfirmTitle"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            PreviewUpdatesCheck.IsChecked = false;
+    }
+
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (!UpdatesConfigured || _updateCancellation is not null || _run is not null || _closing) return;
@@ -245,13 +254,40 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (available is null) { UpdateFeedback.Text = L("updateCurrent"); return; }
             UpdateFeedback.Text = string.Format(L("updateAvailable"), available.Version);
-            var folder = new Microsoft.Win32.OpenFolderDialog { Title = L("updateFolder") };
-            if (folder.ShowDialog(this) != true) return;
+            var channelLabel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");
+            if (System.Windows.MessageBox.Show(this,
+                    string.Format(L("updateInstallConfirm"), available.Version, channelLabel),
+                    L("updates"), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No)
+                    != MessageBoxResult.Yes) return;
             cancellation.Token.ThrowIfCancellationRequested();
             UpdateFeedback.Text = L("updateDownloading");
-            var destination = Path.Combine(folder.FolderName, available.FileName);
-            await updates.DownloadAsync(available, destination, cancellation.Token);
-            UpdateFeedback.Text = string.Format(L("updateSaved"), available.FileName);
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "AzarRemote", "Updates", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var destination = Path.Combine(directory, available.FileName);
+            try
+            {
+                await updates.DownloadAsync(available, destination, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                using var installer = Process.Start(new ProcessStartInfo(destination)
+                {
+                    UseShellExecute = true,
+                    WorkingDirectory = directory
+                }) ?? throw new InvalidOperationException("Installer did not start.");
+            }
+            catch
+            {
+                // Keep a verified installer if Windows refused to start it; never launch a partial file.
+                if (!File.Exists(destination)) Directory.Delete(directory);
+                throw;
+            }
+            UpdateFeedback.Text = L("updateLaunching");
+            _updateCancellation = null;
+            Close();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            UpdateFeedback.Text = L("updateAccessDenied");
         }
         catch (OperationCanceledException)
         {
@@ -264,8 +300,14 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         finally
         {
             _updateCancellation = null;
-            Render(_client?.State ?? new("idle"));
+            if (IsLoaded) Render(_client?.State ?? new("idle"));
         }
+    }
+
+    private void OpenReleases_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("https://github.com/JimMarley420/azar-tools/releases") { UseShellExecute = true }); }
+        catch (Exception) { UpdateFeedback.Text = L("browserError"); }
     }
 
     private void CancelUpdate_Click(object sender, RoutedEventArgs e) => _updateCancellation?.Cancel();
