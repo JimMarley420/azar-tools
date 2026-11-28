@@ -720,6 +720,31 @@ test('session expiry notifies the still-connected host so local integrations sto
 });
 
 
+test('source download is opt-in, exact and limited to GET and HEAD', async t => {
+  const archive = Buffer.from('test archive bytes');
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  for (const invalid of [Buffer.alloc(0), Buffer.alloc(1024 * 1024 + 1), 'path']) {
+    assert.throws(() => createServer({ sourceArchive: invalid }), /Invalid relay source archive/);
+  }
+  const app = createServer({ production: true, allowedOrigins: [origin], sourceArchive: archive });
+  await app.listen(0);
+  t.after(() => app.close());
+  const base = 'http://127.0.0.1:' + app.address().port;
+  const response = await fetch(base + '/source');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/gzip');
+  assert.equal(response.headers.get('content-length'), String(archive.length));
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="AzarRemote-Relay-Source.tar.gz"');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), archive);
+  const head = await fetch(base + '/source', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-length'), String(archive.length));
+  assert.equal(await head.text(), '');
+  for (const [endpoint, method] of [['/source', 'POST'], ['/source?file=server.js', 'GET'], ['/source/server.js', 'GET']]) {
+    assert.equal((await fetch(base + endpoint, { method })).status, 404);
+  }
+});
+
 test('production binds the container network, serves health, rejects unknown origins and disables local overlay', async t => {
   const origin = 'chrome-extension://' + 'a'.repeat(32);
   assert.throws(() => createServer({ production: true }), /explicit Chromium/);
@@ -737,6 +762,8 @@ test('production binds the container network, serves health, rejects unknown ori
   assert.equal(await head.text(), '');
   assert.equal((await fetch(base + '/healthz', { method: 'POST' })).status, 404);
   assert.equal((await fetch(base + '/unknown', { method: 'HEAD' })).status, 404);
+  assert.equal((await fetch(base + '/source')).status, 404);
+  assert.equal((await fetch(base + '/source', { method: 'HEAD' })).status, 404);
   assert.equal((await fetch(base + '/v2/overlay')).status, 404);
   assert.equal((await fetch(base + '/v2/overlay.js')).status, 404);
   for (const [endpoint, options] of [

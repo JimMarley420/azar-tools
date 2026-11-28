@@ -39,7 +39,7 @@ Repeat for the original server repository. Use a trusted installed Gitleaks rele
 - [ ] Full history and binary/artifact review completed, any exposed credentials rotated.
 - [x] Maintainer confirmation of original code and logo ownership.
 - [ ] Third-party dependency, resource and distribution license compliance verified.
-- [ ] Corresponding source for each AGPL binary release and deployed relay revision available to recipients/users as applicable; no private history or secrets exposed. Verify exact tagged source and required build scripts before public distribution.
+- [ ] Corresponding source for each AGPL binary release and deployed relay revision available to recipients/users as applicable; no private history or secrets exposed. The relay image prepares an allowlisted archive of its own source and build inputs; download is disabled until explicitly authorized. Verify the exact served archive, public source offer, and client release source before public distribution.
 - [ ] Public source reviewed to exclude unauthorized legacy functionality and private configuration.
 - [ ] V2 real Windows install/upgrade/uninstall, Chromium browser, relay and end-to-end signed-update tests passed on the exact candidate.
 - [ ] Platform authorization and privacy obligations reviewed.
