@@ -23,9 +23,13 @@ function createServer({
   inviteTtlMs = 300_000,
   sessionTtlMs = 14_400_000,
   resumeTtlMs = 60_000,
+  joinTtlMs = 15_000,
 } = {}) {
   if (production && (!allowedOrigins.length || allowedOrigins.some(origin => !/^chrome-extension:\/\/[a-p]{32}$/.test(origin)))) {
     throw new Error('Production requires explicit Chromium extension origins');
+  }
+  if (!Number.isSafeInteger(joinTtlMs) || joinTtlMs <= 0 || joinTtlMs > 15_000) {
+    throw new Error('Invalid session admission timeout');
   }
   const sessions = new Map();
   const invites = new Map();
@@ -103,6 +107,22 @@ function createServer({
     }
   }
 
+  function stopAdmissionTimer(member) {
+    clearTimeout(member.joinTimer);
+    member.joinTimer = null;
+    member.joinDeadline = null;
+  }
+
+  function startAdmissionTimer(member) {
+    stopAdmissionTimer(member);
+    if (member.ws?.readyState !== WebSocket.OPEN) return;
+    member.joinDeadline = now() + joinTtlMs;
+    member.joinTimer = setTimeout(() => {
+      if (!member.room) member.ws?.terminate();
+    }, joinTtlMs);
+    member.joinTimer.unref();
+  }
+
   function clearMembership(member) {
     resumes.delete(member.resumeKey);
     member.resumeKey = null;
@@ -112,7 +132,7 @@ function createServer({
     member.capabilities.clear();
     member.lastMessageAt = null;
     member.lastSpotifyAt = null;
-    member.joinDeadline = now() + 15000;
+    startAdmissionTimer(member);
   }
 
   function detach(member) {
@@ -174,6 +194,7 @@ function createServer({
   }
 
   function attach(member, room, role) {
+    stopAdmissionTimer(member);
     member.id = randomUUID();
     member.room = room;
     member.role = role;
@@ -192,6 +213,7 @@ function createServer({
     if (!old || !old.room || !pruneRoom(old.room) || !old.room ||
         old.ws !== null || old.resumeDeadline === null) return fail('invalid_resume');
     const room = old.room;
+    stopAdmissionTimer(member);
     member.id = old.id;
     member.room = room;
     member.role = old.role;
@@ -445,6 +467,10 @@ function createServer({
   function onMessage(member, data, binary) {
     if (member.ws?.readyState !== WebSocket.OPEN) return;
     const time = now();
+    if (!member.room && (member.joinDeadline === null || time >= member.joinDeadline)) {
+      member.ws.terminate();
+      return;
+    }
     if (time - member.windowStart >= 1000) {
       member.windowStart = time;
       member.requests = 0;
@@ -485,13 +511,15 @@ function createServer({
     const member = {
       ws, id: null, role: null, room: null, capabilities: new Set(), lastMessageAt: null, lastSpotifyAt: null,
       resumeKey: null, resumeDeadline: null,
-      joinDeadline: now() + 15000, windowStart: now(), requests: 0, alive: true,
+      joinDeadline: null, joinTimer: null, windowStart: now(), requests: 0, alive: true,
     };
     clients.set(ws, member);
+    startAdmissionTimer(member);
     ws.on('pong', () => { member.alive = true; });
     ws.on('message', (data, binary) => onMessage(member, data, binary));
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
+      stopAdmissionTimer(member);
       clients.delete(ws);
       suspend(member);
     });
@@ -504,7 +532,7 @@ function createServer({
       else if (viewer.ws.readyState === WebSocket.OPEN) { viewer.alive = false; viewer.ws.ping(); }
     }
     for (const member of clients.values()) {
-      if (!member.alive || (!member.room && member.joinDeadline <= now())) {
+      if (!member.alive || (!member.room && member.joinDeadline !== null && member.joinDeadline <= now())) {
         member.ws.terminate();
       } else {
         member.alive = false;

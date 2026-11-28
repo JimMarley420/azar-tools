@@ -193,6 +193,62 @@ test('invalid payloads and unknown operations do not crash or authorize clients'
   assert.equal((await client.request('create')).type, 'result');
 });
 
+test('an unjoined connection cannot create or join after its admission deadline', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now });
+  const host = await connect();
+  assert.equal((await host.request('create')).type, 'result');
+  const invite = await host.request('invite');
+  const lateJoin = await connect();
+  const lateCreate = await connect();
+  now += 15000;
+  for (const [client, payload] of [
+    [lateJoin, { id: 'late-join', type: 'join', token: invite.token }],
+    [lateCreate, { id: 'late-create', type: 'create' }],
+  ]) {
+    const closed = once(client.ws, 'close', { signal: AbortSignal.timeout(3000) });
+    client.ws.send(JSON.stringify(payload));
+    await closed;
+    assert.equal(client.inbox.some(m => m.id === payload.id && m.type === 'result'), false);
+  }
+  const fresh = await connect();
+  const joined = await fresh.request('join', { token: invite.token });
+  assert.equal(joined.type, 'result');
+  assert.equal((await host.request('snapshot')).session.members.length, 2);
+});
+
+test('admission deadline is renewed on leave and enforced for late requests', async t => {
+  let now = 1000;
+  const connect = await fixture(t, { now: () => now });
+  const member = await connect();
+  assert.equal((await member.request('create')).type, 'result');
+  now += 16000;
+  assert.equal((await member.request('snapshot')).type, 'result');
+  assert.equal((await member.request('leave')).type, 'result');
+  now += 14999;
+  assert.equal((await member.request('create')).type, 'result');
+  assert.equal((await member.request('leave')).type, 'result');
+  now += 15000;
+  const closed = once(member.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  member.ws.send(JSON.stringify({ id: 'late-create', type: 'create' }));
+  await closed;
+  assert.equal(member.inbox.some(m => m.id === 'late-create' && m.type === 'result'), false);
+});
+
+test('idle unjoined connections release capacity without waiting for the sweep', async t => {
+  const connect = await fixture(t, { maxConnections: 2, joinTtlMs: 300 });
+  const host = await connect();
+  assert.equal((await host.request('create')).type, 'result');
+  const idle = await connect();
+  const closed = once(idle.ws, 'close', { signal: AbortSignal.timeout(3000) });
+  await assert.rejects(connect(), /403/);
+  await closed;
+  const fresh = await connect();
+  const invite = await host.request('invite');
+  assert.equal((await fresh.request('join', { token: invite.token })).type, 'result');
+  assert.equal((await host.request('snapshot')).session.members.length, 2);
+});
+
 test('invite expiration and session capacity are enforced', async t => {
   let now = 1000;
   const connect = await fixture(t, { now: () => now, maxSessions: 1, inviteTtlMs: 50 });
