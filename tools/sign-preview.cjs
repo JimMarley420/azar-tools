@@ -11,7 +11,7 @@ const maximum = 512 * 1024 * 1024;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 function readJson(file) {
-  if (fs.statSync(file).size > 16384) throw Error('Metadata too large');
+  if (fs.statSync(file).size > 262144) throw Error('Metadata too large');
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 function privateKey(keyPath) {
@@ -41,6 +41,7 @@ function validate(data, channel, requireFresh = true) {
   return data;
 }
 function readSigned(file, key, channel, requireFresh = true) {
+  if (fs.statSync(file).size > 16384) throw Error('Signed metadata too large');
   const envelope = readJson(file);
   if (Object.keys(envelope).sort().join(",") !== "payload,signature" ||
       typeof envelope.payload !== "string" || typeof envelope.signature !== "string")
@@ -98,17 +99,16 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
   const key = privateKey(keyPath);
   const fingerprint = crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex');
   if (receipt.updateKeySha256 !== fingerprint) throw Error('Candidate was not built for this update signing key');
-  const endpoint = new URL(receipt.updateBaseUrl);
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
+  if (receipt.updateRepository !== "JimMarley420/azar-tools")
+    throw Error("Candidate update repository does not match");
   const file = await artifact(installer, version);
   sameArtifact(receipt, file);
   writeSigned(output, key, 'preview', { version, source: receipt.commit, policy: plan.policy,
     minimum_supported_version: plan.minimum_supported_version }, file);
 }
-async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output) {
+async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output, requireFresh = true) {
   const key = privateKey(keyPath);
-  const preview = readSigned(previewPath, key, 'preview');
+  const preview = readSigned(previewPath, key, 'preview', requireFresh);
   if (preview.sha256 !== approvedSha256) throw Error('Tester-approved digest does not match');
   let floor = "0.0.0";
   if (previousStablePath !== '--first-release') {
@@ -137,14 +137,25 @@ function verifyLedger(file, channel, publicKey) {
     throw Error("Invalid ledger public key");
   return readSigned(file, key, channel, false);
 }
-if (require.main === module && process.argv[2] === "verify-ledger") {
+function verifySigningKey(keyPath, configured) {
+  const actual = crypto.createPublicKey(privateKey(keyPath)).export({ format: "der", type: "spki" });
+  if (typeof configured !== "string" || !actual.equals(Buffer.from(configured, "base64")))
+    throw Error("Signing key does not match configured public key");
+}
+if (require.main === module && process.argv[2] === "verify-key") {
+  try {
+    if (process.argv.length !== 4) throw Error("Expected verify-key <private-key.pem>");
+    verifySigningKey(process.argv[3], process.env.V2UpdatePublicKey);
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+} else if (require.main === module && process.argv[2] === "verify-ledger") {
   try {
     if (process.argv.length !== 5 || !process.env.V2UpdatePublicKey) throw Error("Expected verify-ledger <manifest> <channel> and V2UpdatePublicKey");
     console.log(JSON.stringify(verifyLedger(process.argv[3], process.argv[4], process.env.V2UpdatePublicKey)));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 } else if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
-  const operations = { preview: [signPreview, 5], promote: [promote, 6], renew: [renewStable, 4] };
+  const operations = { preview: [signPreview, 5], promote: [promote, 6],
+    "promote-approved": [(...args) => promote(...args, false), 6], renew: [renewStable, 4] };
   if (!Object.hasOwn(operations, mode) || args.length !== operations[mode][1]) {
     console.error('Usage:\n  preview <installer> <private-key.pem> <candidate.json> <release-plan.json> <output>\n  promote <installer> <private-key.pem> <preview.json> <approved-sha256> <previous-stable.json|--first-release> <output>\n  renew <installer> <private-key.pem> <previous-stable.json> <output>');
     process.exitCode = 1;
@@ -152,4 +163,4 @@ if (require.main === module && process.argv[2] === "verify-ledger") {
     operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }
-module.exports = { signPreview, promote, renewStable, verifyLedger };
+module.exports = { signPreview, promote, renewStable, verifyLedger, verifySigningKey };

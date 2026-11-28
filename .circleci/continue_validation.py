@@ -4,13 +4,35 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from urllib.request import Request, build_opener
 
 from check_pr import NoRedirect
 from ci_scope import ALL, select
+from release_candidate import current_plan, NoRelease, select_promotion, HEX
+from release_plan import version
 
 
-def parameters(sha, branch, *, force=False, installer=False, candidate=False, publish=False):
+def parameters(sha, branch, *, force=False, installer=False, candidate=False, publish=False,
+               publish_release=False, promote_prerelease=False, automatic=False):
+    if publish_release and (not candidate or publish):
+        raise ValueError("publish-release requires release-candidate and excludes publish-prerelease")
+    promotion = {}
+    if promote_prerelease:
+        if branch != "main" or installer or candidate or publish or publish_release:
+            raise ValueError("Promotion requires main without build or publication flags")
+        target, digest = select_promotion()
+        version(target)
+        if not HEX.fullmatch(digest):
+            raise ValueError("Invalid signed promotion digest")
+        promotion = {"target-promotion-version": target, "target-approved-sha256": digest}
+    if automatic and branch == "main" and not (installer or candidate or promote_prerelease):
+        try:
+            current_plan()
+        except NoRelease:
+            print("No new Windows release inputs", file=sys.stderr)
+        else:
+            candidate = publish_release = True
     if publish and not candidate:
         raise ValueError("publish-prerelease requires release-candidate")
     if candidate and branch != "main":
@@ -21,7 +43,9 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
     return {**{"scope-" + lane: lane in selected for lane in sorted(ALL)},
             "run-standalone-installer": installer,
             "run-candidate": candidate,
-            "run-publisher": publish}
+            "run-publisher": publish or publish_release,
+            **({"preview-only": True} if publish else {}),
+            **promotion}
 
 
 def continue_pipeline(values):
@@ -41,14 +65,15 @@ def continue_pipeline(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("force", "installer", "candidate", "publish"):
+    for option in ("force", "installer", "candidate", "publish", "publish-release", "promote-prerelease"):
         parser.add_argument("--" + option, choices=("true", "false"), default="false")
     args = parser.parse_args()
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if os.environ.get("CIRCLE_SHA1") != head:
         raise ValueError("Checkout does not match CircleCI pipeline revision")
     values = parameters(head, os.environ.get("CIRCLE_BRANCH", ""),
-                        **{name: value == "true" for name, value in vars(args).items()})
+                        **{name: value == "true" for name, value in vars(args).items()},
+                        automatic=os.environ.get("AZAR_RELEASES_ENABLED") == "true")
     print("Continuation parameters:", json.dumps(values, sort_keys=True), flush=True)
     continue_pipeline(values)
 

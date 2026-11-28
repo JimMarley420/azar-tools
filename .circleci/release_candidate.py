@@ -1,8 +1,10 @@
-"""Build a versioned candidate and publish private prereleases only."""
+"""Build versioned candidates and publish signed private releases."""
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
+from contextlib import contextmanager
 import re
 import shutil
 import subprocess
@@ -20,6 +22,10 @@ MAX_INSTALLER = 512 * 1024 * 1024
 HEX = re.compile(r"[0-9a-f]{64}")
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 UPLOAD = "https://uploads.github.com/repos/" + REPO + "/releases/"
+
+
+class NoRelease(ValueError):
+    pass
 
 
 def exact_main():
@@ -52,9 +58,9 @@ def manifest_asset(release, name):
     return assets[0]
 
 
-def download_manifest(asset):
+def open_asset(asset, maximum):
     asset_id = asset["id"]
-    if type(asset_id) is not int or asset_id <= 0 or not 0 < asset["size"] <= 16384:
+    if type(asset_id) is not int or asset_id <= 0 or not 0 < asset["size"] <= maximum:
         raise ValueError("Invalid ledger asset")
     token = os.environ.get("PR_METADATA_TOKEN")
     if not token:
@@ -74,26 +80,34 @@ def download_manifest(asset):
             raise
         # The GitHub credential is never forwarded to the download origin.
         response = opener.open(Request(url), timeout=20)
-    with response:
+    return response
+
+
+def download_manifest(asset):
+    with open_asset(asset, 16384) as response:
         data = response.read(16385)
     if len(data) != asset["size"] or asset.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
         raise ValueError("Ledger asset digest mismatch")
     return data
 
 
-def verified_stable(release, numeric, tags):
-    manifest = download_manifest(manifest_asset(release, "stable.json"))
+def verified_release(release, numeric, tags, channel):
+    manifest = download_manifest(manifest_asset(release, channel + ".json"))
     with tempfile.TemporaryDirectory() as directory:
-        file = Path(directory) / "stable.json"
+        file = Path(directory) / (channel + ".json")
         file.write_bytes(manifest)
         signed = json.loads(subprocess.check_output(
-            ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), "stable"], text=True))
+            ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), channel], text=True))
     if signed["version"] != format_version(numeric) or signed["source"] != tags[numeric]:
         raise ValueError("Stable manifest does not match its immutable release tag")
     installer = manifest_asset(release, "AzarRemote-" + signed["version"] + "-Setup.exe")
     if installer["size"] != signed["size"] or installer.get("digest") != "sha256:" + signed["sha256"]:
         raise ValueError("Stable installer does not match signed ledger")
     return signed
+
+
+def verified_stable(release, numeric, tags):
+    return verified_release(release, numeric, tags, "stable")
 
 
 def plan_from_releases(head, releases, tags):
@@ -125,7 +139,7 @@ def plan_from_releases(head, releases, tags):
     # since stable. A documentation merge cannot allocate another candidate.
     new = collect_decisions(tags[latest], head)
     if not any(item["rank"] for item in new):
-        raise ValueError("No new Windows release changes since latest allocated version")
+        raise NoRelease("No new Windows release changes since latest allocated version")
     decisions = collect_decisions(base, head)
     result = make_plan(previous, minimum, decisions, head, allocated=format_version(latest))
     if stable is None or latest > stable:
@@ -195,9 +209,7 @@ def validated_assets(root, data, ext, workflow, *, publish=False):
     if checksum.read_text(encoding="ascii").splitlines() != [info["sha256"] + "  " + setup.name]:
         raise ValueError("Installer checksum mismatch")
     if publish:
-        url = urlsplit(receipt.get("updateBaseUrl") or "")
-        if (url.scheme != "https" or not url.hostname or url.username or url.password or
-                url.query or url.fragment or not url.path.endswith("/") or
+        if (receipt.get("updateRepository") != REPO or
                 not HEX.fullmatch(receipt.get("updateKeySha256") or "")):
             raise ValueError("Release publication requires configured update trust")
     files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json",
@@ -237,16 +249,185 @@ def verify_remote_asset(asset, name, info):
         raise ValueError("Uploaded asset identity/digest mismatch: " + name)
 
 
-def publish():
-    data, assets = verify_bundle(publish=True)
-    if data["channel"] != "prerelease":
-        raise ValueError("Stable publication is not enabled; the merged PRs did not select prerelease")
+def require_private_repo():
     repo = request(API)
     if repo.get("full_name") != REPO or repo.get("private") is not True:
-        raise ValueError("This workflow only permits private prereleases")
-    # A publishing credential must also see drafts. Never resume/replace an
-    # existing release automatically, even after an interrupted upload.
-    tag = data["tag"]
+        raise ValueError("This workflow only permits private releases")
+
+
+@contextmanager
+def signing_key():
+    encoded = os.environ.get("UPDATE_SIGNING_KEY_B64", "")
+    if not encoded or not os.environ.get("V2UpdatePublicKey"):
+        raise ValueError("Missing configured signing key or pinned public key")
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "signing.pem"
+        key = base64.b64decode(encoded, validate=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(key)
+        signer("verify-key", path)
+        yield path
+
+
+def signer(*args):
+    environment = {k: v for k, v in os.environ.items()
+                   if k not in ("UPDATE_SIGNING_KEY_B64", "RELEASE_PUBLISH_TOKEN", "PR_METADATA_TOKEN")}
+    subprocess.run(["node", "tools/sign-preview.cjs", *map(str, args)], env=environment, check=True)
+
+
+def previous_stable(releases, directory):
+    stable = [release for release in releases if not release["draft"] and not release["prerelease"]]
+    if not stable:
+        return "--first-release"
+    release = max(stable, key=lambda item: version(item["tag_name"][1:]))
+    file = directory / "previous-stable.json"
+    file.write_bytes(download_manifest(manifest_asset(release, "stable.json")))
+    return file
+
+
+def signed_assets(data, assets, releases, directory, key):
+    setup = assets["AzarRemote-" + data["version"] + "-Setup.exe"][0]
+    preview = directory / "preview.json"
+    signer("preview", setup, key, ROOT / "windows/candidate.json", ROOT / "release-plan.json", preview)
+    result = {**assets, preview.name: (preview, file_digest(preview, 16384))}
+    if data["channel"] == "stable":
+        stable = directory / "stable.json"
+        signer("promote", setup, key, preview, assets[setup.name][1]["sha256"],
+               previous_stable(releases, directory), stable)
+        result[stable.name] = (stable, file_digest(stable, 16384))
+    return result
+
+
+def publish(*, preview_only=False):
+    data, assets = verify_bundle(publish=True)
+    if preview_only and data["channel"] != "prerelease":
+        raise ValueError("Prerelease-only publication cannot publish a stable route")
+    require_private_repo()
+    releases = reconcile_allocation(data)
+    with tempfile.TemporaryDirectory() as directory, signing_key() as key:
+        upload_release(data, signed_assets(data, assets, releases, Path(directory), key))
+
+
+def download_installer(asset, destination, expected):
+    digest = hashlib.sha256()
+    received = 0
+    with open_asset(asset, MAX_INSTALLER) as response, destination.open("xb") as stream:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            received += len(chunk)
+            if received > expected["size"]:
+                raise ValueError("Installer exceeds signed size")
+            digest.update(chunk)
+            stream.write(chunk)
+    if received != expected["size"] or digest.hexdigest() != expected["sha256"]:
+        raise ValueError("Installer differs from approved signed bytes")
+
+
+def promotion_target(releases, tags, numeric):
+    if any(release["draft"] for release in releases):
+        raise ValueError("Resolve existing drafts before promotion")
+    indexed = {}
+    for release in releases:
+        number = version(release["tag_name"][1:])
+        if number in indexed or release["tag_name"] != "v" + format_version(number):
+            raise ValueError("Invalid release index")
+        indexed[number] = release
+    if not indexed or set(indexed) != set(tags) or numeric != max(indexed):
+        raise ValueError("Only the newest allocated release can be promoted")
+    release = indexed[numeric]
+    if release["prerelease"] is not True:
+        raise ValueError("Target is not a prerelease")
+    return release
+
+
+def select_promotion():
+    """Resolve the signed candidate once, before the approval job is created."""
+    exact_main()
+    releases = list(pages("/releases", limit=20))
+    tags = tag_versions()
+    if not tags:
+        raise ValueError("No prerelease to promote")
+    numeric = max(tags)
+    release = promotion_target(releases, tags, numeric)
+    signed = verified_release(release, numeric, tags, "preview")
+    return format_version(numeric), signed["sha256"]
+
+
+def asset_identity(release):
+    assets = [(asset["id"], asset["name"], asset["state"], asset["size"], asset["digest"])
+              for asset in release["assets"]]
+    if len({asset[1] for asset in assets}) != len(assets):
+        raise ValueError("Duplicate asset names")
+    return sorted(assets)
+
+
+def release_identity(release):
+    return (release["id"], release["tag_name"], release["draft"],
+            release["prerelease"], asset_identity(release))
+
+
+def promote_release(target, approved):
+    numeric = version(target)
+    if not HEX.fullmatch(approved):
+        raise ValueError("Expected tester-approved SHA-256")
+    head = exact_main()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
+    require_private_repo()
+    releases = reconciled_releases()
+    tags = tag_versions()
+    release = promotion_target(releases, tags, numeric)
+    stable_releases = [item for item in releases if not item["prerelease"]]
+    if stable_releases:
+        latest_stable = max(stable_releases, key=lambda item: version(item["tag_name"][1:]))
+        verified_stable(latest_stable, version(latest_stable["tag_name"][1:]), tags)
+    signed = verified_release(release, numeric, tags, "preview")
+    if signed["sha256"] != approved:
+        raise ValueError("Tester-approved digest does not match prerelease")
+    subprocess.run(["git", "merge-base", "--is-ancestor", signed["source"], head], check=True)
+    rid = release["id"]
+    original = request(API + "/releases/" + str(rid))
+    if release_identity(original) != release_identity(release):
+        raise ValueError("Prerelease changed")
+    if any(asset["name"] == "stable.json" for asset in original["assets"]):
+        raise ValueError("Existing stable manifest requires manual reconciliation")
+    with tempfile.TemporaryDirectory() as directory, signing_key() as key:
+        root = Path(directory)
+        setup = root / ("AzarRemote-" + target + "-Setup.exe")
+        download_installer(manifest_asset(release, setup.name), setup, signed)
+        preview = root / "preview.json"
+        preview.write_bytes(download_manifest(manifest_asset(release, "preview.json")))
+        stable = root / "stable.json"
+        signer("promote-approved", setup, key, preview, approved, previous_stable(releases, root), stable)
+        info = file_digest(stable, 16384)
+        exact_main()
+        require_private_repo()
+        if (tag_versions() != tags or
+                sorted(map(release_identity, reconciled_releases())) != sorted(map(release_identity, releases)) or
+                release_identity(request(API + "/releases/" + str(rid))) != release_identity(original)):
+            raise ValueError("Release changed before promotion")
+        uploaded = request(UPLOAD + str(rid) + "/assets?name=stable.json", "POST", asset=stable)
+        verify_remote_asset(uploaded, "stable.json", info)
+        current = request(API + "/releases/" + str(rid))
+        expected = asset_identity(original) + [(uploaded["id"], "stable.json", "uploaded", info["size"], "sha256:" + info["sha256"])]
+        if (current["draft"] or not current["prerelease"] or current["tag_name"] != release["tag_name"] or
+                asset_identity(current) != sorted(expected)):
+            raise ValueError("Release assets changed before promotion")
+        exact_main()
+        require_private_repo()
+        if tag_versions() != tags:
+            raise ValueError("Release tags changed during promotion")
+        result = request(API + "/releases/" + str(rid), "PATCH",
+                         {"prerelease": False, "make_latest": "true"})
+        if result.get("prerelease") is not False or result.get("draft") is not False or result.get("tag_name") != release["tag_name"]:
+            raise ValueError("Unexpected promotion response; reconcile manually")
+    print("Promoted approved prerelease:", target)
+
+
+def reconciled_releases(*, new_tag=None):
     visible = list(pages("/releases", limit=20))
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
@@ -254,7 +435,7 @@ def publish():
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
-        if any(item.get("draft") or item["tag_name"] == tag for item in items):
+        if any(item.get("draft") or item["tag_name"] == new_tag for item in items):
             raise ValueError("A release or draft already exists; reconcile manually")
         write_visible.extend(items)
         if len(items) < 100:
@@ -264,10 +445,21 @@ def publish():
     if sorted((item["id"], item["tag_name"], item["prerelease"]) for item in write_visible) != sorted(
             (item["id"], item["tag_name"], item["prerelease"]) for item in visible):
         raise ValueError("Release listing changed or credentials disagree")
+    return visible
+
+
+def reconcile_allocation(data):
+    visible = reconciled_releases(new_tag=data["tag"])
     if data != plan_from_releases(exact_main(), visible, tag_versions()):
         raise ValueError("Release allocation changed")
+    return visible
+
+
+def upload_release(data, assets):
+    tag = data["tag"]
+    preview = data["channel"] == "prerelease"
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": "Azar Remote " + data["version"], "body": "## Azar Remote " + data["version"] + "\n\nRelease candidate for testing.\n\nSource: " + data["sha"],
+        "name": "Azar Remote " + data["version"], "body": "## Azar Remote " + data["version"] + "\n\nSource: " + data["sha"],
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
@@ -290,13 +482,12 @@ def publish():
         raise ValueError("Draft target changed")
     if git("ls-remote", "--tags", "origin", "refs/tags/" + tag):
         raise ValueError("Tag appeared before publication; reconcile manually")
-    if request(API).get("private") is not True:
-        raise ValueError("Repository visibility changed during upload")
+    require_private_repo()
     result = request(API + "/releases/" + str(rid), "PATCH",
-                     {"draft": False, "prerelease": True, "make_latest": "false"})
-    if result.get("draft") is not False or result.get("prerelease") is not True or result.get("tag_name") != tag:
+                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview else "true"})
+    if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
-    print("Private prerelease published:", tag)
+    print("Private release published:", tag, data["channel"])
 
 
 if __name__ == "__main__":
@@ -309,7 +500,11 @@ if __name__ == "__main__":
             print("Candidate artifacts verified")
         elif command == ["publish"]:
             publish()
+        elif command == ["publish-prerelease"]:
+            publish(preview_only=True)
+        elif command == ["promote"]:
+            promote_release(os.environ.get("PROMOTE_VERSION", ""), os.environ.get("APPROVED_SHA256", ""))
         else:
-            raise ValueError("Expected plan, verify or publish")
+            raise ValueError("Expected plan, verify, publish, publish-prerelease or promote")
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error))

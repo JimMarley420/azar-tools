@@ -90,3 +90,34 @@ class ContinuationScopeTests(unittest.TestCase):
                               ("main", {"installer": True, "candidate": True})):
             with self.assertRaises(ValueError):
                 parameters("sha", branch, **flags)
+
+
+    def test_automatic_only_on_main_with_new_plan(self):
+        from release_candidate import NoRelease
+        with patch("continue_validation.current_plan", return_value={}) as plan:
+            self.assertTrue(parameters("sha", "main", automatic=True)["run-publisher"])
+            self.assertFalse(parameters("sha", "feature", automatic=True)["run-publisher"])
+            plan.assert_called_once()
+        with patch("continue_validation.current_plan", side_effect=NoRelease("no changes")):
+            self.assertFalse(parameters("sha", "main", automatic=True)["run-candidate"])
+
+    def test_promotion_freezes_signed_target_and_does_not_build(self):
+        with patch("continue_validation.select_promotion", return_value=("2.1.0", "a" * 64)) as target, \
+             patch("continue_validation.current_plan") as plan:
+            result = parameters("sha", "main", promote_prerelease=True, automatic=True)
+            self.assertEqual(result["target-promotion-version"], "2.1.0")
+            self.assertEqual(result["target-approved-sha256"], "a" * 64)
+            self.assertFalse(result["run-candidate"])
+            self.assertFalse(result["run-publisher"])
+            target.assert_called_once()
+            plan.assert_not_called()
+
+    def test_promotion_rejects_invalid_branch_flags_or_digest(self):
+        with patch("continue_validation.select_promotion", return_value=("2.1.0", "bad")) as target:
+            for branch, values in (("feature", {}), ("main", {"candidate": True}),
+                                   ("main", {"installer": True})):
+                with self.assertRaises(ValueError):
+                    parameters("sha", branch, promote_prerelease=True, **values)
+            target.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Invalid signed promotion digest"):
+                parameters("sha", "main", promote_prerelease=True)

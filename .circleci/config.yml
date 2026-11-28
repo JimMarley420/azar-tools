@@ -11,6 +11,12 @@ parameters:
   publish-prerelease:
     type: boolean
     default: false
+  publish-release:
+    type: boolean
+    default: false
+  promote-prerelease:
+    type: boolean
+    default: false
   full-validation:
     type: boolean
     default: false
@@ -29,7 +35,9 @@ jobs:
               --force << pipeline.parameters.full-validation >> \
               --installer << pipeline.parameters.build-installer >> \
               --candidate << pipeline.parameters.release-candidate >> \
-              --publish << pipeline.parameters.publish-prerelease >>
+              --publish << pipeline.parameters.publish-prerelease >> \
+              --publish-release << pipeline.parameters.publish-release >> \
+              --promote-prerelease << pipeline.parameters.promote-prerelease >>
 
 workflows:
   setup-validation:

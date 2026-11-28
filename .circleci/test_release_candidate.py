@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, plan_from_releases
+from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion
 
 TAG = "v2.0.0"
 
@@ -24,7 +24,7 @@ class CandidateTests(unittest.TestCase):
         self.setup.write_bytes(b"fixture")
         self.sha = hashlib.sha256(b"fixture").hexdigest()
         self.receipt = {"commit": SHA, "version": "2.0.0", "workflow": WORKFLOW, "job": 123,
-                        "size": 7, "sha256": self.sha, "updateBaseUrl": "https://updates.example/v2/",
+                        "size": 7, "sha256": self.sha, "updateRepository": "JimMarley420/azar-tools",
                         "updateKeySha256": "b" * 64}
         self.save()
         self.setup.with_suffix(".exe.sha256").write_text(self.sha + "  " + self.setup.name + "\n")
@@ -68,7 +68,7 @@ class CandidateTests(unittest.TestCase):
     @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
     @patch("release_candidate.request", return_value={"full_name": "JimMarley420/azar-tools", "private": False})
     def test_public_repository_never_publishes(self, request, bundle):
-        with self.assertRaisesRegex(ValueError, "private prereleases"):
+        with self.assertRaisesRegex(ValueError, "private releases"):
             publish()
         self.assertEqual(request.call_count, 1)
 
@@ -88,22 +88,18 @@ class CandidateTests(unittest.TestCase):
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
                  "target_commitish": SHA, "assets": [remote]}
-        responses = [repo, [], draft, remote, draft, repo, {**draft, "draft": False}]
-        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
-             patch("release_candidate.exact_main", return_value=SHA), \
-             patch("release_candidate.pages", return_value=[]), \
-             patch("release_candidate.tag_versions", return_value={}), \
-             patch("release_candidate.plan_from_releases", return_value=PLAN), \
+        responses = [draft, remote, draft, repo, {**draft, "draft": False}]
+        with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=responses) as request:
-            publish()
+            upload_release(PLAN, assets)
             calls = request.call_args_list
-            self.assertEqual(len(calls), 7)
-            self.assertEqual(calls[2].args[:2], (API + "/releases", "POST"))
-            self.assertEqual(calls[2].args[2]["draft"], True)
-            self.assertEqual(calls[2].args[2]["target_commitish"], SHA)
-            self.assertTrue(calls[3].args[0].startswith(UPLOAD + "7/assets?"))
-            self.assertEqual(calls[3].kwargs["asset"], path)
+            self.assertEqual(len(calls), 5)
+            self.assertEqual(calls[0].args[:2], (API + "/releases", "POST"))
+            self.assertEqual(calls[0].args[2]["draft"], True)
+            self.assertEqual(calls[0].args[2]["target_commitish"], SHA)
+            self.assertTrue(calls[1].args[0].startswith(UPLOAD + "7/assets?"))
+            self.assertEqual(calls[1].kwargs["asset"], path)
             self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
                                              {"draft": False, "prerelease": True, "make_latest": "false"}))
 
@@ -113,22 +109,18 @@ class CandidateTests(unittest.TestCase):
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True}
         remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + "b" * 64}
-        with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
-             patch("release_candidate.exact_main", return_value=SHA), \
-             patch("release_candidate.pages", return_value=[]), \
-             patch("release_candidate.tag_versions", return_value={}), \
-             patch("release_candidate.plan_from_releases", return_value=PLAN), \
-             patch("release_candidate.request", side_effect=[repo, [], draft, remote]) as request:
+        with patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.request", side_effect=[draft, remote]) as request:
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
-                publish()
-            self.assertEqual(request.call_count, 4)
+                upload_release(PLAN, assets)
+            self.assertEqual(request.call_count, 2)
             self.assertFalse(any(len(call.args) > 1 and call.args[1] == "PATCH" for call in request.call_args_list))
 
     @patch("release_candidate.verify_bundle", return_value=({**PLAN, "channel": "stable"}, {}))
     @patch("release_candidate.request")
     def test_stable_route_cannot_publish_through_preview_job(self, request, bundle):
-        with self.assertRaisesRegex(ValueError, "Stable publication is not enabled"):
-            publish()
+        with self.assertRaisesRegex(ValueError, "Prerelease-only"):
+            publish(preview_only=True)
         request.assert_not_called()
 
 
@@ -158,3 +150,60 @@ class CandidateTests(unittest.TestCase):
     def test_orphan_tag_blocks_allocation(self):
         with self.assertRaisesRegex(ValueError, "Unaccounted release tag"):
             plan_from_releases(SHA, [], {(2, 0, 0): SHA})
+
+
+    def test_promotion_only_newest_prerelease(self):
+        releases = [{"tag_name": "v2.0.0", "draft": False, "prerelease": True},
+                    {"tag_name": "v2.0.1", "draft": False, "prerelease": True}]
+        tags = {(2,0,0): SHA, (2,0,1): "b"*40}
+        self.assertEqual(promotion_target(releases, tags, (2,0,1)), releases[1])
+        with self.assertRaisesRegex(ValueError, "newest"):
+            promotion_target(releases, tags, (2,0,0))
+        with self.assertRaisesRegex(ValueError, "drafts"):
+            promotion_target([*releases, {"draft": True}], tags, (2,0,1))
+
+    def test_stable_upload_sets_latest_only_after_verified_assets(self):
+        path = self.setup
+        info = {"size": 7, "sha256": self.sha}
+        asset = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [asset]}
+        with patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.git", return_value=""), \
+             patch("release_candidate.request", side_effect=[draft, asset, draft, repo,
+                   {**draft, "draft": False, "prerelease": False}]) as request:
+            upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)})
+            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true"})
+
+
+    def test_promotion_identity_ignores_download_count_but_not_asset_replacement(self):
+        asset = {"id": 23, "name": "preview.json", "state": "uploaded",
+                 "size": 7, "digest": "sha256:" + self.sha, "download_count": 1}
+        release = {"id": 8, "tag_name": TAG, "draft": False, "prerelease": True, "assets": [asset]}
+        downloaded = {**release, "assets": [{**asset, "download_count": 2}]}
+        changed = {**release, "assets": [{**asset, "id": 24}]}
+        self.assertEqual(release_identity(release), release_identity(downloaded))
+        self.assertNotEqual(release_identity(release), release_identity(changed))
+
+
+    def test_selection_reads_signed_digest_of_latest_only(self):
+        latest = {"tag_name": "v2.1.0", "draft": False, "prerelease": True}
+        releases = [{"tag_name": TAG, "draft": False, "prerelease": False}, latest]
+        tags = {(2, 0, 0): SHA, (2, 1, 0): "b" * 40}
+        with patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.pages", return_value=releases), \
+             patch("release_candidate.tag_versions", return_value=tags), \
+             patch("release_candidate.verified_release", return_value={"sha256": self.sha}) as verify:
+            self.assertEqual(select_promotion(), ("2.1.0", self.sha))
+            verify.assert_called_once_with(latest, (2, 1, 0), tags, "preview")
+            latest["prerelease"] = False
+            with self.assertRaisesRegex(ValueError, "not a prerelease"):
+                select_promotion()
+
+
+    def test_publish_requires_fixed_update_repository(self):
+        self.receipt["updateRepository"] = "another/repository"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "update trust"):
+            self.verify(publish=True)

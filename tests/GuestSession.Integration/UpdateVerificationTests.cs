@@ -35,7 +35,7 @@ internal static class UpdateVerificationTests
         var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
         var installer = new byte[] { 1, 2, 3, 4, 5 };
         var sha = Convert.ToHexString(SHA256.HashData(installer)).ToLowerInvariant();
-        byte[] Envelope(string version = "2.0.0-preview.2", string channel = "preview", long? expiry = null,
+        byte[] Envelope(string version = "2.0.2", string channel = "preview", long? expiry = null,
             RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2, string? source = null)
         {
             var payload = JsonSerializer.SerializeToUtf8Bytes(new {
@@ -46,13 +46,26 @@ internal static class UpdateVerificationTests
             return JsonSerializer.SerializeToUtf8Bytes(new { payload, signature });
         }
         byte[] metadata = Envelope(), body = installer;
+        string tag = "v2.0.2";
+        bool prerelease = true;
+        bool draft = false;
+        string? redirect = null;
+        const string downloads = "https://github.com/JimMarley420/azar-tools/releases/download/";
+        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = tag, prerelease, draft } })) };
         HttpStatusCode status = HttpStatusCode.OK;
         string? requested = null;
-        using var updates = new AuthenticatedUpdates("https://updates.example/preview/", publicKey, "2.0.0-preview.1",
+        using var updates = new AuthenticatedUpdates(publicKey, "2.0.1",
             new Handler(request => {
                 requested = request.RequestUri!.AbsoluteUri;
+                if (request.RequestUri.Host == "api.github.com") return Listing();
+                if (redirect is not null && request.RequestUri.Host == "github.com")
+                {
+                    var response = new HttpResponseMessage(HttpStatusCode.Redirect);
+                    response.Headers.Location = new Uri(redirect);
+                    return response;
+                }
                 return new HttpResponseMessage(status) {
-                    Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith("/preview.json") ? metadata : body)
+                    Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith("/preview.json") || request.RequestUri.Host == "release-assets.githubusercontent.com" ? metadata : body)
                 };
             }), () => now, "preview");
         Check(UpdateVersion.Parse("2.0.0-preview.10").CompareTo(UpdateVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
@@ -62,23 +75,30 @@ internal static class UpdateVerificationTests
         Check(UpdateVersion.Parse("12.10.3").ToString() == "12.10.3", "Major version round trip");
         foreach (var invalidVersion in new[] { "1.0.0", "02.0.0", "2.65535.0", "65535.0.0", "2.0.0\n" })
             await Reject(() => Task.FromResult(UpdateVersion.Parse(invalidVersion)));
-        using (var stable = new AuthenticatedUpdates("https://updates.example/preview/", publicKey, "2.0.0-preview.1",
+        using (var stable = new AuthenticatedUpdates(publicKey, "2.0.0-preview.1",
             new Handler(request => {
-                Check(request.RequestUri!.AbsolutePath.EndsWith("/stable.json"), "Stable client fetched wrong channel");
+                if (request.RequestUri!.Host == "api.github.com") return Listing();
+                Check(request.RequestUri.AbsolutePath.EndsWith("/stable.json"), "Stable client fetched wrong channel");
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
             }), () => now))
         {
+            Check(await stable.CheckAsync() is null, "Stable channel selected a prerelease");
+            prerelease = false;
             await Reject(async () => { _ = await stable.CheckAsync(); });
-            metadata = Envelope(channel: "stable");
+            metadata = Envelope(version: "2.0.0-preview.2", channel: "stable");
             await Reject(async () => { _ = await stable.CheckAsync(); });
+            tag = "v2.0.0";
             metadata = Envelope(version: "2.0.0", channel: "stable");
             Check((await stable.CheckAsync())?.FileName == "AzarRemote-2.0.0-Setup.exe", "Stable candidate not offered");
+            tag = "v3.0.0";
             metadata = Envelope(version: "3.0.0", channel: "stable");
             Check((await stable.CheckAsync())?.FileName == "AzarRemote-3.0.0-Setup.exe", "Major stable release not offered");
             metadata = Envelope();
+            tag = "v2.0.2";
+            prerelease = true;
         }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
-        Check(requested == "https://updates.example/preview/preview.json" && update.FileName == "AzarRemote-2.0.0-preview.2-Setup.exe", "Wrong endpoint or filename");
+        Check(requested == downloads + "v2.0.2/preview.json" && update.FileName == "AzarRemote-2.0.2-Setup.exe", "Wrong endpoint or filename");
         var root = Path.Combine(Path.GetTempPath(), "azar-update-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var destination = Path.Combine(root, update.FileName);
@@ -86,7 +106,7 @@ internal static class UpdateVerificationTests
         {
             await updates.DownloadAsync(update, destination);
             Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Wrong verified output");
-            Check(requested == "https://updates.example/preview/" + update.FileName, "Wrong installer URL");
+            Check(requested == downloads + "v2.0.2/" + update.FileName, "Wrong installer URL");
             await Reject(() => updates.DownloadAsync(update, destination));
             Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Existing file overwritten");
             File.Delete(destination);
@@ -115,9 +135,24 @@ internal static class UpdateVerificationTests
                 metadata = invalid;
                 await Reject(async () => { _ = await updates.CheckAsync(); });
             }
-            metadata = Envelope(version: "2.0.0-preview.1");
+            tag = "v2.0.1";
+            metadata = Envelope(version: "2.0.1");
             Check(await updates.CheckAsync() is null, "Same version offered");
+            tag = "v2.0.2";
             metadata = Envelope();
+            draft = true;
+            Check(await updates.CheckAsync() is null, "Draft selected");
+            draft = false;
+            tag = "v2.0.3";
+            await Reject(async () => { _ = await updates.CheckAsync(); });
+            tag = "v2.0.2";
+            redirect = "https://evil.example/asset";
+            await Reject(async () => { _ = await updates.CheckAsync(); });
+            redirect = "http://release-assets.githubusercontent.com/asset";
+            await Reject(async () => { _ = await updates.CheckAsync(); });
+            redirect = "https://release-assets.githubusercontent.com/asset?sig=fixture";
+            Check(await updates.CheckAsync() is not null, "Valid GitHub asset redirect rejected");
+            redirect = null;
             status = HttpStatusCode.Redirect;
             await Reject(async () => { _ = await updates.CheckAsync(); });
             status = HttpStatusCode.OK;
@@ -141,9 +176,11 @@ internal static class UpdateVerificationTests
                 return bytes[32..];
             }
             UpdatePolicyStore Store() => new(stateRoot, Protect, Unprotect);
-            AuthenticatedUpdates Client(string channel = "stable") => new("https://updates.example/preview/", publicKey, "2.0.0",
-                new Handler(request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri!.AbsolutePath.EndsWith(".json") ? metadata : installer) }),
+            AuthenticatedUpdates Client(string channel = "stable") => new(publicKey, "2.0.0",
+                new Handler(request => request.RequestUri!.Host == "api.github.com" ? Listing() : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith(".json") ? metadata : installer) }),
                 () => now, channel, Store());
+            prerelease = false;
+            tag = "v2.1.0";
             metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0");
             using var first = Client();
             var verified = await first.CheckAsync() ?? throw new Exception("Required update missing");
@@ -151,14 +188,18 @@ internal static class UpdateVerificationTests
             Check(Store().Load("stable")?.Minimum == "2.1.0", "Minimum not persisted");
             using (var second = Client())
             {
+                tag = "v2.0.1";
                 metadata = Envelope(version: "2.0.1", channel: "stable");
                 await Reject(async () => { _ = await second.CheckAsync(); });
+                tag = "v2.2.0";
                 metadata = Envelope(version: "2.2.0", channel: "stable");
                 await Reject(async () => { _ = await second.CheckAsync(); });
+                tag = "v2.1.0";
                 metadata = Envelope(version: "2.1.0", channel: "stable", policy: "optional", minimum: "2.1.0");
                 await Reject(async () => { _ = await second.CheckAsync(); });
                 metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0", digest: new string('a', 64));
                 await Reject(async () => { _ = await second.CheckAsync(); });
+                tag = "v2.2.0";
                 metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0");
                 Check((await second.CheckAsync())?.Policy == "recommended", "Valid release preserving minimum refused");
                 metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0", expiry: now.AddDays(4).ToUnixTimeSeconds());
@@ -169,9 +210,14 @@ internal static class UpdateVerificationTests
             Check(!File.Exists(outdated), "Superseded verified installer was downloaded");
             using (var preview = Client("preview"))
             {
+                prerelease = true;
+                tag = "v3.0.0";
                 metadata = Envelope(version: "3.0.0", channel: "preview", policy: "required", minimum: "3.0.0");
                 Check(await preview.CheckAsync() is not null, "Preview update rejected");
                 Check(Store().Load("stable")?.Minimum == "2.1.0", "Preview raised stable minimum");
+                tag = "v3.0.1";
+                metadata = Envelope(version: "3.0.1", channel: "preview", policy: "optional", minimum: "2.1.0");
+                Check(await preview.CheckAsync() is not null, "Newer preview with a lower proposed floor rejected");
             }
             var statePath = Path.Combine(stateRoot, "stable.dat");
             var saved = File.ReadAllBytes(statePath);

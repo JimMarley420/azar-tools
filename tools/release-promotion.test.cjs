@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { signPreview, promote, renewStable, verifyLedger } = require('./sign-preview.cjs');
+const { signPreview, promote, renewStable, verifyLedger, verifySigningKey } = require('./sign-preview.cjs');
 
 test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
@@ -18,7 +18,7 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   fs.writeFileSync(installer, bytes);
   const hash = crypto.createHash('sha256').update(bytes).digest('hex');
   const receipt = { version, commit: 'a'.repeat(40), workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: '123', size: bytes.length, sha256: hash,
-    updateBaseUrl: 'https://updates.example/v2/',
+    updateRepository: 'JimMarley420/azar-tools',
     updateKeySha256: crypto.createHash('sha256').update(publicKey.export({ format: 'der', type: 'spki' })).digest('hex') };
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   const plan = {schema:1, release:true, sha:receipt.commit, version, tag:"v"+version,
@@ -33,6 +33,8 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   };
   fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateKeySha256: null }));
   await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /signing key/);
+  fs.writeFileSync(at('candidate.json'), JSON.stringify({ ...receipt, updateRepository: "other/repo" }));
+  await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /update repository/);
   fs.writeFileSync(at('candidate.json'), JSON.stringify(receipt));
   fs.writeFileSync(installer, Buffer.from('different'));
   await assert.rejects(signPreview(installer, key, at('candidate.json'), at('plan.json'), preview), /differs/);
@@ -69,6 +71,8 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   assert.equal(approved.source, receipt.commit);
   assert.equal(candidate.source, receipt.commit);
   const pinnedKey = publicKey.export({format:"der",type:"spki"}).toString("base64");
+  verifySigningKey(key, pinnedKey);
+  assert.throws(() => verifySigningKey(key, Buffer.alloc(400).toString("base64")), /configured public key/);
   assert.deepEqual(verifyLedger(stable, "stable", pinnedKey), approved);
   assert.throws(() => verifyLedger(preview, "stable", pinnedKey), /Invalid signed release metadata/);
   assert.equal(approved.policy, "required");
