@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from contextlib import contextmanager
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +26,19 @@ UPLOAD = "https://uploads.github.com/repos/" + REPO + "/releases/"
 
 class NoRelease(ValueError):
     pass
+
+
+EXTENSION_TAG = re.compile(r"extension-v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})")
+
+
+def is_extension_release(release):
+    tag = release.get("tag_name", "")
+    match = EXTENSION_TAG.fullmatch(tag)
+    return bool(match and max(map(int, match.groups())) <= 65535)
+
+
+def windows_releases(releases):
+    return [release for release in releases if not is_extension_release(release)]
 
 
 def exact_main():
@@ -113,7 +125,7 @@ def verified_stable(release, numeric, tags):
 
 def plan_from_releases(head, releases, tags):
     indexed = {}
-    for release in releases:
+    for release in windows_releases(releases):
         if release["draft"]:
             raise ValueError("Resolve existing release draft before allocating a new version")
         tag = release["tag_name"]
@@ -159,16 +171,6 @@ def plan():
     data = current_plan()
     ROOT.mkdir(exist_ok=False)
     (ROOT / "release-plan.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    subprocess.run(["node", "tools/package-extension.cjs"], check=True)
-    ext = extension_version()
-    shutil.make_archive(str(ROOT / ("AzarRemote-Chromium-" + ext)), "zip", "dist/extension-v2")
-
-
-def extension_version():
-    ext = json.loads(Path("extension/manifest.json").read_text())["version"]
-    if not re.fullmatch(r"(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){1,3}", ext) or any(int(x) > 65535 for x in ext.split(".")):
-        raise ValueError("Invalid Chromium version")
-    return ext
 
 
 def read_json(path):
@@ -193,7 +195,7 @@ def file_digest(path, maximum=MAX_INSTALLER):
     return {"size": size, "sha256": digest.hexdigest()}
 
 
-def validated_assets(root, data, ext, workflow, *, publish=False):
+def validated_assets(root, data, workflow, *, publish=False):
     version(data["version"])
     if (data["tag"] != "v" + data["version"] or data["release"] is not True or
             data.get("channel") not in ("stable", "prerelease")):
@@ -213,8 +215,7 @@ def validated_assets(root, data, ext, workflow, *, publish=False):
         if (receipt.get("updateRepository") != REPO or
                 not HEX.fullmatch(receipt.get("updateKeySha256") or "")):
             raise ValueError("Release publication requires configured update trust")
-    files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json",
-             root / ("AzarRemote-Chromium-" + ext + ".zip")]
+    files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json"]
     return {path.name: (path, file_digest(path)) for path in files}
 
 
@@ -240,7 +241,7 @@ def verify_bundle(publish=False):
     data = read_json(ROOT / "release-plan.json")
     if data != current_plan():
         raise ValueError("Release plan changed; rebuild from current main")
-    assets = validated_assets(ROOT, data, extension_version(), os.environ.get("CIRCLE_WORKFLOW_ID"), publish=publish)
+    assets = validated_assets(ROOT, data, os.environ.get("CIRCLE_WORKFLOW_ID"), publish=publish)
     return data, assets
 
 
@@ -278,7 +279,7 @@ def signer(*args):
 
 
 def previous_stable(releases, directory):
-    stable = [release for release in releases if not release["draft"] and not release["prerelease"]]
+    stable = [release for release in windows_releases(releases) if not release["draft"] and not release["prerelease"]]
     if not stable:
         return "--first-release"
     release = max(stable, key=lambda item: version(item["tag_name"][1:]))
@@ -376,6 +377,7 @@ def download_installer(asset, destination, expected):
 
 
 def promotion_target(releases, tags, numeric):
+    releases = windows_releases(releases)
     if any(release["draft"] for release in releases):
         raise ValueError("Resolve existing drafts before promotion")
     indexed = {}
@@ -476,17 +478,21 @@ def promote_release(target, approved):
     print("Promoted approved prerelease:", target)
 
 
-def reconciled_releases(*, new_tag=None):
-    visible = list(pages("/releases", limit=20))
+def reconciled_releases(*, new_tag=None, extension=False):
+    def selected(items):
+        return [item for item in items if is_extension_release(item) == extension]
+
+    visible = selected(pages("/releases", limit=20))
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
     for page in range(1, 21):
         items = request(API + "/releases?" + urlencode({"per_page": 100, "page": page}))
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
-        if any(item.get("draft") or item["tag_name"] == new_tag for item in items):
+        scoped = selected(items)
+        if any(item.get("draft") or item["tag_name"] == new_tag for item in scoped):
             raise ValueError("A release or draft already exists; reconcile manually")
-        write_visible.extend(items)
+        write_visible.extend(scoped)
         if len(items) < 100:
             break
     else:
@@ -504,11 +510,11 @@ def reconcile_allocation(data):
     return visible
 
 
-def upload_release(data, assets, notes):
+def upload_release(data, assets, notes, *, extension=False):
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": "Azar Remote " + data["version"], "body": notes,
+        "name": ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"], "body": notes,
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
@@ -533,7 +539,7 @@ def upload_release(data, assets, notes):
         raise ValueError("Tag appeared before publication; reconcile manually")
     require_private_repo()
     result = request(API + "/releases/" + str(rid), "PATCH",
-                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview else "true"})
+                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true"})
     if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
     print("Private release published:", tag, data["channel"])

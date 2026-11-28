@@ -29,16 +29,15 @@ class CandidateTests(unittest.TestCase):
         self.save()
         self.setup.with_suffix(".exe.sha256").write_text(self.sha + "  " + self.setup.name + "\n")
         (self.root / "release-plan.json").write_text(json.dumps(PLAN))
-        (self.root / "AzarRemote-Chromium-1.14.0.zip").write_bytes(b"zip fixture")
 
     def save(self):
         (self.root / "windows/candidate.json").write_text(json.dumps(self.receipt))
 
     def verify(self, **kwargs):
-        return validated_assets(self.root, PLAN, "1.14.0", WORKFLOW, **kwargs)
+        return validated_assets(self.root, PLAN, WORKFLOW, **kwargs)
 
     def test_exact_bundle(self):
-        self.assertEqual(len(self.verify(publish=True)), 5)
+        self.assertEqual(len(self.verify(publish=True)), 4)
 
     def test_wrong_artifact_rejected(self):
         self.setup.write_bytes(b"changed")
@@ -54,7 +53,7 @@ class CandidateTests(unittest.TestCase):
     def test_publish_requires_configured_trust(self):
         self.receipt["updateKeySha256"] = None
         self.save()
-        self.assertEqual(len(self.verify()), 5)
+        self.assertEqual(len(self.verify()), 4)
         with self.assertRaisesRegex(ValueError, "update trust"):
             self.verify(publish=True)
 
@@ -148,6 +147,20 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No new Windows"):
                 plan_from_releases(SHA, releases, {(2, 1, 0): old})
 
+    def test_extension_releases_do_not_allocate_windows_versions(self):
+        old = "b" * 40
+        windows = {"tag_name": "v2.1.0", "draft": False, "prerelease": False}
+        extension = {"tag_name": "extension-v10.0.0", "draft": False, "prerelease": False}
+        draft = {"tag_name": "extension-v10.0.1", "draft": True, "prerelease": True}
+        signed = {"source": old, "version": "2.1.0", "minimum_supported_version": "2.0.0"}
+        with patch("release_candidate.verified_stable", return_value=signed), \
+             patch("release_candidate.collect_decisions", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "No new Windows"):
+                plan_from_releases(SHA, [extension, windows, draft], {(2, 1, 0): old})
+        pending = {"tag_name": "v2.1.1", "draft": False, "prerelease": True}
+        self.assertEqual(promotion_target([extension, windows, pending, draft],
+                         {(2, 1, 0): old, (2, 1, 1): SHA}, (2, 1, 1)), pending)
+
     def test_orphan_tag_blocks_allocation(self):
         with self.assertRaisesRegex(ValueError, "Unaccounted release tag"):
             plan_from_releases(SHA, [], {(2, 0, 0): SHA})
@@ -177,6 +190,22 @@ class CandidateTests(unittest.TestCase):
             upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)}, "## Changes\n\n- Session improvements")
             self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true"})
 
+
+    def test_extension_release_never_becomes_windows_latest(self):
+        path = self.setup
+        info = {"size": 7, "sha256": self.sha}
+        asset = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
+        repo = {"full_name": "JimMarley420/azar-tools", "private": True}
+        tag = "extension-v1.15.0"
+        draft = {"id": 7, "tag_name": tag, "draft": True, "prerelease": True,
+                 "target_commitish": SHA, "assets": [asset]}
+        with patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.git", return_value=""), \
+             patch("release_candidate.request", side_effect=[draft, asset, draft, repo,
+                   {**draft, "draft": False, "prerelease": False}]) as request:
+            upload_release({**PLAN, "tag": tag, "version": "1.15.0", "channel": "stable"},
+                           {path.name: (path, info)}, "## Changes", extension=True)
+            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "false"})
 
     def test_promotion_identity_ignores_download_count_but_not_asset_replacement(self):
         asset = {"id": 23, "name": "preview.json", "state": "uploaded",
@@ -238,8 +267,7 @@ class CandidateTests(unittest.TestCase):
             Path(args[-1]).write_bytes(b"signed manifest fixture")
         with patch("release_candidate.signer", side_effect=sign) as signer:
             result = signed_assets(PLAN, assets, [], self.root, self.root / "key.pem")
-        self.assertEqual(set(result), {self.setup.name, self.setup.name + ".sha256",
-                                      "AzarRemote-Chromium-1.14.0.zip", "preview.json"})
+        self.assertEqual(set(result), {self.setup.name, self.setup.name + ".sha256", "preview.json"})
         self.assertTrue(assets["candidate.json"][0].is_file())
         self.assertTrue(assets["release-plan.json"][0].is_file())
         signer.assert_called_once()

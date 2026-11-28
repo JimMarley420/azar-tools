@@ -51,7 +51,7 @@ internal static class UpdateVerificationTests
         bool draft = false;
         string? redirect = null;
         const string downloads = "https://github.com/JimMarley420/azar-tools/releases/download/";
-        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = tag, prerelease, draft } })) };
+        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = "extension-v99.0.0", prerelease = false, draft = false }, new { tag_name = tag, prerelease, draft } })) };
         HttpStatusCode status = HttpStatusCode.OK;
         string? requested = null;
         using var updates = new AuthenticatedUpdates(publicKey, "2.0.1",

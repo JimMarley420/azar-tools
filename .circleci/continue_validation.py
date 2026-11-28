@@ -17,6 +17,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
                publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False):
     if publish_release and (not candidate or publish):
         raise ValueError("publish-release requires release-candidate and excludes publish-prerelease")
+    extension_publish = automatic and branch == "main" and not (installer or candidate or promote_prerelease)
     promotion = {}
     if promote_prerelease:
         if branch != "main" or installer or candidate or publish or publish_release:
@@ -44,6 +45,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             "run-standalone-installer": installer,
             "run-candidate": candidate,
             "run-publisher": publish or publish_release,
+            **({"run-extension-publisher": True} if extension_publish else {}),
             **({"run-relay-deploy": True} if deploy_relay and branch == "main" and not (installer or promote_prerelease) else {}),
             **({"preview-only": True} if publish else {}),
             **promotion}
