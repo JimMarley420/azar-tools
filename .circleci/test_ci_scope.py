@@ -1,4 +1,6 @@
 import unittest
+import re
+from pathlib import Path
 from unittest.mock import patch
 from ci_scope import ALL, APPLICATION, lanes, select, pr_scope
 from continue_validation import parameters
@@ -131,3 +133,35 @@ class ContinuationScopeTests(unittest.TestCase):
         self.assertNotIn("run-relay-deploy", parameters("sha", "main", installer=True, deploy_relay=True))
         with patch("continue_validation.select_promotion", return_value=("2.0.0", "a" * 64)):
             self.assertNotIn("run-relay-deploy", parameters("sha", "main", promote_prerelease=True, deploy_relay=True))
+
+
+class TriggerParameterContractTests(unittest.TestCase):
+    @staticmethod
+    def declarations(filename):
+        # Both configuration files use flat pipeline parameter declarations
+        # with literal types and defaults. Inspect only that top-level block.
+        config = Path(__file__).with_name(filename).read_text(encoding="utf-8")
+        block = config.split("\nparameters:\n", 1)[1].split("\njobs:", 1)[0]
+        return dict((name, (kind, default)) for name, kind, default in
+                    re.findall(r"^  ([\w-]+):\n    type: (\w+)\n    default: ([^\n]+)$", block, re.M))
+
+    def test_explicit_trigger_arguments_are_declared_in_both_configs(self):
+        setup = self.declarations("config.yml")
+        continuation = self.declarations("continue.yml")
+        self.assertEqual(setup["promote-prerelease"], ("boolean", "false"))
+        for name, declaration in setup.items():
+            self.assertEqual(continuation.get(name), declaration, name)
+
+    def test_computed_parameters_never_resend_original_trigger_arguments(self):
+        setup = self.declarations("config.yml")
+        continuation = self.declarations("continue.yml")
+        for flags in ({}, {"force": True}, {"installer": True},
+                      {"candidate": True, "publish": True},
+                      {"candidate": True, "publish_release": True},
+                      {"promote_prerelease": True, "automatic": True},
+                      {"deploy_relay": True}):
+            with self.subTest(flags=flags), patch(
+                    "continue_validation.select_promotion", return_value=("2.1.0", "a" * 64)):
+                result = parameters("sha", "main", **flags)
+                self.assertFalse(result.keys() & setup.keys())
+                self.assertLessEqual(result.keys(), continuation.keys())

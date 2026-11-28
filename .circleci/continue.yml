@@ -1,6 +1,26 @@
 version: 2.1
 
 parameters:
+  # CircleCI forwards explicit trigger arguments to the continuation.
+  # Keep these input declarations separate from computed workflow parameters.
+  build-installer:
+    type: boolean
+    default: false
+  release-candidate:
+    type: boolean
+    default: false
+  publish-prerelease:
+    type: boolean
+    default: false
+  publish-release:
+    type: boolean
+    default: false
+  promote-prerelease:
+    type: boolean
+    default: false
+  full-validation:
+    type: boolean
+    default: false
   scope-extension:
     type: boolean
     default: true
