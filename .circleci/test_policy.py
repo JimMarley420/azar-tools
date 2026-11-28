@@ -1,9 +1,41 @@
+import io
+import os
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 from policy import validate_title, validate_update_label
-from check_pr import matching_prs, changed_paths, REPO
+from check_pr import github, matching_prs, changed_paths, REPO, API
 
 
 class PolicyTests(unittest.TestCase):
+    def test_public_metadata_is_read_without_authorization_header(self):
+        with patch.dict(os.environ, {}, clear=True), patch("check_pr.build_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(b'{"number": 42}')
+            self.assertEqual(github("/pulls/42"), {"number": 42})
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, API + "/pulls/42")
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(request.get_method(), "GET")
+
+    def test_private_metadata_uses_configured_read_only_credential(self):
+        with patch.dict(os.environ, {"PR_METADATA_TOKEN": "test-token"}, clear=True), \
+             patch("check_pr.build_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(b'{"number": 42}')
+            self.assertEqual(github("/pulls/42"), {"number": 42})
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+
+    def test_metadata_errors_never_become_success_or_retry_with_different_auth(self):
+        for code, token in ((404, ""), (403, ""), (429, ""), (401, "test-token")):
+            with self.subTest(code=code, token=bool(token)), \
+                 patch.dict(os.environ, {"PR_METADATA_TOKEN": token}, clear=True), \
+                 patch("check_pr.build_opener") as opener:
+                opener.return_value.open.side_effect = HTTPError(API + "/pulls/42", code, "denied", {}, None)
+                with self.assertRaises(HTTPError) as failure:
+                    github("/pulls/42")
+                self.assertEqual(failure.exception.code, code)
+                opener.return_value.open.assert_called_once()
+
     def test_titles(self):
         for title in ("feat: add session settings", "fix(windows): restore connection", "feat!: change protocol", "docs: update README"):
             validate_title(title)
