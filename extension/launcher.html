@@ -10,6 +10,17 @@
 <header class="bar"><div class="bar-inner"><div class="brand"><img src="icons/icon48.png" alt="">Azar Remote</div></div></header>
 <main class="stack">
   <div class="launcher-intro"><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="launcherIntro">Invitez des personnes de confiance à contrôler votre session.</p></div>
+  <section id="update-banner" class="update-banner" hidden aria-labelledby="update-title">
+    <div class="update-heading"><h2 id="update-title" data-i18n="updateAvailable">Mise à jour disponible</h2><p id="update-version" role="status"></p></div>
+    <div class="update-actions">
+      <a class="button update-download" id="update-download" target="_blank" rel="noopener noreferrer" data-i18n="updateDownload">Télécharger le ZIP</a>
+      <button id="update-later" data-i18n="updateLater">Plus tard</button>
+    </div>
+    <details class="update-details"><summary data-i18n="updateDetails">Installation et notes de version</summary>
+      <p data-i18n="updateInstall">Terminez la session, sauvegardez le dossier de l’extension, extrayez le ZIP dans ce dossier en remplaçant les fichiers, puis rechargez l’extension depuis le navigateur.</p>
+      <div class="update-links"><a id="update-notes" target="_blank" rel="noopener noreferrer" data-i18n="updateNotes">Notes de version</a><a id="update-checksum" target="_blank" rel="noopener noreferrer">SHA-256</a></div>
+    </details>
+  </section>
   <section class="launcher-target stack">
     <p id="target-status" class="status" data-state="idle" role="status" data-i18n="checkingTab">Vérification de l’onglet…</p>
     <button class="primary" id="open-session" disabled data-i18n="openSession">Ouvrir la session</button>
@@ -18,6 +29,8 @@
   <div class="field launcher-language"><label for="language" data-i18n="language">Langue</label><select id="language" disabled><option value="fr">Français</option><option value="en">English</option></select><small data-i18n="languageHint">La langue s’applique aux nouvelles pages de session.</small><p id="language-feedback" role="status"></p></div>
 </main>
 <script src="session-language.js"></script>
+<script src="session-update.js"></script>
+<script src="session-update-banner.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>

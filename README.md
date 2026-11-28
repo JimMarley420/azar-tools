@@ -40,6 +40,9 @@ Download the packages from [GitHub Releases](https://github.com/JimMarley420/aza
 
 The host creates a session from their Azar tab and shares an invitation code with the guest. The guest can use only the controls granted by the host.
 
+### Updating the browser extension
+
+When an update is available, the extension displays the installed and available versions with a link to the ZIP. End any active session, back up the existing extension directory, extract the new ZIP into that directory and replace the files. Reload the existing extension from the browser's extensions page (do not remove and reinstall it). The release includes a SHA-256 checksum for manual integrity verification.
 
 ## Documentation
 

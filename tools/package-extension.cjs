@@ -6,6 +6,7 @@ const files = [
   'manifest.json', 'launcher.html', 'launcher.js', 'session-host.html', 'session-host.js',
   'session-language.js', 'session-client.js', 'session-spotify.js', 'session-audio.js',
   'session-content.js', 'session-theme.css',
+  'session-update.js', 'session-update-worker.js', 'session-update-banner.js',
   'icons/icon16.png', 'icons/icon32.png', 'icons/icon48.png', 'icons/icon128.png',
 ];
 function packageExtension(destination) {

@@ -25,18 +25,19 @@ test('v2 package excludes all legacy scripts, privileges and entry points', t =>
   const id = createHash('sha256').update(publicKey).digest('hex').slice(0, 32)
     .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
   assert.equal(id, 'bkohdheeooefhmnfchndkfojinokmhjc', 'Distributed Chromium identity changed');
-  assert.deepEqual(manifest.permissions, ['storage', 'clipboardWrite']);
-  assert.deepEqual(manifest.host_permissions, ['https://*.azarlive.com/*', 'https://azarlive.com/*']);
+  assert.deepEqual(manifest.permissions, ['storage', 'clipboardWrite', 'alarms']);
+  assert.deepEqual(manifest.host_permissions, ['https://*.azarlive.com/*', 'https://azarlive.com/*', 'https://api.github.com/*']);
   assert.deepEqual(manifest.optional_permissions, ['identity']);
   assert.deepEqual(manifest.optional_host_permissions, ['https://accounts.spotify.com/*', 'https://api.spotify.com/*']);
-  assert.equal(manifest.background, undefined);
+  assert.deepEqual(manifest.background, { service_worker: 'session-update-worker.js' });
   assert.equal(manifest.action.default_popup, 'launcher.html');
   assert.deepEqual(manifest.content_scripts.flatMap(script => script.js), ['session-audio.js', 'session-content.js']);
   assert.ok(manifest.content_scripts.every(script => script.world !== 'MAIN' && !script.all_frames));
   assert.deepEqual(fs.readdirSync(output).sort(), [
     'icons', 'launcher.html', 'launcher.js', 'manifest.json', 'session-audio.js',
     'session-client.js', 'session-content.js', 'session-host.html', 'session-host.js',
-    'session-language.js', 'session-spotify.js', 'session-theme.css',
+    'session-language.js', 'session-spotify.js', 'session-theme.css', 'session-update-banner.js',
+    'session-update-worker.js', 'session-update.js',
   ]);
   assert.throws(() => packageExtension(output), /EEXIST/);
   for (const file of fs.readdirSync(output).filter(name => /\.(js|html)$/.test(name))) {
