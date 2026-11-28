@@ -65,7 +65,7 @@ function createServer({
   server.headersTimeout = 5000;
   server.requestTimeout = 10000;
   server.maxConnections = maxConnections * 2;
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false, autoPong: false });
 
   function send(client, message) {
     if (client.ws?.readyState !== WebSocket.OPEN) return false;
@@ -77,6 +77,37 @@ function createServer({
       if (err) client.ws.terminate();
     });
     return true;
+  }
+
+  function bindControlFrames(client, onLimit) {
+    const ws = client.ws;
+    let windowStart = now();
+    let frames = 0;
+    function allow() {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      const time = now();
+      if (time - windowStart >= 1000) {
+        windowStart = time;
+        frames = 0;
+      }
+      if (++frames > 10) {
+        onLimit();
+        ws.close(1008, 'Control frame rate limit');
+        return false;
+      }
+      return true;
+    }
+    ws.on('ping', data => {
+      if (!allow()) return;
+      if (ws.bufferedAmount > 65536) {
+        ws.terminate();
+        return;
+      }
+      ws.pong(data, false, err => { if (err) ws.terminate(); });
+    });
+    ws.on('pong', () => {
+      if (allow()) client.alive = true;
+    });
   }
 
   function snapshot(room) {
@@ -349,7 +380,7 @@ function createServer({
     const viewer = { ws, room: null, alive: true };
     overlayClients.set(ws, viewer);
     const timer = setTimeout(() => ws.close(1008, 'Authorization required'), 5000);
-    ws.on('pong', () => { viewer.alive = true; });
+    bindControlFrames(viewer, () => {});
     ws.on('error', () => ws.terminate());
     ws.on('message', (raw, binary) => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -531,7 +562,7 @@ function createServer({
     };
     clients.set(ws, member);
     startAdmissionTimer(member);
-    ws.on('pong', () => { member.alive = true; });
+    bindControlFrames(member, () => detach(member));
     ws.on('message', (data, binary) => onMessage(member, data, binary));
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
