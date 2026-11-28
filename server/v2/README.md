@@ -10,6 +10,12 @@ CircleCI promotes validated main revisions to `deploy/relay` when `AZAR_RELAY_DE
 
 Sessions remain in memory and are interrupted by replacement or restart. Protect the private pilot with an edge IP allowlist or VPN and verify WSS connectivity from both clients. Origin filtering is not authentication; do not expose the relay to unrestricted internet traffic without a separate abuse-prevention review. No TLS keys or deployment credentials belong in the image.
 
+## Corresponding source
+
+The container builds a source archive from an explicit allowlist of the same relay files, dependency lockfile and build instructions that it uses. It does not include historical scripts, Git metadata or environment secrets. The archive can be retrieved with GET /source (HEAD returns headers only) after setting V2_SOURCE_DOWNLOAD=true on a reviewed deployment. The route is disabled by default; do not enable it before the maintainer authorizes distribution of the reviewed source. The server license must match the root AGPL license; CircleCI checks this.
+
+Before public deployment, verify source availability from the public service and provide a prominent source link to its users. This does not replace the separate Windows and extension corresponding-source checks.
+
 ## Wire contract
 
 WebSocket path: `/v2`. Text JSON requests carry a caller-generated string `id` and `type`. Replies carry the same id and either `type: "result"` or `type: "error"` with a stable code. Unsolicited events have no id. Do not automatically replay commands on reconnection.

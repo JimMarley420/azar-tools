@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY v2/server.cjs v2/overlay.html v2/overlay.js ./v2/
+COPY LICENSE.txt SOURCE-README.md Dockerfile .dockerignore ./
+RUN tar -czf relay-source.tar.gz LICENSE.txt SOURCE-README.md Dockerfile .dockerignore package.json package-lock.json v2/server.cjs v2/overlay.html v2/overlay.js
 ENV NODE_ENV=production V2_MODE=production V2_PORT=4051
 USER node
 EXPOSE 4051

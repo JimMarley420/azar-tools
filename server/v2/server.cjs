@@ -18,6 +18,7 @@ function createServer({
   now = Date.now,
   allowedOrigins = [],
   production = false,
+  sourceArchive = null,
   maxSessions = 64,
   maxConnections = 128,
   maxGuests = 8,
@@ -33,6 +34,10 @@ function createServer({
   if (!Number.isSafeInteger(joinTtlMs) || joinTtlMs <= 0 || joinTtlMs > 15_000) {
     throw new Error('Invalid session admission timeout');
   }
+  if (sourceArchive !== null && (!Buffer.isBuffer(sourceArchive) ||
+      sourceArchive.length === 0 || sourceArchive.length > 1024 * 1024)) {
+    throw new Error('Invalid relay source archive');
+  }
   const sessions = new Map();
   const invites = new Map();
   const resumes = new Map();
@@ -46,6 +51,17 @@ function createServer({
     if ((req.method === 'GET' || req.method === 'HEAD') && req.url === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       res.end('ok');
+      return;
+    }
+    if (sourceArchive && (req.method === 'GET' || req.method === 'HEAD') && req.url === '/source') {
+      res.writeHead(200, {
+        'Content-Type': 'application/gzip',
+        'Content-Disposition': 'attachment; filename="AzarRemote-Relay-Source.tar.gz"',
+        'Content-Length': sourceArchive.length,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : sourceArchive);
       return;
     }
     if (!production && req.method === 'GET' && ['/v2/overlay', '/v2/overlay.js'].includes(req.url)) {
@@ -621,7 +637,12 @@ if (require.main === module) {
     if (!/^(0|[1-9][0-9]{0,4})$/.test(rawPort) || port > 65535 || (production && port === 0)) {
       throw new Error('Invalid relay port');
     }
-    const app = createServer({ allowedOrigins, production });
+    const sourceEnabled = process.env.V2_SOURCE_DOWNLOAD ?? 'false';
+    if (!['true', 'false'].includes(sourceEnabled)) throw new Error('Invalid source download setting');
+    const sourceArchive = sourceEnabled === 'true'
+      ? readFileSync(path.join(__dirname, '../relay-source.tar.gz'))
+      : null;
+    const app = createServer({ allowedOrigins, production, sourceArchive });
     await app.listen(port);
     const address = app.address();
     console.log((production ? 'Azar Remote relay listening on ' : 'v2 development relay listening on ') +

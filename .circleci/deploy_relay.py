@@ -10,7 +10,7 @@ from check_pr import REPO
 REF = "refs/heads/deploy/relay"
 URL = "https://github.com/" + REPO + ".git"
 INPUTS = ("server/v2", "server/package.json", "server/package-lock.json",
-          "server/Dockerfile", "server/.dockerignore")
+          "server/Dockerfile", "server/.dockerignore", "server/LICENSE.txt", "server/SOURCE-README.md")
 
 
 def git(*args, env=None):

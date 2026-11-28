@@ -6,3 +6,6 @@
 !v2/overlay.html
 !v2/overlay.js
 !Dockerfile
+!.dockerignore
+!LICENSE.txt
+!SOURCE-README.md
