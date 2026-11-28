@@ -188,11 +188,8 @@ jobs:
             python3 .circleci/check_website.py
             python3 -m unittest discover -s .circleci -p test_build_website.py
       - run:
-          name: Build website from published releases on main
-          command: |
-            if [ "$CIRCLE_BRANCH" = "main" ]; then
-              python3 .circleci/build_website.py --output /tmp/azar-website
-            fi
+          name: Build website from published releases
+          command: python3 .circleci/build_website.py --output /tmp/azar-website
       - store_artifacts:
           path: /tmp/azar-website
           destination: website

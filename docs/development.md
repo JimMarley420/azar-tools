@@ -68,7 +68,7 @@ Full CI validation produces browser extension and Windows ZIP build artifacts; s
 .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
 ```
 
-The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and opens the setup wizard after explicit confirmation and installer verification. [Release trust and promotion](../Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Distribution remains private pending the release gates. Generated installers belong in `dist/` and must not be committed.
+The checksum is for integrity comparison, not publisher authentication. The application checks signed stable metadata by default, with explicit opt-in to the preview feed, and opens the setup wizard after explicit confirmation and installer verification. [Release trust and promotion](../Installer/updates.md) describes offline signing, same-artifact promotion and forward rollback. Generated installers belong in `dist/` and must not be committed.
 
 ## Chromium package
 
@@ -92,7 +92,7 @@ python3 .circleci/build_website.py --output dist/website
 python3 -m http.server 8000 --directory dist/website
 ```
 
-The build selects stable Windows and extension releases independently, embeds versioned download and checksum links, and renders escaped release notes. The source pages link to GitHub when served without the build. The generated output includes canonical URLs, language alternatives, a sitemap and robots.txt. Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
+The build selects stable Windows and extension releases independently, embeds versioned download and checksum links, and renders escaped release notes. The source pages link to GitHub when served without the build. The generated output includes canonical URLs, language alternatives, a sitemap and robots.txt. CircleCI stores the generated website as the `website` artifact of `validate-website`. Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
 
 ## Validation
 

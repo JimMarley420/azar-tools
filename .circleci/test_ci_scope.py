@@ -25,7 +25,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_website_and_shared_inputs(self):
         for path in ("website/index.html", "website/fr/index.html", ".circleci/check_website.py",
-                     "docs/development.md", "server/v2/README.md"):
+                     ".circleci/build_website.py", ".circleci/test_build_website.py",
+                     "docs/development.md", "server/v2/README.md", "CONTRIBUTING.md", "SECURITY.md"):
             self.assertEqual(lanes([path]), {"website"})
         self.assertEqual(lanes(["extension/icons/icon128.png"]), {"extension", "server", "website"})
         self.assertEqual(lanes(["server/package-lock.json", "website/index.html"]), ALL)

@@ -19,6 +19,8 @@ class Page(HTMLParser):
         self.ids = set()
         self.references = []
         self.alternates = []
+        self.canonicals = []
+        self.search_alternates = []
         self.language = None
         self.feed(path.read_text(encoding="utf-8"))
         self.close()
@@ -34,6 +36,10 @@ class Page(HTMLParser):
         for property_name in ("href", "src"):
             if property_name in attrs:
                 self.references.append((tag, attrs[property_name]))
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonicals.append(attrs.get("href"))
+        if tag == "link" and attrs.get("rel") == "alternate":
+            self.search_alternates.append((attrs.get("hreflang"), attrs.get("href")))
         if tag == "a" and attrs.get("hreflang"):
             self.alternates.append((attrs["hreflang"], attrs.get("href")))
 
@@ -72,6 +78,12 @@ def main():
         page = pages[path]
         if page.language != language:
             raise ValueError(f"{path}: expected lang={language}")
+        expected_url = PUBLIC_SITE + ("fr/" if language == "fr" else "")
+        if page.canonicals != [expected_url]:
+            raise ValueError(f"{path}: incorrect canonical URL")
+        expected_alternates = [("en", PUBLIC_SITE), ("fr", PUBLIC_SITE + "fr/"), ("x-default", PUBLIC_SITE)]
+        if sorted(page.search_alternates) != sorted(expected_alternates):
+            raise ValueError(f"{path}: incorrect search language alternatives")
         other = "fr" if language == "en" else "en"
         if len(page.alternates) != 1:
             raise ValueError(f"{path}: expected one language switch link")
