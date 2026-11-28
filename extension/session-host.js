@@ -475,7 +475,6 @@
     capacity: t('capacity'),
     session_closed: t('sessionClosed'),
     revoked: t('accessRevoked'),
-    legacy_active: t('legacyActive'),
     target_unavailable: t('targetUnavailable'),
   };
   function errorText(code) { return errors[code] || t('retry'); }

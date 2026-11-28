@@ -135,25 +135,14 @@ const SessionLanguage = (() => {
     "Gardez la page de session ouverte pendant le partage.",
     "Keep the session page open while sharing."
   ],
+  "settingsTitle": ["Paramètres", "Settings"],
   "advancedSettings": [
     "Paramètres avancés",
     "Advanced settings"
   ],
-  "legacyWarning": [
-    "Le mode historique utilise une connexion différente. Ne l’activez pas pendant une session v2.",
-    "Legacy mode uses a separate connection. Do not enable it during a v2 session."
-  ],
-  "legacyLink": [
-    "Ouvrir le mode historique",
-    "Open legacy mode"
-  ],
   "openAzar": [
     "Ouvrez un onglet Azar, puis revenez ici.",
     "Open an Azar tab, then return here."
-  ],
-  "disconnectLegacy": [
-    "Déconnectez le mode historique avant de continuer.",
-    "Disconnect legacy mode before continuing."
   ],
   "tabSelectedDot": [
     "Onglet Azar sélectionné.",
@@ -270,10 +259,6 @@ const SessionLanguage = (() => {
   "accessRevoked": [
     "Accès révoqué.",
     "Access revoked."
-  ],
-  "legacyActive": [
-    "Déconnectez le mode historique avant de créer une session.",
-    "Disconnect legacy mode before creating a session."
   ],
   "targetUnavailable": [
     "Ouvrez cette page depuis un onglet Azar.",

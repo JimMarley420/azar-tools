@@ -6,15 +6,15 @@
 <title>Azar Remote — Session</title>
 <link rel="stylesheet" href="session-theme.css">
 </head>
-<body>
+<body class="host">
 <header class="bar"><div class="bar-inner">
   <div class="brand"><img src="icons/icon48.png" alt="">Azar Remote</div>
   <div class="status" id="status" role="status" data-state="idle" data-i18n="offline">Hors ligne</div>
 </div></header>
 <main class="workspace">
   <div class="intro"><h1 data-i18n="yourSession">Votre session</h1><p data-i18n="hostIntro">Vous choisissez qui peut agir sur votre onglet Azar et quelles commandes sont autorisées.</p></div>
-  <div class="stack">
-    <section class="panel stack" aria-labelledby="setup-title">
+  <div class="stack host-layout">
+    <section class="panel stack connection-panel" aria-labelledby="setup-title">
       <div class="section-head"><h2 id="setup-title" data-i18n="connection">Connexion</h2><span id="target" class="status" data-i18n="checkingTab">Vérification de l’onglet…</span></div>
       <p id="session-description" data-i18n="createIntro">Créez une session pour inviter vos proches. Gardez cette page ouverte.</p>
       <div class="actions">
@@ -23,6 +23,49 @@
         <button id="leave" class="danger" hidden data-i18n="end">Terminer la session</button>
       </div>
       <p id="feedback" class="feedback" role="status"></p>
+
+    </section>
+    <div id="controls" class="columns session-controls" hidden>
+      <section class="panel stack invitation-panel" aria-labelledby="invite-title">
+        <h2 id="invite-title" data-i18n="inviteSomeone">Inviter quelqu’un</h2>
+        <p data-i18n="inviteHint">Chaque invitation est valable pour une seule connexion. Partagez-la en privé.</p>
+        <button id="invite" class="primary" data-i18n="generateInvite">Générer une invitation</button>
+        <div id="invitation" class="stack" hidden>
+          <div class="field"><label for="token" data-i18n="inviteCode">Code d’invitation</label><input id="token" type="password" readonly autocomplete="off"></div>
+          <div class="actions"><button id="copy" disabled data-i18n="copyCode">Copier le code</button><button id="reveal" data-i18n="show">Afficher</button></div>
+          <small id="expiry"></small>
+        </div>
+      </section>
+      <section class="panel stack guests-panel" aria-labelledby="guests-title">
+        <div class="section-head"><h2 id="guests-title" data-i18n="guestsPermissions">Invités et permissions</h2><small id="guest-count"></small></div>
+        <p data-i18n="newGuestHint">Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.</p>
+        <p id="empty-guests" data-i18n="noGuests">Aucun invité pour le moment.</p>
+        <div id="members"></div>
+        <p id="action" class="feedback" role="status"></p>
+        <section id="private-message-panel" class="private-message stack" hidden aria-labelledby="message-heading">
+          <h2 id="message-heading" data-i18n="privateMessage">Message privé</h2>
+          <div role="status"><small id="message-from"></small><p id="private-message"></p></div>
+          <div class="actions">
+            <button id="read-message" hidden disabled data-i18n="speechRead">Lire à voix haute</button>
+            <button id="stop-speech" hidden disabled data-i18n="speechStop">Arrêter la lecture</button>
+            <button id="dismiss-message" data-i18n="dismissMessage">Effacer</button>
+          </div>
+          <p id="speech-feedback" class="feedback" role="status"></p>
+        </section>
+      </section>
+    </div>
+    <div class="module-grid">
+    <section class="panel stack settings-panel" aria-labelledby="settings-heading">
+      <h2 id="settings-heading" data-i18n="settingsTitle">Paramètres</h2>
+        <details id="spotify-settings" hidden><summary>Spotify</summary><div class="field">
+          <label for="spotify-client-id" data-i18n="spotifyClient">Identifiant client Spotify</label>
+          <input id="spotify-client-id" maxlength="32" autocomplete="off" spellcheck="false">
+          <label for="spotify-redirect" data-i18n="spotifyRedirect">URI de redirection à enregistrer dans Spotify</label>
+          <input id="spotify-redirect" readonly spellcheck="false">
+          <small data-i18n="spotifyHint">Contrôlez votre lecteur Spotify et choisissez quels invités peuvent envoyer des demandes.</small>
+          <div class="actions"><button id="spotify-connect" data-i18n="spotifyConnect">Connecter Spotify</button><button id="spotify-disconnect" hidden data-i18n="spotifyDisconnect">Déconnecter</button></div>
+          <p id="spotify-feedback" role="status"></p>
+        </div></details>
       <details><summary data-i18n="advancedSettings">Paramètres avancés</summary><div class="field">
         <label for="endpoint" data-i18n="serverAddress">Adresse du serveur</label>
         <input id="endpoint" value="wss://relay-azar.jimmy-marley.space/v2" spellcheck="false" autocomplete="off">
@@ -41,17 +84,10 @@
           <button id="audio-apply" hidden disabled data-i18n="audioApply">Appliquer à l’onglet</button>
           <p id="audio-feedback" role="status"></p>
         </div></details>
-        <details id="spotify-settings" hidden><summary>Spotify</summary><div class="field">
-          <label for="spotify-client-id" data-i18n="spotifyClient">Identifiant client Spotify</label>
-          <input id="spotify-client-id" maxlength="32" autocomplete="off" spellcheck="false">
-          <label for="spotify-redirect" data-i18n="spotifyRedirect">URI de redirection à enregistrer dans Spotify</label>
-          <input id="spotify-redirect" readonly spellcheck="false">
-          <small data-i18n="spotifyHint">Contrôlez votre lecteur Spotify et choisissez quels invités peuvent envoyer des demandes.</small>
-          <div class="actions"><button id="spotify-connect" data-i18n="spotifyConnect">Connecter Spotify</button><button id="spotify-disconnect" hidden data-i18n="spotifyDisconnect">Déconnecter</button></div>
-          <p id="spotify-feedback" role="status"></p>
-        </div></details>
+
       </div></details>
     </section>
+      <div class="stack module-results">
     <section id="overlay-active" class="panel stack" hidden aria-labelledby="overlay-title">
       <div class="section-head">
         <h2 id="overlay-title" data-i18n="overlayTitle">Overlay OBS</h2>
@@ -98,34 +134,7 @@
         </div>
       </section>
     </section>
-    <div id="controls" class="columns" hidden>
-      <section class="panel stack" aria-labelledby="invite-title">
-        <h2 id="invite-title" data-i18n="inviteSomeone">Inviter quelqu’un</h2>
-        <p data-i18n="inviteHint">Chaque invitation est valable pour une seule connexion. Partagez-la en privé.</p>
-        <button id="invite" class="primary" data-i18n="generateInvite">Générer une invitation</button>
-        <div id="invitation" class="stack" hidden>
-          <div class="field"><label for="token" data-i18n="inviteCode">Code d’invitation</label><input id="token" type="password" readonly autocomplete="off"></div>
-          <div class="actions"><button id="copy" disabled data-i18n="copyCode">Copier le code</button><button id="reveal" data-i18n="show">Afficher</button></div>
-          <small id="expiry"></small>
-        </div>
-      </section>
-      <section class="panel stack" aria-labelledby="guests-title">
-        <div class="section-head"><h2 id="guests-title" data-i18n="guestsPermissions">Invités et permissions</h2><small id="guest-count"></small></div>
-        <p data-i18n="newGuestHint">Les nouveaux invités n’ont aucune permission. Les changements s’appliquent individuellement.</p>
-        <p id="empty-guests" data-i18n="noGuests">Aucun invité pour le moment.</p>
-        <div id="members"></div>
-        <p id="action" class="feedback" role="status"></p>
-        <section id="private-message-panel" class="private-message stack" hidden aria-labelledby="message-heading">
-          <h2 id="message-heading" data-i18n="privateMessage">Message privé</h2>
-          <div role="status"><small id="message-from"></small><p id="private-message"></p></div>
-          <div class="actions">
-            <button id="read-message" hidden disabled data-i18n="speechRead">Lire à voix haute</button>
-            <button id="stop-speech" hidden disabled data-i18n="speechStop">Arrêter la lecture</button>
-            <button id="dismiss-message" data-i18n="dismissMessage">Effacer</button>
-          </div>
-          <p id="speech-feedback" class="feedback" role="status"></p>
-        </section>
-      </section>
+      </div>
     </div>
   </div>
 </main>

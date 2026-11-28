@@ -24,11 +24,5 @@ const references = [
 for (const file of references.filter(Boolean)) {
   assert.ok(fs.statSync(path.join(root, file)).isFile(), `Missing manifest file: ${file}`);
 }
-const legacy = JSON.parse(fs.readFileSync(path.join(root, 'manifest.legacy.json'), 'utf8'));
-for (const file of [legacy.background.service_worker, legacy.action.default_popup,
-  ...Object.values(legacy.icons), ...Object.values(legacy.action.default_icon),
-  ...legacy.content_scripts.flatMap(script => script.js || [])]) {
-  assert.ok(fs.statSync(path.join(root, file)).isFile(), `Missing archived legacy manifest file: ${file}`);
-}
 console.log('Extension syntax and manifest references passed.');
 execFileSync(process.execPath, ['--test', path.join(__dirname, 'session-host.test.cjs'), path.join(__dirname, 'session-spotify.test.cjs'), path.join(__dirname, 'session-audio.test.cjs'), path.join(__dirname, 'session-isolation.test.cjs')], { stdio: 'inherit' });

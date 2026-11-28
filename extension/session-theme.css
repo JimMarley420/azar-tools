@@ -3,7 +3,17 @@
   font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
   --canvas: #181a1e; --rail: #202227; --surface: #23262b; --line: #383c43;
   --ink: #f2f3f5; --muted: #b3b8c1; --accent: #c7e1f4; --accent-ink: #142b40;
-  --hover: #353b44; --online: #8dd4ad; --warning: #f0c078;
+  --hover: #353b44; --online: #8dd4ad; --warning: #f0c078; --danger: #f1a5a5;
+  --focus: #c7e1f4;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --canvas: #f4f6f9; --rail: #fff; --surface: #fff; --line: #d7dce4;
+    --ink: #202936; --muted: #536173; --accent: #22547a; --accent-ink: #fff;
+    --hover: #e8edf3; --online: #256d48; --warning: #865614; --danger: #ad3030;
+    --focus: #22547a;
+  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); }
@@ -21,7 +31,7 @@ button:hover:not(:disabled), .button:hover { background: var(--hover); }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.primary:hover:not(:disabled) { filter: brightness(.92); }
 button:disabled, input:disabled { opacity: .55; cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 input:not([type=checkbox]) { min-width: 0; width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); }
 input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; }
 [hidden] { display: none !important; }
@@ -49,7 +59,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 .guest-name { font-weight: 600; overflow-wrap: anywhere; }
 .permissions { display: grid; gap: 10px; }
 .permissions label { display: flex; gap: 9px; align-items: center; }
-.danger { color: var(--warning); }
+.danger { color: var(--danger); }
 details { border-top: 1px solid var(--line); padding-top: 14px; }
 summary { cursor: pointer; font-weight: 600; }
 details > div { margin-top: 14px; }
@@ -80,3 +90,43 @@ select { font: inherit; min-height: 38px; padding: 8px; color: var(--ink); backg
 #spotify-track-query { overflow-wrap: anywhere; }
 #spotify-track-results { min-width: 0; width: 100%; }
 #spotify-track-link { color: var(--accent); }
+
+/* Host workspace and toolbar popup share the same controls and theme. */
+.host .bar-inner, .host .workspace { max-width: 1120px; }
+.host .workspace { padding-top: 30px; }
+.host .intro { max-width: 680px; margin-bottom: 22px; }
+.host .intro h1 { font-size: clamp(25px, 3vw, 32px); }
+.host-layout { gap: 20px; }
+.host .panel { border-radius: 10px; min-width: 0; }
+.connection-panel .section-head h2 { font-size: 18px; }
+.connection-panel .actions { gap: 10px; }
+.session-controls { grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr); }
+.invitation-panel #invite { justify-self: start; }
+.invitation-panel #token { font-family: ui-monospace, Consolas, monospace; }
+.guests-panel .permissions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guests-panel .permissions label { align-items: flex-start; }
+.guests-panel input[type=checkbox] { flex: none; margin-top: 2px; }
+.module-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.module-results { min-width: 0; }
+.module-results:has(> :not([hidden]):not(:empty)) { align-content: start; }
+.settings-panel details > summary { padding-block: 3px; }
+.settings-panel details > .field { gap: 10px; }
+.settings-panel #speech-option { display: flex; gap: 8px; align-items: center; }
+.settings-panel #spotify-redirect { overflow: hidden; text-overflow: ellipsis; }
+.launcher { width: 352px; }
+.launcher .bar { background: var(--surface); }
+.launcher main { gap: 14px; padding: 18px; }
+.launcher-intro { display: grid; gap: 6px; }
+.launcher-target { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; gap: 12px; }
+.launcher-target .status { font-weight: 500; }
+.launcher-note { font-size: 12px; }
+.launcher-language { border-top: 1px solid var(--line); padding-top: 14px; }
+#language-feedback:empty { display: none; }
+@media (max-width: 740px) {
+  .session-controls, .module-grid { grid-template-columns: minmax(0, 1fr); }
+  .host .workspace { padding: 24px 16px; }
+}
+@media (max-width: 420px) {
+  .guests-panel .permissions { grid-template-columns: minmax(0, 1fr); }
+  .host .connection-panel .actions > button { flex: 1 1 auto; }
+}

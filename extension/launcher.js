@@ -16,6 +16,7 @@
       }
       targetId = tab.id;
       status.textContent = t('tabSelectedDot');
+      status.dataset.state = 'active';
       open.disabled = false;
     } catch {
       status.textContent = t('tabCheckError');
@@ -29,6 +30,7 @@
       window.close();
     } catch {
       status.textContent = t('openSessionError');
+      status.dataset.state = 'idle';
       open.disabled = false;
     }
   });
