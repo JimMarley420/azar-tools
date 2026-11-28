@@ -22,6 +22,9 @@ parameters:
   run-publisher:
     type: boolean
     default: false
+  run-relay-deploy:
+    type: boolean
+    default: false
   preview-only:
     type: boolean
     default: false
@@ -97,6 +100,18 @@ jobs:
       - run:
           name: Run local integration tests
           command: cd server && npm test
+      - setup_remote_docker
+      - run:
+          name: Build and smoke-test relay container
+          command: bash server/v2/smoke-container.sh
+
+  deploy-relay:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/deploy_relay.py
 
   validate-windows:
     docker:
@@ -319,6 +334,13 @@ workflows:
             - validate-server
             - validate-windows
             - validate-website
+      - deploy-relay:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-relay-deploy
+          context: azarremote-deploy
+          serial-group: << pipeline.project.slug >>/relay-deploy
+          requires:
+            - validate-applications
+            - validate-update-label
       - plan-release-candidate:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
           requires:

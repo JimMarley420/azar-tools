@@ -15,6 +15,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 function createServer({
   now = Date.now,
   allowedOrigins = [],
+  production = false,
   maxSessions = 64,
   maxConnections = 128,
   maxGuests = 8,
@@ -23,6 +24,9 @@ function createServer({
   sessionTtlMs = 14_400_000,
   resumeTtlMs = 60_000,
 } = {}) {
+  if (production && (!allowedOrigins.length || allowedOrigins.some(origin => !/^chrome-extension:\/\/[a-p]{32}$/.test(origin)))) {
+    throw new Error('Production requires explicit Chromium extension origins');
+  }
   const sessions = new Map();
   const invites = new Map();
   const resumes = new Map();
@@ -31,7 +35,12 @@ function createServer({
   const overlayClients = new Map();
   const origins = new Set(allowedOrigins);
   const server = http.createServer((req, res) => {
-    if (req.method === 'GET' && ['/v2/overlay', '/v2/overlay.js'].includes(req.url)) {
+    if (req.method === 'GET' && req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('ok');
+      return;
+    }
+    if (!production && req.method === 'GET' && ['/v2/overlay', '/v2/overlay.js'].includes(req.url)) {
       const html = req.url === '/v2/overlay';
       const port = server.address().port;
       res.writeHead(200, {
@@ -413,7 +422,7 @@ function createServer({
         broadcast(room);
         return {};
       case 'spotify_decide': return spotifyDecision(room, message);
-      case 'overlay_create': return createOverlay(room);
+      case 'overlay_create': return production ? fail('overlay_unavailable') : createOverlay(room);
       case 'overlay_stop': resetOverlay(room); broadcast(room); return {};
       case 'overlay_cue': return cueOverlay(room);
       case 'pause':
@@ -465,7 +474,7 @@ function createServer({
     const originAllowed = overlay
       ? ['http://127.0.0.1:' + port, 'http://localhost:' + port].includes(req.headers.origin)
       : req.headers.origin === undefined || origins.has(req.headers.origin);
-    if ((!overlay && req.url !== '/v2') || clients.size + overlayClients.size >= maxConnections || !originAllowed) {
+    if ((production && overlay) || (!overlay && req.url !== '/v2') || clients.size + overlayClients.size >= maxConnections || !originAllowed) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
@@ -509,7 +518,7 @@ function createServer({
     listen(port = 4051) {
       return new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(port, '127.0.0.1', () => {
+        server.listen(port, production ? '0.0.0.0' : '127.0.0.1', () => {
           server.removeListener('error', reject);
           resolve();
         });
@@ -528,11 +537,32 @@ function createServer({
 
 if (require.main === module) {
   const allowedOrigins = (process.env.V2_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const app = createServer({ allowedOrigins });
-  app.listen(Number(process.env.V2_PORT ?? 4051)).then(() => {
-    console.log('v2 development relay listening on 127.0.0.1:' + app.address().port);
-  }).catch(err => {
-    console.error('v2 relay startup failed:', err.message);
+  async function start() {
+    const mode = process.env.V2_MODE ?? 'development';
+    if (!['development', 'production'].includes(mode)) throw new Error('Invalid relay mode');
+    const production = mode === 'production';
+    const rawPort = process.env.V2_PORT ?? '4051';
+    const port = Number(rawPort);
+    if (!/^(0|[1-9][0-9]{0,4})$/.test(rawPort) || port > 65535 || (production && port === 0)) {
+      throw new Error('Invalid relay port');
+    }
+    const app = createServer({ allowedOrigins, production });
+    await app.listen(port);
+    const address = app.address();
+    console.log((production ? 'Azar Remote relay listening on ' : 'v2 development relay listening on ') +
+      address.address + ':' + address.port);
+    let stopping = false;
+    async function stop() {
+      if (stopping) return;
+      stopping = true;
+      await app.close();
+    }
+    for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
+      stop().catch(() => { process.exitCode = 1; });
+    });
+  }
+  start().catch(err => {
+    console.error('Relay startup failed:', err.message);
     process.exitCode = 1;
   });
 }

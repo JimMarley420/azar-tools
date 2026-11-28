@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const { spawn, spawnSync } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const path = require('node:path');
 const { WebSocket } = require('ws');
 const { createServer } = require('../v2/server.cjs');
 
@@ -550,4 +553,72 @@ test('session expiry notifies the still-connected host so local integrations sto
   assert.deepEqual(await viewer.next(m => m.type === 'clear'), { type: 'clear' });
   assert.equal((await a.host.request('overlay_cue')).code, 'not_joined');
   assert.equal((await a.host.request('create')).session.spotifyReady, false);
+});
+
+
+test('production binds the container network, serves health, rejects unknown origins and disables local overlay', async t => {
+  const origin = 'chrome-extension://' + 'a'.repeat(32);
+  assert.throws(() => createServer({ production: true }), /explicit Chromium/);
+  assert.throws(() => createServer({ production: true, allowedOrigins: ['*'] }), /explicit Chromium/);
+  const app = createServer({ production: true, allowedOrigins: [origin] });
+  await app.listen(0);
+  t.after(() => app.close());
+  assert.equal(app.address().address, '0.0.0.0');
+  const base = 'http://127.0.0.1:' + app.address().port;
+  const health = await fetch(base + '/healthz');
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
+  assert.equal((await fetch(base + '/v2/overlay')).status, 404);
+  assert.equal((await fetch(base + '/v2/overlay.js')).status, 404);
+  for (const [endpoint, options] of [
+    ['/v2', { origin: 'https://example.com' }],
+    ['/v2/overlay', { origin: base }]
+  ]) {
+    const rejected = new WebSocket(base.replace('http:', 'ws:') + endpoint, options);
+    const [error] = await new Promise(resolve => rejected.once('error', err => resolve([err])));
+    assert.match(error.message, /403/);
+  }
+  const ws = new WebSocket(base.replace('http:', 'ws:') + '/v2', { origin });
+  ws.on('error', () => {});
+  t.after(() => ws.terminate());
+  await once(ws, 'open', { signal: AbortSignal.timeout(3000) });
+  const created = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
+  ws.send(JSON.stringify({ id: 'create', type: 'create' }));
+  assert.equal(JSON.parse((await created)[0]).type, 'result');
+  const denied = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
+  ws.send(JSON.stringify({ id: 'overlay', type: 'overlay_create' }));
+  assert.equal(JSON.parse((await denied)[0]).code, 'overlay_unavailable');
+});
+
+
+test('CLI development relay accepts an ephemeral port and reports its actual address', async t => {
+  const relay = spawn(process.execPath, [path.join(__dirname, '../v2/server.cjs')], {
+    env: { ...process.env, V2_MODE: 'development', V2_PORT: '0', V2_ALLOWED_ORIGINS: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exited = once(relay, 'close');
+  t.after(async () => {
+    relay.kill('SIGTERM');
+    await exited;
+  });
+  const output = createInterface({ input: relay.stdout });
+  const [line] = await once(output, 'line', { signal: AbortSignal.timeout(5000) });
+  const match = /^v2 development relay listening on 127\.0\.0\.1:([1-9][0-9]*)$/.exec(line);
+  assert.ok(match, line);
+  const health = await fetch('http://127.0.0.1:' + match[1] + '/healthz', { signal: AbortSignal.timeout(3000) });
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
+});
+
+test('CLI production relay rejects ephemeral and malformed ports', () => {
+  for (const port of ['0', '', '-1', '65536', '0xFD3']) {
+    const result = spawnSync(process.execPath, [path.join(__dirname, '../v2/server.cjs')], {
+      env: { ...process.env, V2_MODE: 'production', V2_PORT: port,
+        V2_ALLOWED_ORIGINS: 'chrome-extension://' + 'a'.repeat(32) },
+      encoding: 'utf8', timeout: 5000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Invalid relay port/);
+  }
 });

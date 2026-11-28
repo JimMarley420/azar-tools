@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!v2/
+!v2/server.cjs
+!v2/overlay.html
+!v2/overlay.js
+!Dockerfile
