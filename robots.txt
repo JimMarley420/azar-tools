@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jimmarley420.github.io/azar-tools/sitemap.xml
