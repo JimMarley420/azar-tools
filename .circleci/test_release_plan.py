@@ -37,6 +37,15 @@ class ReleasePlanTests(unittest.TestCase):
         self.assertEqual(p["version"], "3.0.0")
         p = make_plan("2.3.4", "2.0.0", [decision(1, 1, "optional")], SHA, allocated="2.3.6")
         self.assertEqual(p["version"], "2.3.7")
+        old_feature = decision(1, 2, "required")
+        new_fix = decision(2, 1, "optional")
+        p = make_plan("2.3.4", "2.0.0", [old_feature, new_fix], SHA,
+                      allocated="2.4.0", new_decisions=[new_fix])
+        self.assertEqual((p["version"], p["policy"], p["minimum_supported_version"], p["channel"]),
+                         ("2.4.1", "required", "2.4.1", "prerelease"))
+        with self.assertRaisesRegex(ValueError, "Invalid new release decisions"):
+            make_plan("2.3.4", "2.0.0", [old_feature], SHA,
+                      allocated="2.4.0", new_decisions=[new_fix])
 
     def test_no_release_and_explicit_initial_release(self):
         p = make_plan("2.0.0", "0.0.0", [decision(1, 0, None)], SHA)
@@ -141,4 +150,4 @@ class ReleaseChannelTests(unittest.TestCase):
         no_release = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA)
         self.assertFalse(no_release["release"])
         initial = make_plan("2.0.0", "0.0.0", [{**decision(3, 0, None), "prerelease": True}], SHA, first=True)
-        self.assertEqual(initial["channel"], "stable")
+        self.assertEqual(initial["channel"], "prerelease")

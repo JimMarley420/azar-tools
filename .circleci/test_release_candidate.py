@@ -207,3 +207,24 @@ class CandidateTests(unittest.TestCase):
         self.save()
         with self.assertRaisesRegex(ValueError, "update trust"):
             self.verify(publish=True)
+
+
+    def test_initial_release_requires_prerelease_approval_without_label(self):
+        with patch("release_candidate.collect_decisions", return_value=[
+                {"number": 37, "rank": 2, "policy": "required", "prerelease": False}]):
+            result = plan_from_releases(SHA, [], {})
+        self.assertEqual((result["version"], result["channel"], result["policy"]),
+                         ("2.0.0", "prerelease", "required"))
+
+    def test_pending_feature_then_fix_allocates_patch_not_minor(self):
+        stable_sha, preview_sha = "b" * 40, "c" * 40
+        releases = [{"tag_name": "v2.0.0", "draft": False, "prerelease": False},
+                    {"tag_name": "v2.1.0", "draft": False, "prerelease": True}]
+        feature = {"number": 1, "rank": 2, "policy": "required", "prerelease": True}
+        fix = {"number": 2, "rank": 1, "policy": "optional", "prerelease": False}
+        signed = {"source": stable_sha, "version": "2.0.0", "minimum_supported_version": "0.0.0"}
+        with patch("release_candidate.verified_stable", return_value=signed), \
+             patch("release_candidate.collect_decisions", side_effect=[[fix], [feature, fix]]):
+            result = plan_from_releases(SHA, releases, {(2, 0, 0): stable_sha, (2, 1, 0): preview_sha})
+        self.assertEqual((result["version"], result["policy"], result["channel"], result["minimum_supported_version"]),
+                         ("2.1.1", "required", "prerelease", "2.1.1"))
