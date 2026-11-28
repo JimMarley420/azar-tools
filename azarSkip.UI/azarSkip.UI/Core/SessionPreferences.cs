@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace azarSkip.UI.Core;
 
-public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr")
+public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr", string Theme = "dark")
 {
     public static SessionPreferences Load(string path, out bool success)
     {
@@ -11,7 +11,11 @@ public sealed record SessionPreferences(bool AlwaysOnTop = false, string Languag
         {
             var result = JsonSerializer.Deserialize<SessionPreferences>(File.ReadAllText(path));
             success = result is not null;
-            return result is null ? new() : result with { Language = SessionLanguage.Normalize(result.Language) };
+            return result is null ? new() : result with
+            {
+                Language = SessionLanguage.Normalize(result.Language),
+                Theme = result.Theme == "light" ? "light" : "dark"
+            };
         }
         catch (FileNotFoundException) { success = true; return new(); }
         catch (DirectoryNotFoundException) { success = true; return new(); }

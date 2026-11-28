@@ -1,42 +1,49 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <SolidColorBrush x:Key="Canvas" Color="#181A1E"/>
- <SolidColorBrush x:Key="RailBrush" Color="#202227"/>
- <SolidColorBrush x:Key="Surface" Color="#23262B"/>
- <SolidColorBrush x:Key="Line" Color="#383C43"/>
+ <SolidColorBrush x:Key="Canvas" Color="#15181E"/>
+ <SolidColorBrush x:Key="RailBrush" Color="#1B1F27"/>
+ <SolidColorBrush x:Key="Surface" Color="#20252E"/>
+ <SolidColorBrush x:Key="Line" Color="#363D49"/>
  <SolidColorBrush x:Key="Ink" Color="#F2F3F5"/>
  <SolidColorBrush x:Key="Muted" Color="#B3B8C1"/>
- <SolidColorBrush x:Key="Accent" Color="#C7E1F4"/>
- <SolidColorBrush x:Key="AccentInk" Color="#142B40"/>
- <SolidColorBrush x:Key="Hover" Color="#353B44"/>
+ <SolidColorBrush x:Key="Accent" Color="#9BB8FF"/>
+ <SolidColorBrush x:Key="AccentInk" Color="#101B35"/>
+ <SolidColorBrush x:Key="Hover" Color="#303A4C"/>
  <SolidColorBrush x:Key="Online" Color="#8DD4AD"/>
  <SolidColorBrush x:Key="Warning" Color="#F0C078"/>
  <SolidColorBrush x:Key="Disabled" Color="#858B95"/>
  <Style x:Key="PageHeading" TargetType="TextBlock">
-  <Setter Property="FontSize" Value="20"/>
+  <Setter Property="FontSize" Value="24"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="TextWrapping" Value="Wrap"/>
  </Style>
  <Style x:Key="SectionHeading" TargetType="TextBlock">
   <Setter Property="FontSize" Value="14"/>
+  <Setter Property="TextWrapping" Value="Wrap"/>
   <Setter Property="FontWeight" Value="SemiBold"/>
  </Style>
  <Style x:Key="BodyText" TargetType="TextBlock">
   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
   <Setter Property="TextWrapping" Value="Wrap"/>
  </Style>
+ <Style x:Key="FeedbackText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+  <Style.Triggers>
+   <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+  </Style.Triggers>
+ </Style>
  <Style x:Key="SectionSurface" TargetType="Border">
   <Setter Property="Background" Value="{DynamicResource Surface}"/>
   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
   <Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="CornerRadius" Value="8"/>
+  <Setter Property="CornerRadius" Value="10"/>
  </Style>
  <Style x:Key="SecondaryButton" TargetType="Button">
   <Setter Property="Background" Value="{DynamicResource Surface}"/>
   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
   <Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="Padding" Value="10,6"/>
+  <Setter Property="Padding" Value="14,8"/>
+  <Setter Property="MinHeight" Value="36"/>
   <Setter Property="FontWeight" Value="Normal"/>
   <Setter Property="HorizontalContentAlignment" Value="Center"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -44,7 +51,7 @@
   <Setter Property="Template">
    <Setter.Value>
     <ControlTemplate TargetType="Button">
-     <Border x:Name="Frame" CornerRadius="4" Padding="{TemplateBinding Padding}"
+     <Border x:Name="Frame" CornerRadius="7" Padding="{TemplateBinding Padding}"
       Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
       BorderThickness="{TemplateBinding BorderThickness}">
       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -66,6 +73,7 @@
  </Style>
  <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
   <Setter Property="Background" Value="{DynamicResource Accent}"/>
+  <Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
   <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
  </Style>
@@ -76,19 +84,22 @@
  </Style>
  <Style x:Key="NavItem" TargetType="RadioButton">
   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-  <Setter Property="Margin" Value="0,0,4,0"/>
-  <Setter Property="Padding" Value="12,7"/>
+  <Setter Property="Margin" Value="0,0,0,6"/>
+  <Setter Property="Padding" Value="10,9"/>
+  <Setter Property="MinHeight" Value="40"/>
+  <Setter Property="HorizontalContentAlignment" Value="Left"/>
   <Setter Property="Cursor" Value="Hand"/>
   <Setter Property="Template">
    <Setter.Value>
     <ControlTemplate TargetType="RadioButton">
      <Border x:Name="Frame" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
-      <ContentPresenter RecognizesAccessKey="True"/>
+      <ContentPresenter RecognizesAccessKey="True" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
       <Trigger Property="IsChecked" Value="True">
        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
+       <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Line}"/>
        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
        <Setter Property="FontWeight" Value="SemiBold"/>
       </Trigger>
