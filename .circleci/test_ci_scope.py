@@ -158,6 +158,22 @@ class ContinuationScopeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parameters("sha", branch, renew_manifests=True, **flags)
 
+    def test_website_deployment_is_opt_in_and_waits_for_publication_workflow(self):
+        from release_candidate import NoRelease, StaleMain
+        self.assertTrue(parameters("sha", "main", deploy_website=True)["run-website-deploy"])
+        self.assertNotIn("run-website-deploy", parameters("sha", "main"))
+        self.assertNotIn("run-website-deploy", parameters("sha", "feature", deploy_website=True))
+        self.assertNotIn("run-website-deploy", parameters("sha", "main", installer=True, deploy_website=True))
+        self.assertNotIn("run-website-deploy", parameters("sha", "main", candidate=True, deploy_website=True))
+        with patch("continue_validation.current_plan", side_effect=NoRelease("no changes")):
+            self.assertTrue(parameters("sha", "main", automatic=True, deploy_website=True)["run-website-deploy"])
+        with patch("continue_validation.current_plan", side_effect=StaleMain("superseded")):
+            self.assertNotIn("run-website-deploy", parameters("sha", "main", automatic=True, deploy_website=True))
+        with patch("continue_validation.select_promotion", return_value=("2.3.0", "a" * 64)):
+            self.assertTrue(parameters("sha", "main", promote_prerelease=True, deploy_website=True)["run-website-deploy"])
+        self.assertEqual(parameters("sha", "main", automatic=True, renew_manifests=True, deploy_website=True),
+                         {"run-manifest-renewal": True})
+
     def test_relay_deployment_requires_enabled_main_pipeline(self):
         self.assertTrue(parameters("sha", "main", deploy_relay=True)["run-relay-deploy"])
         self.assertNotIn("run-relay-deploy", parameters("sha", "main"))
@@ -192,7 +208,7 @@ class TriggerParameterContractTests(unittest.TestCase):
                       {"candidate": True, "publish": True},
                       {"candidate": True, "publish_release": True},
                       {"promote_prerelease": True, "automatic": True},
-                      {"deploy_relay": True}, {"automatic": True, "renew_manifests": True}):
+                      {"deploy_relay": True}, {"deploy_website": True}, {"automatic": True, "renew_manifests": True}):
             with self.subTest(flags=flags), patch(
                     "continue_validation.select_promotion", return_value=("2.1.0", "a" * 64)):
                 result = parameters("sha", "main", **flags)

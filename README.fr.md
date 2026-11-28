@@ -17,7 +17,7 @@
 
 ## Présentation
 
-Azar Remote relie un hôte sur navigateur à des invités sur Windows. L’hôte crée une session et partage une invitation à usage unique. Les invités peuvent uniquement demander les actions autorisées par l’hôte.
+Azar Remote est conçu pour [Azar sur le web (azarlive.com)](https://azarlive.com/). Il relie un hôte sur navigateur à des invités sur Windows. L’hôte crée une session et partage une invitation à usage unique. Les invités peuvent uniquement demander les actions autorisées par l’hôte.
 
 | Composant | Rôle | Téléchargement |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Les deux composants disposent de releases indépendantes. Les tags de l’extens
 
 1. Téléchargez `AzarRemote-Extension-<version>.zip` depuis une release de l’extension et extrayez-le dans un dossier dédié.
 2. Ouvrez la page des extensions, activez le mode développeur et chargez le dossier décompressé.
-3. Ouvrez l’extension depuis votre onglet Azar, créez une session et partagez l’invitation en privé. Gardez la page de session ouverte.
+3. Ouvrez [azarlive.com](https://azarlive.com/) dans votre navigateur, lancez l’extension, créez une session et partagez l’invitation en privé. Gardez la page de session ouverte.
 
 ### Invité — Windows
 

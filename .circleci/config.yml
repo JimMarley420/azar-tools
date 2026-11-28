@@ -47,4 +47,4 @@ workflows:
   setup-validation:
     jobs:
       - select-validation:
-          filters: pipeline.git.branch != "deploy/relay"
+          filters: pipeline.git.branch != "deploy/relay" and pipeline.git.branch != "gh-pages"

@@ -70,13 +70,36 @@ def date(release, fr):
     return value.strftime("%d/%m/%Y" if fr else "%Y-%m-%d")
 
 
-def download_card(kind, entry, fr):
+def download_package(kind, entry):
     version, release = entry
     number = ".".join(map(str, version))
     windows = kind == "windows"
     name = f"AzarRemote-{number}-Setup.exe" if windows else f"AzarRemote-Extension-{number}.zip"
     url, size = asset(release, name, 512 * 1024 * 1024 if windows else 16 * 1024 * 1024)
     checksum, _ = asset(release, name + ".sha256", 1024)
+    return number, url, size, checksum
+
+
+def hero_download(kind, package, fr):
+    number, url, _, _ = package
+    windows = kind == "windows"
+    if fr:
+        title = "Télécharger pour Windows" if windows else "Télécharger l’extension"
+        role = "Rejoindre une session" if windows else "Héberger une session"
+    else:
+        title = "Download for Windows" if windows else "Download extension"
+        role = "Join a session" if windows else "Host a session"
+    format_label = "EXE · x64" if windows else "ZIP"
+    css = "button primary" if windows else "button"
+    return (f'<a class="{css}" href="{escape(url, quote=True)}">'
+            f'<span>{title}</span><small>{role}</small>'
+            f'<small class="download-version">{number} · {format_label}</small></a>')
+
+
+def download_card(kind, entry, package, fr):
+    _, release = entry
+    number, url, size, checksum = package
+    windows = kind == "windows"
     title = ("Application Windows" if windows else "Extension navigateur") if fr else ("Windows application" if windows else "Browser extension")
     role = ("Invité" if windows else "Hôte") if fr else ("Guest" if windows else "Host")
     platform = "Windows 10 / 11 · x64 · EXE" if windows else "Manifest V3 · ZIP"
@@ -127,7 +150,9 @@ def render(source, output, releases):
         fr = lang == "fr"
         html = (source / relative).read_text(encoding="utf-8")
         for kind, entries in result.items():
-            html = substitute(html, kind.upper() + "_RELEASE", download_card(kind, entries[0], fr))
+            package = download_package(kind, entries[0])
+            html = substitute(html, kind.upper() + "_ACTION", hero_download(kind, package, fr))
+            html = substitute(html, kind.upper() + "_RELEASE", download_card(kind, entries[0], package, fr))
         rendered[relative] = substitute(html, "RELEASE_HISTORY", history(result, fr))
     shutil.copytree(source, output)
     for relative, html in rendered.items():

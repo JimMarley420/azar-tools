@@ -15,7 +15,7 @@ from release_plan import version
 
 def parameters(sha, branch, *, force=False, installer=False, candidate=False, publish=False,
                publish_release=False, promote_prerelease=False, automatic=False, deploy_relay=False,
-               renew_manifests=False):
+               renew_manifests=False, deploy_website=False):
     if renew_manifests:
         if branch != "main" or not automatic or any((force, installer, candidate, publish, publish_release, promote_prerelease)):
             raise ValueError("Manifest renewal requires enabled main publication without other trigger flags")
@@ -39,7 +39,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             print("No new Windows release inputs", file=sys.stderr)
         except StaleMain:
             print("Automatic publication skipped: a newer main revision is present.", file=sys.stderr)
-            extension_publish = deploy_relay = False
+            extension_publish = deploy_relay = deploy_website = False
         else:
             candidate = publish_release = True
     if publish and not candidate:
@@ -55,6 +55,7 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             "run-publisher": publish or publish_release,
             **({"run-extension-publisher": True} if extension_publish else {}),
             **({"run-relay-deploy": True} if deploy_relay and branch == "main" and not (installer or promote_prerelease) else {}),
+            **({"run-website-deploy": True} if deploy_website and branch == "main" and not installer and (not candidate or publish or publish_release) else {}),
             **({"preview-only": True} if publish else {}),
             **promotion}
 
@@ -85,7 +86,8 @@ def main():
     values = parameters(head, os.environ.get("CIRCLE_BRANCH", ""),
                         **{name: value == "true" for name, value in vars(args).items()},
                         automatic=os.environ.get("AZAR_RELEASES_ENABLED") == "true",
-                        deploy_relay=os.environ.get("AZAR_RELAY_DEPLOY_ENABLED") == "true")
+                        deploy_relay=os.environ.get("AZAR_RELAY_DEPLOY_ENABLED") == "true",
+                        deploy_website=os.environ.get("AZAR_WEBSITE_DEPLOY_ENABLED") == "true")
     print("Continuation parameters:", json.dumps(values, sort_keys=True), flush=True)
     continue_pipeline(values)
 

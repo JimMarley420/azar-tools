@@ -17,7 +17,7 @@
 
 ## About
 
-Azar Remote connects a browser host to Windows guests. The host creates a session and shares a single-use invitation. Guests can request only the actions that the host authorizes.
+Azar Remote is designed for [Azar on the web (azarlive.com)](https://azarlive.com/). It connects a browser host to Windows guests. The host creates a session and shares a single-use invitation. Guests can request only the actions that the host authorizes.
 
 | Component | Role | Download |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Both components have independent releases. Extension tags begin with `extension-
 
 1. Download `AzarRemote-Extension-<version>.zip` from an extension release and extract it into a dedicated folder.
 2. Open the browser’s extensions page, enable developer mode and load the unpacked folder.
-3. Open the extension on your Azar tab, create a session and share an invitation privately. Keep the session page open.
+3. Open [azarlive.com](https://azarlive.com/) in your browser, launch the extension, create a session and share an invitation privately. Keep the session page open.
 
 ### Guest — Windows
 

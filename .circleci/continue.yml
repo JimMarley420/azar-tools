@@ -24,6 +24,9 @@ parameters:
   renew-manifests:
     type: boolean
     default: false
+  run-website-deploy:
+    type: boolean
+    default: false
   run-manifest-renewal:
     type: boolean
     default: false
@@ -242,6 +245,14 @@ jobs:
       - checkout
       - run: python3 .circleci/extension_release.py
 
+  deploy-website:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/deploy_website.py
+
   renew-update-manifests:
     docker:
       - image: cimg/node:22
@@ -449,6 +460,16 @@ workflows:
           serial-group: << pipeline.project.slug >>/private-release
           requires:
             - approve-promotion-v<< pipeline.parameters.target-promotion-version >>
+      - deploy-website:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-website-deploy
+          context: azarremote-pages
+          serial-group: << pipeline.project.slug >>/private-release
+          requires:
+            - validate-applications
+            - validate-update-label
+            - publish-private-release
+            - publish-extension
+            - promote-private-release
 
   installer-preview:
     when: << pipeline.parameters.run-standalone-installer >>
