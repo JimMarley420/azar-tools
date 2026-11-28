@@ -103,6 +103,16 @@ class ContinuationScopeTests(unittest.TestCase):
         with patch("continue_validation.current_plan", side_effect=NoRelease("no changes")):
             self.assertFalse(parameters("sha", "main", automatic=True)["run-candidate"])
 
+    def test_superseded_automatic_pipeline_still_validates_but_does_not_publish(self):
+        from release_candidate import StaleMain
+        with patch("continue_validation.current_plan", side_effect=StaleMain("superseded")):
+            result = parameters("sha", "main", automatic=True, deploy_relay=True)
+        self.assertTrue(all(result["scope-" + lane] for lane in ALL))
+        self.assertFalse(result["run-candidate"])
+        self.assertFalse(result["run-publisher"])
+        self.assertNotIn("run-extension-publisher", result)
+        self.assertNotIn("run-relay-deploy", result)
+
     def test_extension_publication_does_not_require_windows_candidate(self):
         from release_candidate import NoRelease
         with patch("continue_validation.current_plan", side_effect=NoRelease("no Windows inputs")):

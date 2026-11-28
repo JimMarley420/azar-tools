@@ -9,7 +9,7 @@ from urllib.request import Request, build_opener
 
 from check_pr import NoRedirect
 from ci_scope import ALL, select
-from release_candidate import current_plan, NoRelease, select_promotion, HEX
+from release_candidate import current_plan, NoRelease, StaleMain, select_promotion, HEX
 from release_plan import version
 
 
@@ -32,6 +32,9 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
             current_plan()
         except NoRelease:
             print("No new Windows release inputs", file=sys.stderr)
+        except StaleMain:
+            print("Automatic publication skipped: a newer main revision is present.", file=sys.stderr)
+            extension_publish = deploy_relay = False
         else:
             candidate = publish_release = True
     if publish and not candidate:

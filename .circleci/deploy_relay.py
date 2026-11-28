@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from release_candidate import exact_main
+from release_candidate import StaleMain, exact_main
 from check_pr import REPO
 
 REF = "refs/heads/deploy/relay"
@@ -61,5 +61,7 @@ def promote():
 if __name__ == "__main__":
     try:
         promote()
+    except StaleMain:
+        print("Relay deployment skipped: a newer main revision is present.")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error))

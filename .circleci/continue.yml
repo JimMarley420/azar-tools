@@ -261,7 +261,14 @@ jobs:
                   $ErrorActionPreference = 'Stop'
                   $Plan = Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json
                   $Head = (git rev-parse HEAD).Trim()
-                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head -or $Plan.release -ne $true -or $Plan.version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or $Plan.tag -cne ('v' + $Plan.version)) { throw 'Invalid release candidate plan' }
+                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head) { throw 'Invalid release candidate checkout' }
+                  if ($Plan.superseded -is [bool] -and $Plan.superseded) {
+                    Write-Host 'Installer build skipped: a newer main revision is present.'
+                    circleci-agent step halt
+                    if ($LASTEXITCODE -ne 0) { throw 'Unable to halt superseded build' }
+                    exit 0
+                  }
+                  if ($Plan.release -ne $true -or $Plan.version -cnotmatch '^([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z' -or $Plan.tag -cne ('v' + $Plan.version)) { throw 'Invalid release candidate plan' }
                   if (@($Plan.version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Invalid Windows version component' }
       - run:
           name: Install pinned .NET SDK

@@ -12,7 +12,7 @@ import zipfile
 
 from check_pr import github, pages
 from policy import validate_title
-from release_candidate import (EXTENSION_TAG, exact_main, file_digest, git, manifest_asset,
+from release_candidate import (EXTENSION_TAG, StaleMain, exact_main, file_digest, git, manifest_asset,
                                open_asset, reconciled_releases, require_private_repo,
                                release_identity, upload_release, verify_remote_asset, windows_releases)
 from release_plan import exact_merged_pr
@@ -223,5 +223,7 @@ def publish():
 if __name__ == "__main__":
     try:
         publish()
+    except StaleMain:
+        print("Extension publication skipped: a newer main revision is present.")
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         raise SystemExit(str(error))

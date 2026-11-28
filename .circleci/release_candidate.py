@@ -175,7 +175,12 @@ def current_plan():
 
 
 def plan():
-    data = current_plan()
+    try:
+        data = current_plan()
+    except StaleMain:
+        # Downstream jobs share this explicit no-candidate workspace receipt.
+        data = {"sha": os.environ["CIRCLE_SHA1"], "superseded": True}
+        print("Release planning skipped: a newer main revision is present.", file=sys.stderr)
     ROOT.mkdir(exist_ok=False)
     (ROOT / "release-plan.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -249,8 +254,9 @@ def request(url, method="GET", payload=None, asset=None):
 
 
 def verify_bundle(publish=False):
+    expected = current_plan()
     data = read_json(ROOT / "release-plan.json")
-    if data != current_plan():
+    if data != expected:
         raise ValueError("Release plan changed; rebuild from current main")
     assets = validated_assets(ROOT, data, os.environ.get("CIRCLE_WORKFLOW_ID"), publish=publish)
     return data, assets
@@ -593,9 +599,8 @@ def upload_release(data, assets, notes, *, extension=False):
     print("Private release published:", tag, data["channel"])
 
 
-if __name__ == "__main__":
+def run_command(command):
     try:
-        command = sys.argv[1:]
         if command == ["plan"]:
             plan()
         elif command == ["verify"]:
@@ -609,5 +614,16 @@ if __name__ == "__main__":
             promote_release(os.environ.get("PROMOTE_VERSION", ""), os.environ.get("APPROVED_SHA256", ""))
         else:
             raise ValueError("Expected plan, verify, publish, publish-prerelease or promote")
+    except StaleMain:
+        # Promotion is an explicit approval of a frozen artifact; never report
+        # that it succeeded when its approval conditions could not be checked.
+        if command not in (["verify"], ["publish"], ["publish-prerelease"]):
+            raise
+        print("Release " + command[0] + " skipped: a newer main revision is present.", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        run_command(sys.argv[1:])
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error))
