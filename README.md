@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <a href="docs/development.md#local-setup">Local setup</a> ·
+  <strong><a href="https://github.com/JimMarley420/azar-tools/releases">Downloads</a></strong> ·
   <a href="docs/development.md">Development</a> ·
   <a href="https://github.com/JimMarley420/azar-tools/issues">Issues and suggestions</a>
 </p>
 
 ## About
 
-Azar Remote pairs a Chromium extension with a Windows application. The host creates a session in the browser and invites guests, who can request selected actions from their desktop.
+Azar Remote pairs a browser extension with a Windows application. The host creates a session in the browser and invites guests, who can request selected actions from their desktop.
 
 The host chooses what each guest can do and can pause control or revoke access at any time.
 
@@ -29,11 +29,17 @@ The host chooses what each guest can do and can pause control or revoke access a
 - Local audio output selection and a local OBS status marker.
 - Compact Windows mode, with English and French interfaces.
 
-The v2 clients do not collect partner IP addresses or location, read third-party chat or transmit media streams.
+Azar Remote's clients do not collect partner IP addresses or location, read third-party chat or transmit media streams.
 
-## Availability
+## Installation
 
-Azar Remote v2 is in private development. No public installer or browser-store release is available. The development relay runs locally; see [local setup](docs/development.md#local-setup) for testing the extension and Windows application together.
+Download the packages from [GitHub Releases](https://github.com/JimMarley420/azar-tools/releases).
+
+- **Host:** extract the browser extension ZIP into a dedicated directory and load that directory as an unpacked extension from the browser's extensions page.
+- **Guest:** download the Windows installer and complete the setup wizard.
+
+The host creates a session from their Azar tab and shares an invitation code with the guest. The guest can use only the controls granted by the host.
+
 
 ## Documentation
 

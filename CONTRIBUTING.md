@@ -1,7 +1,5 @@
 # Contributing
 
-The repository is private during v2 development. Contributions are limited to authorized collaborators.
-
 ## Changes
 
 Start from current `main` and use a dedicated branch. Keep each pull request focused on one behavior or bug. Describe the affected components, the expected behavior and the actual verification. Use the [development guide](docs/development.md) for test commands. Include a regression test when changing protocol, authorization or update verification behavior. Do not weaken tests to pass CI.

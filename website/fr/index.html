@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Ouvrez une session dans Chromium. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.">
+  <meta name="description" content="Ouvrez une session depuis l’extension de navigateur. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.">
   <meta name="robots" content="noindex">
   <title>Azar Remote</title>
   <link rel="alternate" hreflang="en" href="../index.html">
@@ -30,9 +30,9 @@
     <section class="hero wrap" aria-labelledby="intro">
       <div>
         <h1 id="intro">Partagez les commandes de votre session Azar.</h1>
-        <p class="lede">Ouvrez une session dans Chromium. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.</p>
+        <p class="lede">Ouvrez une session depuis l’extension de navigateur. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md#local-setup">Guide de configuration locale</a>
+          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases">Téléchargements</a>
           <a class="button" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
         </div>
       </div>
@@ -40,9 +40,9 @@
         <h2 id="diagram-title">Comment les deux clients se connectent</h2>
         <div class="endpoint">
           <span class="device browser" aria-hidden="true"></span>
-          <div><small>Hôte</small><strong>Extension Chromium</strong></div>
+          <div><small>Hôte</small><strong>Extension de navigateur</strong></div>
         </div>
-        <div class="connection"><span>Relais local</span></div>
+        <div class="connection"><span>Relais de session</span></div>
         <div class="endpoint">
           <span class="device desktop" aria-hidden="true"></span>
           <div><small>Invité</small><strong>Application Windows</strong></div>
@@ -50,13 +50,6 @@
         <figcaption>Le relais transmet les commandes entre les deux clients.</figcaption>
       </figure>
     </section>
-
-    <aside class="availability">
-      <div class="wrap">
-        <strong>Développement privé</strong>
-        <p>Aucun téléchargement public pour le moment. Le relais de développement fonctionne en local.</p>
-      </div>
-    </aside>
 
     <section class="section wrap" id="how">
       <h2>Fonctionnement</h2>
@@ -73,7 +66,7 @@
           <h2>À vous de fixer les permissions.</h2>
           <p>Les invités rejoignent la session sans aucune autorisation. Après une brève coupure, la reconnexion reprend la session sans rejouer les commandes manquées.</p>
           <h3>Confidentialité</h3>
-          <p>Azar Remote v2 ne lit pas le chat Azar, ne collecte ni les adresses IP ni la localisation de vos interlocuteurs et ne relaie aucun flux de la caméra ou du micro.</p>
+          <p>Azar Remote ne lit pas le chat Azar, ne collecte ni les adresses IP ni la localisation de vos interlocuteurs et ne relaie aucun flux de la caméra ou du micro.</p>
         </div>
         <div class="features">
           <h3>Fonctions optionnelles</h3>
