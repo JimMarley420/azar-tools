@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from build_website import SOURCE, REPO, channels, render
+from check_website import Page, PAGES, WIKI, check_reference
 
 
 def release(tag, *, draft=False, preview=False, notes="## Changes\n- Fixed a bug"):
@@ -19,6 +20,18 @@ def release(tag, *, draft=False, preview=False, notes="## Changes\n- Fixed a bug
 
 
 class WebsiteTests(unittest.TestCase):
+    def test_documentation_links_point_to_wiki(self):
+        pages = {path: Page(path) for path in PAGES.values()}
+        for language, target in (("en", WIKI), ("fr", WIKI + "/Accueil")):
+            page = pages[PAGES[language]]
+            self.assertIn(("a", target), page.references)
+            check_reference(page, "a", target, pages)
+            for invalid in (WIKI + "/Unknown", WIKI + "?redirect=elsewhere",
+                            REPO + "/blob/main/docs/development.md",
+                            "https://example.com/wiki"):
+                with self.subTest(language=language, reference=invalid), self.assertRaises(ValueError):
+                    check_reference(page, "a", invalid, pages)
+
     def test_independent_numeric_stable_versions(self):
         entries = [release("v2.9.0"), release("v2.10.0"), release("v99.0.0", preview=True),
                    release("extension-v1.9.0"), release("extension-v1.10.0"), release("extension-v9.0.0", draft=True)]
