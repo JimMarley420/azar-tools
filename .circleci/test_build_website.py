@@ -40,8 +40,8 @@ class WebsiteTests(unittest.TestCase):
                 html = (output / relative).read_text(encoding="utf-8")
                 self.assertIn("Version 2.3.0", html)
                 self.assertIn("Version 1.16.0", html)
-                for release in entries:
-                    for asset in release["assets"]:
+                for entry in entries:
+                    for asset in entry["assets"]:
                         self.assertIn(asset["browser_download_url"], html)
                 self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
                 self.assertNotIn("<script>alert(1)</script>", html)
