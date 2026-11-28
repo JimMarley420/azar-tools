@@ -96,7 +96,7 @@ function mockApis(t, overrides={}) {
   const workflow={id:wid,name:"validation",pipeline_id:pid,project_slug:"gh/JimMarley420/azar-tools",status:"success",...overrides.workflow};
   const pipeline={id:pid,project_slug:workflow.project_slug,vcs:{
     origin_repository_url:"https://github.com/JimMarley420/azar-tools",target_repository_url:"https://github.com/JimMarley420/azar-tools",revision:sha,branch:"fix/test",...overrides.vcs
-  }};
+  },...overrides.pipeline};
   const job={id:jid,name:"validate-update-label",type:"build",project_slug:workflow.project_slug,status:"success",dependencies:[],...overrides.job};
   t.mock.method(globalThis,"fetch",async (url,options)=>{
     calls.push({url,options});
@@ -226,4 +226,62 @@ test("a later label change waits for completed rerun and uses its fresh job ID",
   await q.run();
   assert.deepEqual(calls,[[wid,{jobs:[jid],enable_ssh:false,sparse_tree:true}],[newWid,{jobs:[secondJob],enable_ssh:false,sparse_tree:true}]]);
   assert.equal(q.state().dirty,false);
+});
+
+
+// GitHub App API response shape observed on a real validation pipeline.
+function githubAppPipeline() {
+  return {vcs:null,trigger_parameters:{
+    circleci:{trigger_type:"github_app",event_type:"pull_request"},
+    github_app:{repo_full_name:repo.full_name,repo_url:"https://github.com/"+repo.full_name,
+      branch:pr.head.ref,commit_sha:sha,pull_request_head_sha:sha},
+    git:{repo_url:"https://github.com/"+repo.full_name,branch:pr.head.ref,
+      ref:"refs/heads/"+pr.head.ref,checkout_sha:sha}
+  }};
+}
+
+test("GitHub App pipeline with null vcs reruns exactly the failed policy job", async t=>{
+  const calls=mockApis(t,{pipeline:githubAppPipeline(),workflow:{status:"failed"},job:{status:"failed"}});
+  const q=queue();
+  await q.enqueue(delivery);
+  await q.run();
+  const posts=calls.filter(x=>x.options.method==="POST");
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].url,"https://circleci.com/api/v2/workflow/"+wid+"/rerun");
+  assert.deepEqual(JSON.parse(posts[0].options.body),{jobs:[jid],enable_ssh:false,sparse_tree:true});
+  assert.equal(q.state().inFlight,newWid);
+});
+
+test("GitHub App rejects incomplete or conflicting checkout evidence", async t=>{
+  const mutations=[
+    p=>delete p.trigger_parameters,
+    p=>delete p.trigger_parameters.git,
+    p=>delete p.trigger_parameters.git.checkout_sha,
+    p=>p.trigger_parameters.git.checkout_sha="b".repeat(40),
+    p=>p.trigger_parameters.github_app.pull_request_head_sha="b".repeat(40),
+    p=>p.trigger_parameters.github_app.commit_sha="b".repeat(40),
+    p=>p.trigger_parameters.github_app.repo_full_name="other/repo",
+    p=>p.trigger_parameters.github_app.repo_url="https://github.com/other/repo",
+    p=>p.trigger_parameters.git.repo_url="https://github.com/other/repo",
+    p=>p.trigger_parameters.github_app.branch="other-branch",
+    p=>p.trigger_parameters.git.branch="other-branch",
+    p=>p.trigger_parameters.git.ref="refs/tags/"+pr.head.ref,
+    p=>p.trigger_parameters.circleci.trigger_type="api",
+    p=>p.trigger_parameters.circleci.event_type="push",
+    p=>p.vcs={revision:"b".repeat(40)}
+  ];
+  for(const mutate of mutations) {
+    const pipeline=githubAppPipeline();
+    mutate(pipeline);
+    const calls=mockApis(t,{pipeline});
+    await assert.rejects(policyCandidate(policyEnv,pr,sha),/does not match/);
+    assert.equal(calls.filter(x=>x.options.method==="POST").length,0);
+    t.mock.restoreAll();
+  }
+});
+
+test("reject other CircleCI project even when checkout metadata matches", async t=>{
+  const calls=mockApis(t,{workflow:{project_slug:"gh/other/repo"},pipeline:githubAppPipeline()});
+  await assert.rejects(policyCandidate(policyEnv,pr,sha),/Unexpected workflow/);
+  assert.equal(calls.filter(x=>x.options.method==="POST").length,0);
 });
