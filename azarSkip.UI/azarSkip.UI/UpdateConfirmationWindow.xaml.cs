@@ -1,0 +1,49 @@
+using System.Diagnostics;
+using System.Windows;
+using azarSkip.UI.Core;
+
+namespace azarSkip.UI;
+
+public partial class UpdateConfirmationWindow : Window
+{
+    private readonly string _releaseUrl;
+    private readonly string _language;
+
+    public UpdateConfirmationWindow(Window owner, string language, string installed, AuthenticatedUpdates.VerifiedUpdate available)
+    {
+        InitializeComponent();
+        Owner = owner;
+        _language = language;
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(language));
+        Title = L("updates");
+        foreach (var key in new[] { "Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled" })
+            Resources[key] = owner.FindResource(key);
+        foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
+        InstalledText.Text = installed;
+        AvailableText.Text = available.Version.ToString();
+        var channel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");
+        var policy = L(available.Policy switch
+        {
+            "required" => "updateRequired",
+            "recommended" => "updateRecommended",
+            _ => "updateOptional"
+        });
+        PolicyText.Text = channel + " · " + policy;
+        PolicyText.Foreground = (System.Windows.Media.Brush)FindResource(
+            available.Channel == "preview" || available.Policy != "optional" ? "Warning" : "Muted");
+        MinimumText.Text = string.Format(L("updateMinimum"), available.MinimumSupportedVersion);
+        MinimumText.Visibility = available.MinimumSupportedVersion == "0.0.0" ? Visibility.Collapsed : Visibility.Visible;
+        _releaseUrl = "https://github.com/JimMarley420/azar-tools/releases/tag/v" + available.Version;
+        Loaded += (_, _) => LaterButton.Focus();
+    }
+
+    private string L(string key) => SessionLanguage.Text(_language, key);
+
+    private void ReleaseNotes_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(_releaseUrl) { UseShellExecute = true }); }
+        catch (Exception) { NotesFeedback.Text = L("browserError"); }
+    }
+
+    private void Install_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+}

@@ -33,6 +33,9 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private SessionPreferences _preferences = new();
     private bool _compact;
     private CancellationTokenSource? _updateCancellation;
+    private CancellationTokenSource? _startupUpdateCancellation;
+    private string? _startupAvailableVersion;
+    private bool _startupUpdateChecked;
     private string? _updatePublicKey;
     private string? _previewVersion;
     private double _normalWidth = 880;
@@ -68,6 +71,11 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             ArrangeWorkspace();
             Render(_client?.State ?? new("idle"));
             InvitationBox.Focus();
+            if (!_startupUpdateChecked)
+            {
+                _startupUpdateChecked = true;
+                _ = CheckStartupUpdateAsync();
+            }
         };
     }
 
@@ -83,6 +91,9 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             UpdateFeedback.Text = L("updateNotConfigured");
         VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
         AboutVersion.Text = VersionText.Text;
+        StartupUpdateButton.Content = L("updateNotice");
+        if (_startupAvailableVersion is not null)
+            StartupUpdateButton.ToolTip = string.Format(L("updateAvailable"), _startupAvailableVersion);
         CompactButton.Content = L(_compact ? "expand" : "compact");
         LanguageBox.SelectedIndex = SessionLanguage.Normalize(_preferences.Language) == "en" ? 1 : 0;
         _languageReady = true;
@@ -137,6 +148,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        _startupUpdateCancellation?.Cancel();
         SystemParameters.StaticPropertyChanged -= SystemSettingsChanged;
         base.OnClosed(e);
     }
@@ -235,39 +247,86 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             PreviewUpdatesCheck.IsChecked = false;
     }
 
+    private AuthenticatedUpdates CreateUpdates(string channel)
+    {
+        var policyStore = new UpdatePolicyStore(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
+            (bytes, name) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser),
+            (bytes, name) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser));
+        return new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, policyStore, channel);
+    }
+
+    private async Task CheckStartupUpdateAsync()
+    {
+        if (!UpdatesConfigured || _closing || _startupUpdateCancellation is not null) return;
+        using var cancellation = new CancellationTokenSource();
+        _startupUpdateCancellation = cancellation;
+        Render(_client?.State ?? new("idle"));
+        try
+        {
+            using var updates = CreateUpdates("stable");
+            var available = await updates.CheckAsync(cancellation.Token);
+            if (!cancellation.IsCancellationRequested && !_closing)
+                _startupAvailableVersion = available?.Version.ToString();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Trace.TraceInformation("Startup update check unavailable: {0}", ex.GetType().Name);
+        }
+        finally
+        {
+            _startupUpdateCancellation = null;
+            if (IsLoaded && !_closing) Render(_client?.State ?? new("idle"));
+        }
+    }
+
+    private void StartupUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage("about");
+        CheckUpdate_Click(sender, e);
+    }
+
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (!UpdatesConfigured || _updateCancellation is not null || _run is not null || _closing) return;
+        if (!UpdatesConfigured || _startupUpdateCancellation is not null || _updateCancellation is not null || _run is not null || _closing) return;
         using var cancellation = new CancellationTokenSource();
         _updateCancellation = cancellation;
         Render(_client?.State ?? new("idle"));
         try
         {
             UpdateFeedback.Text = L("updateChecking");
-            var policyStore = new UpdatePolicyStore(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
-                (bytes, channel) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser),
-                (bytes, channel) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser));
-            using var updates = new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, policyStore,
-                PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
+            using var updates = CreateUpdates(PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
             var available = await updates.CheckAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            if (available is null) { UpdateFeedback.Text = L("updateCurrent"); return; }
+            if (available is null)
+            {
+                if (PreviewUpdatesCheck.IsChecked != true) _startupAvailableVersion = null;
+                UpdateFeedback.Text = L("updateCurrent");
+                return;
+            }
+            if (available.Channel == "stable") _startupAvailableVersion = available.Version.ToString();
             UpdateFeedback.Text = string.Format(L("updateAvailable"), available.Version);
-            var channelLabel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");
-            if (System.Windows.MessageBox.Show(this,
-                    string.Format(L("updateInstallConfirm"), available.Version, channelLabel),
-                    L("updates"), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No)
-                    != MessageBoxResult.Yes) return;
+            var dialog = new UpdateConfirmationWindow(this, _preferences.Language, _previewVersion!, available);
+            if (dialog.ShowDialog() != true) return;
+            ShowPage("about");
             cancellation.Token.ThrowIfCancellationRequested();
             UpdateFeedback.Text = L("updateDownloading");
+            UpdateProgress.Value = 0;
+            UpdateProgress.Visibility = Visibility.Visible;
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "AzarRemote", "Updates", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             var destination = Path.Combine(directory, available.FileName);
             try
             {
-                await updates.DownloadAsync(available, destination, cancellation.Token);
+                var progress = new Progress<int>(percent =>
+                {
+                    if (_updateCancellation != cancellation) return;
+                    UpdateProgress.Value = percent;
+                    UpdateFeedback.Text = string.Format(L("updateProgress"), percent);
+                });
+                await updates.DownloadAsync(available, destination, cancellation.Token, progress);
                 cancellation.Token.ThrowIfCancellationRequested();
                 using var installer = Process.Start(new ProcessStartInfo(destination)
                 {
@@ -300,6 +359,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         finally
         {
             _updateCancellation = null;
+            UpdateProgress.Visibility = Visibility.Collapsed;
             if (IsLoaded) Render(_client?.State ?? new("idle"));
         }
     }
@@ -455,6 +515,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     protected override async void OnClosing(CancelEventArgs e)
     {
+        _startupUpdateCancellation?.Cancel();
         if (_updateCancellation is not null)
         {
             _updateCancellation.Cancel();
@@ -474,7 +535,10 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     {
         var idle = state.Status == "idle";
         JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing && _updateCancellation is null;
-        CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null;
+        CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null && _startupUpdateCancellation is null;
+        StartupUpdateButton.Visibility = CheckUpdateButton.IsEnabled && _startupAvailableVersion is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_startupAvailableVersion is not null)
+            StartupUpdateButton.ToolTip = string.Format(L("updateAvailable"), _startupAvailableVersion);
         PreviewUpdatesCheck.IsEnabled = CheckUpdateButton.IsEnabled;
         CancelUpdateButton.Visibility = _updateCancellation is null ? Visibility.Collapsed : Visibility.Visible;
         EndpointBox.IsEnabled = idle && !_closing;

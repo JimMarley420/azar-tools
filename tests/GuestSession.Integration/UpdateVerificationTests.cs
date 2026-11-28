@@ -20,6 +20,12 @@ internal static class UpdateVerificationTests
         }
     }
 
+    private sealed class ProgressRecorder : IProgress<int>
+    {
+        public List<int> Values { get; } = [];
+        public void Report(int value) => Values.Add(value);
+    }
+
     private static async Task Reject(Func<Task> action)
     {
         try { await action(); }
@@ -120,14 +126,18 @@ internal static class UpdateVerificationTests
         var destination = Path.Combine(root, update.FileName);
         try
         {
-            await updates.DownloadAsync(update, destination);
+            var progress = new ProgressRecorder();
+            await updates.DownloadAsync(update, destination, progress: progress);
+            Check(progress.Values.SequenceEqual(new[] { 0, 99, 100 }), "Progress must finish only after verified output");
             Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Wrong verified output");
             Check(requested == downloads + "v2.0.2/" + update.FileName, "Wrong installer URL");
             await Reject(() => updates.DownloadAsync(update, destination));
             Check(File.ReadAllBytes(destination).SequenceEqual(installer), "Existing file overwritten");
             File.Delete(destination);
             body = [9, 2, 3, 4, 5];
-            await Reject(() => updates.DownloadAsync(update, destination));
+            var rejectedProgress = new ProgressRecorder();
+            await Reject(() => updates.DownloadAsync(update, destination, progress: rejectedProgress));
+            Check(!rejectedProgress.Values.Contains(100), "Unverified download reported completion");
             body = [1, 2];
             await Reject(() => updates.DownloadAsync(update, destination));
             body = [1, 2, 3, 4, 5, 6];
