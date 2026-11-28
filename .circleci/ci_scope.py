@@ -4,7 +4,8 @@ from check_pr import github, pages, matching_prs, changed_paths
 
 APPLICATION = frozenset({"extension", "server", "windows"})
 ALL = APPLICATION | {"website"}
-WEBSITE_INPUTS = {".circleci/check_website.py", "docs/development.md",
+WEBSITE_TOOLS = {".circleci/check_website.py", ".circleci/build_website.py", ".circleci/test_build_website.py"}
+WEBSITE_INPUTS = WEBSITE_TOOLS | {"docs/development.md", "CONTRIBUTING.md", "SECURITY.md",
                   "server/v2/README.md", "extension/icons/icon128.png"}
 DOCUMENTATION = {
     "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE.txt",
@@ -20,7 +21,7 @@ def lanes(paths):
     for path in paths:
         if path.startswith("website/") or path in WEBSITE_INPUTS:
             selected.add("website")
-        if path.startswith("website/") or path == ".circleci/check_website.py":
+        if path.startswith("website/") or path in WEBSITE_TOOLS:
             continue
         if (path in DOCUMENTATION or path in GOVERNANCE or path in RELEASE_TOOLS
                 or path.startswith((".github/ISSUE_TEMPLATE/", "tools/auto-labeler/"))

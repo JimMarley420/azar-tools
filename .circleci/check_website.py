@@ -9,6 +9,7 @@ SITE = ROOT / "website"
 PAGES = {"en": SITE / "index.html", "fr": SITE / "fr/index.html"}
 REPOSITORY = "https://github.com/JimMarley420/azar-tools"
 REPO_BLOB = REPOSITORY + "/blob/main/"
+PUBLIC_SITE = "https://jimmarley420.github.io/azar-tools/"
 
 
 class Page(HTMLParser):
@@ -42,7 +43,9 @@ def check_reference(page, tag, reference, pages):
         raise ValueError("empty link or asset reference")
     url = urlsplit(reference)
     fragment = unquote(url.fragment)
-    if reference in (REPOSITORY, REPOSITORY + "/releases") and tag == "a":
+    if tag == "link" and reference in (PUBLIC_SITE, PUBLIC_SITE + "fr/"):
+        return
+    if reference in (REPOSITORY, REPOSITORY + "/releases", REPOSITORY + "/releases/latest") and tag == "a":
         return
     if reference.startswith(REPO_BLOB) and tag == "a":
         path = (ROOT / unquote(url.path.split("/blob/main/", 1)[1])).resolve()
@@ -81,7 +84,7 @@ def main():
             except ValueError as error:
                 raise ValueError(f"{path.relative_to(ROOT)}: {error}") from error
     if (SITE / "assets/logo.png").read_bytes() != (ROOT / "extension/icons/icon128.png").read_bytes():
-        raise ValueError("Website logo differs from the Chromium product icon.")
+        raise ValueError("Website logo differs from the extension product icon.")
     print("Validated both landing pages, navigation links and the product logo.")
 
 

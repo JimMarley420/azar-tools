@@ -85,7 +85,14 @@ python3 -m http.server 8000 --directory website
 python3 .circleci/check_website.py
 ```
 
-Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
+Build the distributable website with current published release data (requires the read-only GitHub metadata token in the environment):
+
+```sh
+python3 .circleci/build_website.py --output dist/website
+python3 -m http.server 8000 --directory dist/website
+```
+
+The build selects stable Windows and extension releases independently, embeds versioned download and checksum links, and renders escaped release notes. The source pages link to GitHub when served without the build. The generated output includes canonical URLs, language alternatives, a sitemap and robots.txt. Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
 
 ## Validation
 
