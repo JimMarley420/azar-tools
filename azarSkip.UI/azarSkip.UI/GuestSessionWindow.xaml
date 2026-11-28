@@ -208,8 +208,12 @@
        <TextBlock Text="{DynamicResource L_updates}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
        <Border Style="{StaticResource SectionSurface}" Padding="16">
         <StackPanel>
-         <CheckBox x:Name="PreviewUpdatesCheck" Content="{DynamicResource L_previewUpdates}" Margin="0,0,0,14" HorizontalAlignment="Left"/>
+         <WrapPanel Margin="0,0,0,14" VerticalAlignment="Center">
+          <CheckBox x:Name="PreviewUpdatesCheck" Content="{DynamicResource L_previewUpdates}" Checked="PreviewUpdates_Checked" VerticalAlignment="Center"/>
+          <TextBlock Text="{DynamicResource L_previewNotRecommended}" Foreground="{DynamicResource Warning}" FontSize="12" Margin="8,4,0,4" VerticalAlignment="Center"/>
+         </WrapPanel>
          <Button x:Name="CheckUpdateButton" Content="{DynamicResource L_checkUpdate}" Style="{StaticResource PrimaryButton}" Click="CheckUpdate_Click" HorizontalAlignment="Left"/>
+         <Button Content="{DynamicResource L_openReleases}" Style="{StaticResource SecondaryButton}" Click="OpenReleases_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
          <Button x:Name="CancelUpdateButton" Content="{DynamicResource L_cancel}" Style="{StaticResource QuietButton}" Click="CancelUpdate_Click" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,6,0,0"/>
          <TextBlock x:Name="UpdateFeedback" Style="{StaticResource FeedbackText}" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,0"/>
         </StackPanel>

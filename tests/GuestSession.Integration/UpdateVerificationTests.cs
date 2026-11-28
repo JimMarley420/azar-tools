@@ -97,6 +97,22 @@ internal static class UpdateVerificationTests
             tag = "v2.0.2";
             prerelease = true;
         }
+        using (var inclusive = new AuthenticatedUpdates(publicKey, "2.0.1",
+            new Handler(request => {
+                if (request.RequestUri!.Host == "api.github.com") return Listing();
+                Check(request.RequestUri.AbsolutePath.EndsWith("/stable.json"), "Inclusive lookup must use the stable manifest for a stable release");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
+            }), () => now, "preview"))
+        {
+            prerelease = false;
+            metadata = Envelope(channel: "stable");
+            var stableUpdate = await inclusive.CheckAsync();
+            Check(stableUpdate?.Channel == "stable" && stableUpdate.Version.ToString() == "2.0.2",
+                "Including test releases must still offer a newer stable release");
+            metadata = Envelope(channel: "preview");
+            await Reject(async () => { _ = await inclusive.CheckAsync(); });
+            prerelease = true;
+        }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
         Check(requested == downloads + "v2.0.2/preview.json" && update.FileName == "AzarRemote-2.0.2-Setup.exe", "Wrong endpoint or filename");
         var root = Path.Combine(Path.GetTempPath(), "azar-update-tests-" + Guid.NewGuid().ToString("N"));
