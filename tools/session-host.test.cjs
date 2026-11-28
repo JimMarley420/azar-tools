@@ -199,37 +199,34 @@ test('pause blocks immediately during an invitation request and failed resume re
   assert.equal($('status').textContent, 'Hors ligne');
 });
 
-test('onboarding is shown once, can be reopened and never persists session data', async () => {
-  const stored = {};
-  const writes = [];
-  const context = {
-    location: { search: '?tab=7' },
-    window: { addEventListener() {} },
-    chrome: {
-      tabs: { async get() { return { url: 'https://azarlive.com/' }; } },
-      storage: { local: {
-        async get(key) { return { [key]: stored[key] }; },
-        async set(values) { writes.push(JSON.parse(JSON.stringify(values))); Object.assign(stored, values); },
-      } },
-    },
-  };
-  let $ = load('session-host', context);
-  await tick();
-  assert.equal($('guide').hidden, false);
-  await $('dismiss-guide').onclick();
-  assert.equal($('guide').hidden, true);
-  $ = load('session-host', context);
-  await tick();
-  assert.equal($('guide').hidden, true);
-  await $('show-guide').onclick();
-  assert.equal($('guide').hidden, false);
-  $ = load('session-host', context);
-  await tick();
-  assert.equal($('guide').hidden, false);
-  assert.deepEqual(writes, [{ v2GuideDismissed: true }, { v2GuideDismissed: false }]);
+test('host opens directly to connection controls without reading or writing guide preferences', async () => {
+  const html = fs.readFileSync(path.join(extension, 'session-host.html'), 'utf8');
+  assert.doesNotMatch(html, /id="(?:guide|dismiss-guide|show-guide|guide-feedback)"/);
+  for (const dismissed of [undefined, false, true]) {
+    const reads = [], writes = [];
+    const $ = load('session-host', {
+      location: { search: '?tab=7' },
+      window: { addEventListener() {} },
+      chrome: {
+        tabs: { async get() { return { url: 'https://azarlive.com/' }; } },
+        storage: { local: {
+          async get(key) {
+            reads.push(key);
+            return { v2GuideDismissed: dismissed };
+          },
+          async set(values) { writes.push(values); },
+        } },
+      },
+    });
+    await tick();
+    assert.equal($('create').disabled, false);
+    assert.equal($('status').textContent, 'Hors ligne');
+    assert.ok(!reads.includes('v2GuideDismissed'));
+    assert.deepEqual(writes, []);
+  }
 });
 
-test('onboarding remains usable when preference storage fails', async () => {
+test('connection controls remain available when preference storage fails', async () => {
   const $ = load('session-host', {
     location: { search: '?tab=7' },
     window: { addEventListener() {} },
@@ -242,15 +239,10 @@ test('onboarding remains usable when preference storage fails', async () => {
     },
   });
   await tick();
-  assert.equal($('guide').hidden, false);
   assert.equal($('create').disabled, false);
-  await $('dismiss-guide').onclick();
-  assert.equal($('guide').hidden, true);
-  assert.match($('guide-feedback').textContent, /Impossible/);
-  assert.equal($('show-guide').disabled, false);
 });
 
-test('English host state and guide preserve French fallback on invalid settings', async () => {
+test('English host state preserves French fallback on invalid settings', async () => {
   for (const [language, expected] of [['en', 'Offline'], ['invalid', 'Hors ligne']]) {
     const $ = load('session-host', {
       location: { search: '?tab=7' },
@@ -262,7 +254,6 @@ test('English host state and guide preserve French fallback on invalid settings'
     });
     await tick();
     assert.equal($('status').textContent, expected);
-    assert.equal($('guide-title').textContent, language === 'en' ? 'First session' : 'Première session');
     assert.equal($('create').textContent, language === 'en' ? 'Create session' : 'Créer la session');
     assert.equal($('target').textContent, language === 'en' ? 'Azar tab selected' : 'Onglet Azar sélectionné');
     assert.equal($('create').disabled, false);

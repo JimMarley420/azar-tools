@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace azarSkip.UI.Core;
 
-public sealed record SessionPreferences(bool AlwaysOnTop = false, bool GuideDismissed = false, string Language = "fr")
+public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr")
 {
     public static SessionPreferences Load(string path, out bool success)
     {
