@@ -2,7 +2,7 @@
 
 ## Pull requests
 
-Use a Conventional Commit title: `feat(windows): add compact controls`, `fix(chromium): restore host state`, `docs: update setup guide`. The title check and Windows update-label check run independently of the three existing validation jobs.
+Use a Conventional Commit title: `feat(windows): add compact controls`, `fix(chromium): restore host state`, `docs: update setup guide`. The title check and Windows update-label check run independently of application validation jobs.
 
 A PR touching Windows application source or installer payload/build inputs requires exactly one of `update: optional`, `update: recommended`, `update: required`, selected by the maintainer. Mixed changes follow the Windows rule. Server-only, Chromium-only, docs-only and test-only changes must not carry an update label. Renames check both paths. Legacy Windows source within the project is conservatively included. The policy is classification for review, not a release trigger or minimum-supported-version enforcement.
 
@@ -12,9 +12,11 @@ After editing a title, rerun the title check. Once the Worker policy rerun is co
 
 ## Validation scope
 
-The six check contexts run independently. Application jobs stop before dependency installation and compilation when their inputs are unaffected. Chromium and Windows changes also run the relay tests; server, CI configuration, scope logic and unknown paths run all application jobs. Website inputs run `validate-website` without application builds unless the PR also touches application inputs. The shared product icon also triggers Chromium and relay validation. Website-linked guides are checked for link validity. Other documentation and labeler-only changes run metadata and governance tests without application builds. The release-promotion tests and governance tests always run in validate-extension.
+The setup workflow runs one small `select-validation` job. It determines the scope from the exact open PR and both rename paths, then continues the same pipeline using `.circleci/continue.yml`. Excluded application jobs are filtered before any executor is allocated. Chromium and Windows changes also run relay tests; server changes run all three application jobs; CI configuration, scope logic and unknown paths run all four. Website inputs include the shared product icon and linked guides.
 
-Main, installer builds and pipelines triggered with `full-validation: true` run the full suite. Missing or inconsistent PR metadata also selects full validation. A not-applicable job logs its decision and produces no application artifact. Scope is determined from the exact open PR and both rename paths.
+The `validation` continuation workflow always schedules `validate-pr-title`, `validate-update-label` and `validate-applications`. The latter depends on the title check and every applicable application job; it runs the existing governance, release and Worker regression suites. The title check anchors this aggregate when all four application jobs are filtered out. The update-label job remains independent, with no downstream dependencies on PRs, so its targeted rerun does not repeat setup or builds.
+
+Main, installer builds, release candidates and pipelines triggered with `full-validation: true` run all four application validations. Missing or inconsistent PR metadata selects full validation. The original trigger parameters remain unchanged; the continuation uses distinct internal parameters to avoid conflicts on API-triggered pipelines. Continuation failures block the pipeline; trigger a fresh pipeline rather than rerunning the setup workflow.
 
 ## Labels
 
@@ -55,9 +57,10 @@ Use a disposable PR to verify additions, removals, two labels, unrelated labels,
 
 ## Ruleset
 
-Once all five check contexts have appeared and succeeded on a PR, retain the existing required checks and add:
+The required check contexts for the dynamic pipeline are:
 
 - `ci/circleci: validate-pr-title`
 - `ci/circleci: validate-update-label`
+- `ci/circleci: validate-applications`
 
-Keep the three application checks required. Protect main from direct pushes and require PRs as before. The installer workflow stays optional for ordinary PRs and mandatory for release candidates. Do not weaken protections to bypass missing setup. If the private repository plan does not support rulesets, keep visibility private and enforce the same checks manually until protections are available.
+The aggregate requires every applicable application check and the governance suite. Only after observing the aggregate on a successful full validation and a documentation-only PR, replace the four individual application requirements with the aggregate in the main ruleset. Do not require filtered checks or use the setup workflow alone as a merge gate. Keep both metadata checks, require PRs, and protect main from direct pushes. The installer workflow remains optional for ordinary PRs and mandatory for release candidates. If private repository rulesets are unavailable, enforce these three checks manually without changing repository visibility.

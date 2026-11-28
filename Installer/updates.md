@@ -14,7 +14,7 @@ Before the first release, the explicit first-release mode proposes 2.0.0 using t
 
 ## Candidate approval
 
-1. Trigger a main pipeline with `release-candidate: true` to run all six validation jobs, plan the initial release, build the native installer and package Chromium, and verify the workspace artifacts. Leave `publish-prerelease: false` for a build-only run. The optional `build-installer: true` workflow remains available for standalone smoke tests.
+1. Trigger a main pipeline with `release-candidate: true` to run all application and governance validations, plan the initial release, build the native installer and package Chromium, and verify the workspace artifacts. Leave `publish-prerelease: false` for a build-only run. The optional `build-installer: true` workflow remains available for standalone smoke tests.
 2. Download the exact setup, checksum and candidate.json from the successful native Windows job. Verify commit, workflow, job, version and SHA-256 against the CircleCI job; the receipt is not a signed CI attestation. Keep an immutable copy outside the temporary CI artifact retention window.
 3. With the same source checkout and offline signing key, generate a signed schema-2 preview manifest from the matching release plan. A build with no matching public-key fingerprint cannot be signed by this tool.
 

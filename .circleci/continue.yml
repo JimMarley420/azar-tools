@@ -1,0 +1,315 @@
+version: 2.1
+
+parameters:
+  scope-extension:
+    type: boolean
+    default: true
+  scope-server:
+    type: boolean
+    default: true
+  scope-windows:
+    type: boolean
+    default: true
+  scope-website:
+    type: boolean
+    default: true
+  run-standalone-installer:
+    type: boolean
+    default: false
+  run-candidate:
+    type: boolean
+    default: false
+  run-publisher:
+    type: boolean
+    default: false
+
+jobs:
+  validate-pr-title:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/check_pr.py title
+
+  validate-update-label:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/check_pr.py update-label
+
+  validate-applications:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Verify offline release promotion
+          command: node --test tools/release-promotion.test.cjs
+      - run:
+          name: Test PR policy and labeler
+          command: |
+            python3 -m unittest discover -s .circleci -p 'test_*.py'
+            node --test tools/auto-labeler/worker.test.mjs
+
+  validate-extension:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Check extension syntax and manifest references
+          command: node tools/check-extension.cjs
+      - run:
+          name: Package isolated Chromium preview
+          command: |
+            node tools/package-extension.cjs
+            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-Chromium-preview', 'zip', 'dist/extension-v2')"
+      - store_artifacts:
+          path: /tmp/AzarRemote-Chromium-preview.zip
+          destination: AzarRemote-Chromium-preview.zip
+
+  validate-server:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install locked dependencies
+          command: cd server && npm ci
+      - run:
+          name: Check server syntax
+          command: node --check server/server.js
+      - run:
+          name: Run local integration tests
+          command: cd server && npm test
+
+  validate-windows:
+    docker:
+      - image: cimg/node:22
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install .NET 10 SDK
+          command: |
+            curl --fail --silent --show-error --location https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+            bash /tmp/dotnet-install.sh --version 10.0.404 --install-dir "$HOME/.dotnet"
+            echo 'export PATH="$HOME/.dotnet:$PATH"' >> "$BASH_ENV"
+      - run:
+          name: Cross-compile Windows WPF application
+          command: dotnet build azarSkip.UI/azarSkip.UI.slnx -c Release -p:EnableWindowsTargeting=true
+      - run:
+          name: Run native client integration against Node relay
+          command: |
+            npm ci --prefix server
+            dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
+      - run:
+          name: Package private Windows preview
+          command: |
+            VERSION="$(cat Installer/v2-version.txt | tr -d '\r')"
+            python3 -c 'import sys; sys.path.insert(0, ".circleci"); from release_plan import version; version(sys.argv[1])' "$VERSION"
+            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:V2Distribution=true "-p:Version=$VERSION" -o /tmp/AzarRemote-preview
+            test -s /tmp/AzarRemote-preview/AzarRemote.exe
+            dotnet run --project tests/GuestSession.Integration -c Release -- --inspect-distribution /tmp/AzarRemote-preview/AzarRemote.dll
+            printf 'Version=%s\n' "$VERSION" > /tmp/AzarRemote-preview/version.txt
+            python3 -c "import shutil; shutil.make_archive('/tmp/AzarRemote-preview', 'zip', '/tmp/AzarRemote-preview')"
+      - store_artifacts:
+          path: /tmp/AzarRemote-preview.zip
+          destination: AzarRemote-preview.zip
+
+  validate-website:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Check landing pages, links and branding asset
+          command: python3 .circleci/check_website.py
+
+  plan-release-candidate:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - run: python3 .circleci/release_candidate.py plan
+      - persist_to_workspace:
+          root: release-workspace
+          paths:
+            - release-plan.json
+            - AzarRemote-Chromium-*.zip
+
+  verify-release-candidate:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - attach_workspace:
+          at: release-workspace
+      - run: python3 .circleci/release_candidate.py verify
+      - store_artifacts:
+          path: release-workspace
+          destination: release-candidate
+
+  publish-private-prerelease:
+    docker:
+      - image: cimg/node:22
+    resource_class: small
+    steps:
+      - checkout
+      - attach_workspace:
+          at: release-workspace
+      - run: python3 .circleci/release_candidate.py publish
+
+  validate-installer:
+    parameters:
+      candidate:
+        type: boolean
+        default: false
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    shell: powershell.exe -ExecutionPolicy Bypass
+    steps:
+      - checkout
+      - when:
+          condition: << parameters.candidate >>
+          steps:
+            - attach_workspace:
+                at: release-workspace
+            - run:
+                name: Verify candidate plan and version
+                command: |
+                  $ErrorActionPreference = 'Stop'
+                  $Plan = Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json
+                  $Head = (git rev-parse HEAD).Trim()
+                  if ($LASTEXITCODE -ne 0 -or $env:CIRCLE_BRANCH -cne 'main' -or $Plan.sha -cne $Head -or $env:CIRCLE_SHA1 -cne $Head -or $Plan.release -ne $true -or $Plan.version -cne '2.0.0' -or $Plan.tag -cne 'v2.0.0') { throw 'Invalid release candidate plan' }
+                  if ((Get-Content Installer/v2-version.txt -Raw).Trim() -cne $Plan.version) { throw 'Version does not match initial release plan' }
+      - run:
+          name: Install pinned .NET SDK
+          command: |
+            $ErrorActionPreference = 'Stop'
+            Invoke-WebRequest -UseBasicParsing https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:TEMP\dotnet-install.ps1"
+            & "$env:TEMP\dotnet-install.ps1" -Version 10.0.404 -InstallDir "$env:USERPROFILE\.dotnet"
+            if (-not (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe")) { throw 'SDK installation failed' }
+      - run:
+          name: Install signed Inno Setup 6.7.4
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $Installer = "$env:TEMP\innosetup-6.7.4.exe"
+            Invoke-WebRequest -UseBasicParsing https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile $Installer
+            $Signature = Get-AuthenticodeSignature -FilePath $Installer
+            if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=Pyrsys B\.V\.(?:,|$)') { throw 'Invalid Inno Setup publisher signature' }
+            $Process = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=C:\InnoSetup6' -Wait -PassThru
+            if ($Process.ExitCode -ne 0) { throw "Inno Setup install failed: $($Process.ExitCode)" }
+      - run:
+          name: Build and smoke-test private installer
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $env:PATH = "$env:USERPROFILE\.dotnet;$env:PATH"
+            & .\Installer\build-v2.ps1 -Iscc C:\InnoSetup6\ISCC.exe
+            dotnet run --project tests/GuestSession.Integration -c Release -- --inspect-distribution dist/windows-v2/publish/AzarRemote.dll
+            if ($LASTEXITCODE -ne 0) { throw 'Distribution inspection failed' }
+            & .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2
+      - run:
+          name: Collect validated installer artifacts
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $Version = (Get-Content Installer/v2-version.txt -Raw).Trim()
+            New-Item -ItemType Directory dist/installer-artifacts | Out-Null
+            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe" dist/installer-artifacts
+            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe.sha256" dist/installer-artifacts
+            Copy-Item dist/windows-v2/*.log dist/installer-artifacts
+            $Setup = "dist/windows-v2/AzarRemote-$Version-Setup.exe"
+            $Commit = (git rev-parse HEAD).Trim()
+            if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Missing source commit' }
+            $KeyHash = $null
+            if ($env:V2UpdatePublicKey) {
+              $Sha = [Security.Cryptography.SHA256]::Create()
+              try {
+                $KeyHash = ([BitConverter]::ToString($Sha.ComputeHash([Convert]::FromBase64String($env:V2UpdatePublicKey)))).Replace('-', '').ToLowerInvariant()
+              } finally { $Sha.Dispose() }
+            }
+            [ordered]@{
+              version = $Version
+              commit = $Commit
+              workflow = $env:CIRCLE_WORKFLOW_ID
+              job = $env:CIRCLE_BUILD_NUM
+              sha256 = (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash.ToLowerInvariant()
+              size = (Get-Item -LiteralPath $Setup).Length
+              updateBaseUrl = $env:V2UpdateBaseUrl
+              updateKeySha256 = $KeyHash
+            } | ConvertTo-Json | Set-Content dist/installer-artifacts/candidate.json -Encoding ASCII
+      - store_artifacts:
+          path: dist/installer-artifacts
+          destination: windows-v2-private
+      - when:
+          condition: << parameters.candidate >>
+          steps:
+            - run:
+                name: Stage validated Windows artifacts
+                command: |
+                  $ErrorActionPreference = 'Stop'
+                  New-Item -ItemType Directory release-workspace/windows | Out-Null
+                  Copy-Item dist/installer-artifacts/*.exe release-workspace/windows
+                  Copy-Item dist/installer-artifacts/*.sha256 release-workspace/windows
+                  Copy-Item dist/installer-artifacts/candidate.json release-workspace/windows
+            - persist_to_workspace:
+                root: release-workspace
+                paths:
+                  - windows
+
+workflows:
+  validation:
+    jobs:
+      - validate-pr-title
+      - validate-update-label
+      - validate-extension:
+          filters: pipeline.parameters.scope-extension
+      - validate-server:
+          filters: pipeline.parameters.scope-server
+      - validate-windows:
+          filters: pipeline.parameters.scope-windows
+      - validate-website:
+          filters: pipeline.parameters.scope-website
+      - validate-applications:
+          requires:
+            - validate-pr-title
+            - validate-extension
+            - validate-server
+            - validate-windows
+            - validate-website
+      - plan-release-candidate:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
+          requires:
+            - validate-applications
+            - validate-update-label
+      - validate-installer:
+          name: build-release-candidate
+          candidate: true
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
+          requires:
+            - plan-release-candidate
+      - verify-release-candidate:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
+          requires:
+            - build-release-candidate
+      - publish-private-prerelease:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate and pipeline.parameters.run-publisher
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-prerelease
+          requires:
+            - verify-release-candidate
+
+  installer-preview:
+    when: << pipeline.parameters.run-standalone-installer >>
+    jobs:
+      - validate-installer
