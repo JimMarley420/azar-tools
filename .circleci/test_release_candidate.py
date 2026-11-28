@@ -18,6 +18,12 @@ class CandidateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        key = patch('release_candidate.signing_key')
+        self.addCleanup(key.stop)
+        key.start()
+        marker = patch('release_candidate.marked_body', side_effect=lambda repo, data, name, notes, assets, key: notes)
+        self.addCleanup(marker.stop)
+        marker.start()
         self.root = Path(self.tmp.name)
         (self.root / "windows").mkdir()
         self.setup = self.root / "windows/AzarRemote-2.0.0-Setup.exe"
@@ -86,7 +92,8 @@ class CandidateTests(unittest.TestCase):
         remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
-                 "target_commitish": SHA, "assets": [remote]}
+                 "target_commitish": SHA, "assets": [remote], "name": "Azar Remote 2.0.0",
+                 "body": "## Changes\n\n- Session improvements"}
         responses = [draft, remote, draft, repo, {**draft, "draft": False}]
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.git", return_value=""), \
@@ -101,7 +108,8 @@ class CandidateTests(unittest.TestCase):
             self.assertTrue(calls[1].args[0].startswith(UPLOAD + "7/assets?"))
             self.assertEqual(calls[1].kwargs["asset"], path)
             self.assertEqual(calls[-1].args, (API + "/releases/7", "PATCH",
-                                             {"draft": False, "prerelease": True, "make_latest": "false"}))
+                                             {"draft": False, "prerelease": True, "make_latest": "false",
+                                              "body": "## Changes\n\n- Session improvements"}))
 
     def test_stale_main_before_draft_creation_does_not_write(self):
         with patch("release_candidate.exact_main", side_effect=StaleMain("superseded")), \
@@ -137,7 +145,7 @@ class CandidateTests(unittest.TestCase):
                  "size": 7, "digest": "sha256:" + self.sha}
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
-                 "target_commitish": SHA, "assets": [asset]}
+                 "target_commitish": SHA, "assets": [asset], "name": "Azar Remote 2.0.0", "body": "Changes"}
         with patch("release_candidate.exact_main", side_effect=[SHA, StaleMain("superseded")]), \
              patch("release_candidate.git", side_effect=["", SHA + "\trefs/tags/" + TAG]), \
              patch("release_candidate.request", side_effect=[draft, asset, draft, repo, repo, draft]) as request:
@@ -225,13 +233,14 @@ class CandidateTests(unittest.TestCase):
         asset = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + self.sha}
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         draft = {"id": 7, "tag_name": TAG, "draft": True, "prerelease": True,
-                 "target_commitish": SHA, "assets": [asset]}
+                 "target_commitish": SHA, "assets": [asset], "name": "Azar Remote 2.0.0",
+                 "body": "## Changes\n\n- Session improvements"}
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=[draft, asset, draft, repo,
                    {**draft, "draft": False, "prerelease": False}]) as request:
             upload_release({**PLAN, "channel": "stable"}, {path.name: (path, info)}, "## Changes\n\n- Session improvements")
-            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true"})
+            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "true", "body": "## Changes\n\n- Session improvements"})
 
 
     def test_extension_release_never_becomes_windows_latest(self):
@@ -241,14 +250,15 @@ class CandidateTests(unittest.TestCase):
         repo = {"full_name": "JimMarley420/azar-tools", "private": True}
         tag = "extension-v1.15.0"
         draft = {"id": 7, "tag_name": tag, "draft": True, "prerelease": True,
-                 "target_commitish": SHA, "assets": [asset]}
+                 "target_commitish": SHA, "assets": [asset], "name": "Azar Remote Extension 1.15.0",
+                 "body": "## Changes"}
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=[draft, asset, draft, repo,
                    {**draft, "draft": False, "prerelease": False}]) as request:
             upload_release({**PLAN, "tag": tag, "version": "1.15.0", "channel": "stable"},
                            {path.name: (path, info)}, "## Changes", extension=True)
-            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "false"})
+            self.assertEqual(request.call_args.args[2], {"draft": False, "prerelease": False, "make_latest": "false", "body": "## Changes"})
 
     def test_promotion_identity_ignores_download_count_but_not_asset_replacement(self):
         asset = {"id": 23, "name": "preview.json", "state": "uploaded",

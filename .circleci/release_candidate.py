@@ -16,6 +16,7 @@ from urllib.error import HTTPError
 from check_pr import API, REPO, NoRedirect, github, pages, changed_paths
 from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version, exact_merged_pr
 from policy import release_decision
+from draft_receipt import marked_body, recoverable_draft
 
 ROOT = Path("release-workspace")
 MAX_INSTALLER = 512 * 1024 * 1024
@@ -131,6 +132,8 @@ def plan_from_releases(head, releases, tags):
     indexed = {}
     for release in windows_releases(releases):
         if release["draft"]:
+            if recoverable_draft(release):
+                continue
             raise ValueError("Resolve existing release draft before allocating a new version")
         tag = release["tag_name"]
         if not tag.startswith("v"):
@@ -385,7 +388,7 @@ def download_installer(asset, destination, expected):
 
 
 def promotion_target(releases, tags, numeric):
-    releases = windows_releases(releases)
+    releases = [release for release in windows_releases(releases) if not recoverable_draft(release)]
     if any(release["draft"] for release in releases):
         raise ValueError("Resolve existing drafts before promotion")
     indexed = {}
@@ -490,7 +493,7 @@ def reconciled_releases(*, new_tag=None, extension=False):
     def selected(items):
         return [item for item in items if is_extension_release(item) == extension]
 
-    visible = selected(pages("/releases", limit=20))
+    visible = [item for item in selected(pages("/releases", limit=20)) if not recoverable_draft(item)]
     # The write token also sees drafts hidden from read-only metadata tokens.
     write_visible = []
     for page in range(1, 21):
@@ -498,9 +501,14 @@ def reconciled_releases(*, new_tag=None, extension=False):
         if not isinstance(items, list):
             raise ValueError("Unexpected release list")
         scoped = selected(items)
-        if any(item.get("draft") or item["tag_name"] == new_tag for item in scoped):
-            raise ValueError("A release or draft already exists; reconcile manually")
-        write_visible.extend(scoped)
+        for item in scoped:
+            if recoverable_draft(item):
+                exact_main()
+                discard_stale_draft(item, {"tag": item["tag_name"], "sha": item["target_commitish"]})
+            elif item.get("draft") or item["tag_name"] == new_tag:
+                raise ValueError("A release or draft already exists; reconcile manually")
+            else:
+                write_visible.append(item)
         if len(items) < 100:
             break
     else:
@@ -533,7 +541,7 @@ def discard_stale_draft(draft, data):
     if git("ls-remote", "--tags", "origin", "refs/tags/" + data["tag"]):
         raise ValueError("Stale draft already has a tag; reconcile manually")
     request(url, "DELETE")
-    print("Discarded unpublished draft for superseded main:", data["tag"], file=sys.stderr)
+    print("Discarded interrupted unpublished draft:", data["tag"], file=sys.stderr)
 
 
 def upload_release(data, assets, notes, *, extension=False):
@@ -541,8 +549,11 @@ def upload_release(data, assets, notes, *, extension=False):
         raise ValueError("Release candidate does not match main")
     tag = data["tag"]
     preview = data["channel"] == "prerelease"
+    name = ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"]
+    with signing_key() as key:
+        body = marked_body(REPO, data, name, notes, assets, key)
     release = request(API + "/releases", "POST", {"tag_name": tag, "target_commitish": data["sha"],
-        "name": ("Azar Remote Extension " if extension else "Azar Remote ") + data["version"], "body": notes,
+        "name": name, "body": body,
         "draft": True, "prerelease": True, "make_latest": "false"})
     rid = release.get("id")
     if type(rid) is not int or rid <= 0 or release.get("draft") is not True or release.get("tag_name") != tag:
@@ -551,7 +562,8 @@ def upload_release(data, assets, notes, *, extension=False):
         uploaded = request(UPLOAD + str(rid) + "/assets?" + urlencode({"name": name}), "POST", asset=path)
         verify_remote_asset(uploaded, name, info)
     draft = request(API + "/releases/" + str(rid))
-    if draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag:
+    if (draft.get("draft") is not True or draft.get("prerelease") is not True or draft.get("tag_name") != tag or
+            draft.get("body") != body or draft.get("name") != name):
         raise ValueError("Draft changed during upload")
     remote = draft.get("assets") or []
     if len(remote) != len(assets) or {a["name"] for a in remote} != set(assets):
@@ -571,7 +583,7 @@ def upload_release(data, assets, notes, *, extension=False):
         discard_stale_draft(draft, data)
         raise
     result = request(API + "/releases/" + str(rid), "PATCH",
-                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true"})
+                     {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true", "body": notes})
     if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
     print("Private release published:", tag, data["channel"])
