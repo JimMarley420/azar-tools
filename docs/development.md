@@ -94,6 +94,12 @@ python3 -m http.server 8000 --directory dist/website
 
 The build selects stable Windows and extension releases independently, embeds versioned download and checksum links, and renders escaped release notes. The source pages link to GitHub when served without the build. The generated output includes canonical URLs, language alternatives, a sitemap and robots.txt. CircleCI stores the generated website as the `website` artifact of `validate-website`. Keep both pages in sync when editing copy or links. If the product icon changes, copy `extension/icons/icon128.png` to `website/assets/logo.png`. A separate copy lets the site be served from its own directory.
 
+### GitHub Pages deployment
+
+CircleCI deploys the generated site to the dedicated `gh-pages` branch when `AZAR_WEBSITE_DEPLOY_ENABLED=true`. Configure the `azarremote-pages` context with `GH_PAGES_TOKEN` (repository-scoped Contents: Read and write). Restrict the context to this project and main pipelines without SSH. The deployment job requires a public repository, a validated current main revision and successful applicable release publication jobs. It rebuilds the site from the current release list after publication rather than reusing the pre-publication validation artifact.
+
+Use **Settings → Pages → Deploy from a branch → gh-pages / (root)** after the branch has been created. The branch contains only generated site files; normal fast-forward pushes preserve its history. The deployment branch does not trigger another CircleCI validation pipeline. Keep release signing credentials out of the website context.
+
 ## Validation
 
 Run from the repository root, with Node.js 22 and the .NET 10 SDK:
