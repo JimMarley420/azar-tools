@@ -19,7 +19,7 @@ RELEASE_TOOLS = {"tools/sign-preview.cjs", "tools/release-promotion.test.cjs"}
 def lanes(paths):
     selected = set()
     for path in paths:
-        if path == "LICENSE.txt":
+        if path in {"LICENSE.txt", "PROJECT-NOTICE.txt"}:
             selected.update(APPLICATION)
             continue
         if path.startswith("website/") or path in WEBSITE_INPUTS:

@@ -34,12 +34,14 @@ test('v2 package excludes all legacy scripts, privileges and entry points', t =>
   assert.deepEqual(manifest.content_scripts.flatMap(script => script.js), ['session-audio.js', 'session-content.js']);
   assert.ok(manifest.content_scripts.every(script => script.world !== 'MAIN' && !script.all_frames));
   assert.deepEqual(fs.readdirSync(output).sort(), [
-    'LICENSE.txt', 'icons', 'launcher.html', 'launcher.js', 'manifest.json', 'session-audio.js',
+    'LICENSE.txt', 'PROJECT-NOTICE.txt', 'icons', 'launcher.html', 'launcher.js', 'manifest.json', 'session-audio.js',
     'session-client.js', 'session-content.js', 'session-host.html', 'session-host.js',
     'session-language.js', 'session-spotify.js', 'session-theme.css', 'session-update-banner.js',
     'session-update-worker.js', 'session-update.js',
   ]);
-  assert.deepEqual(fs.readFileSync(path.join(output, 'LICENSE.txt')), fs.readFileSync(path.join(__dirname, '..', 'LICENSE.txt')));
+  for (const notice of ['LICENSE.txt', 'PROJECT-NOTICE.txt']) {
+    assert.deepEqual(fs.readFileSync(path.join(output, notice)), fs.readFileSync(path.join(__dirname, '..', notice)));
+  }
   assert.throws(() => packageExtension(output), /EEXIST/);
   for (const file of fs.readdirSync(output).filter(name => /\.(js|html)$/.test(name))) {
     const data = fs.readFileSync(path.join(output, file), 'utf8');

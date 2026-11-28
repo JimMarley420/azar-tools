@@ -1,0 +1,24 @@
+Azar Remote
+Copyright (C) JimMarley420 and contributors
+
+Original project code (Windows application, browser extension, relay, website,
+and build tooling) is licensed under the GNU Affero General Public License,
+version 3 only (SPDX: AGPL-3.0-only). See LICENSE.txt or licenses/AzarRemote.txt.
+Third-party components retain their own licenses and copyright notices.
+
+Corresponding source: https://github.com/JimMarley420/azar-tools/releases
+Select the release matching the distributed version and its source archive/tag.
+Build and installation instructions are included in the source repository.
+
+Branding: the original Azar Remote logo and official visual identity are
+separate artwork and are not licensed under the AGPL. All rights reserved
+except permission to reproduce them in unmodified official distributions,
+to identify the official project, and for private development, testing and
+contributions to this project. Modified distributions may use the AGPL code
+with their own branding; they must not imply endorsement or official status.
+No trademark rights are granted. This notice does not restrict the AGPL rights
+in the code, or rights independently granted by earlier licenses or applicable
+law.
+
+Separate commercial licensing may be negotiated with the relevant rights
+holders. No alternative license is granted by this notice.

@@ -8,7 +8,7 @@ Status: **blocked — private repository only.**
 | --- | --- | --- |
 | Historical binary artifacts | Commit `66c0ad1198839f7c56f4e6d3458772b364887c1c` contains five legacy setup executables under `dist/` (approximately 48–49 MB each). They are absent from current HEAD, not from history. | Inspect historical binaries and metadata locally. Prefer a new reviewed source-only public repository if history cannot be safely published. Do not change visibility or rewrite history automatically. |
 | Legacy source in current HEAD and history | `server/server.js`, `server/geo-overlay.html` and manual diagnostics remain in the private source tree. Retired Windows and extension implementations remain in history. The supported start command and Docker image use the v2 relay only. | Keep private; exclude retired server functionality from public source and artifacts pending privacy and consent review. Verify all refs before publication. |
-| Server license | Original private `JimMarley420/azar-tools-server` reports no repository license. The root Apache-2.0 license does not by itself establish authority over imported server code. | Obtain rights-holder confirmation and explicit license scope, including dependencies and branding. |
+| First-party ownership and license | The maintainer confirmed ownership of original project code (including the imported relay) and original logo on 2026-11-28. New versions use AGPL-3.0-only for code and separate branding rights. | Retain earlier license grants; review third-party redistribution conditions and verify corresponding source availability for new distributions. |
 | Incomplete history verification | Connector inspection covers selected trees and current source, not all refs, unreachable objects, binary contents or old server history. | Complete full local scan and rotate any exposed credentials before publication. |
 
 ## Dependency inventory
@@ -37,7 +37,9 @@ Repeat for the original server repository. Use a trusted installed Gitleaks rele
 ## Release blockers
 
 - [ ] Full history and binary/artifact review completed, any exposed credentials rotated.
-- [ ] Rights and licensing for server, assets and dependencies confirmed.
+- [x] Maintainer confirmation of original code and logo ownership.
+- [ ] Third-party dependency, resource and distribution license compliance verified.
+- [ ] Corresponding source for each AGPL binary release and deployed relay revision available to recipients/users as applicable; no private history or secrets exposed. Verify exact tagged source and required build scripts before public distribution.
 - [ ] Public source reviewed to exclude unauthorized legacy functionality and private configuration.
 - [ ] V2 real Windows install/upgrade/uninstall, Chromium browser, relay and end-to-end signed-update tests passed on the exact candidate.
 - [ ] Platform authorization and privacy obligations reviewed.

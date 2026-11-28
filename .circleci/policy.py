@@ -12,7 +12,7 @@ def validate_title(title):
 def affects_windows(paths):
     for path in paths:
         path = path.casefold()
-        if path == "license.txt" or path.startswith("azarskip.ui/azarskip.ui/licenses/"):
+        if path in {"license.txt", "project-notice.txt"} or path.startswith("azarskip.ui/azarskip.ui/licenses/"):
             return True
         if path.endswith((".md", ".txt")) and path != "installer/v2-version.txt":
             continue

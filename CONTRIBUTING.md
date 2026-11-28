@@ -13,3 +13,7 @@ Do not introduce collection of third-party personal data, automatic guest action
 Use English for code, commits and PRs. User-facing changes must preserve French and English translations. Keep documentation consistent with shipped behavior. Do not add dependencies without a specific need and review of licensing and security.
 
 For a vulnerability, follow [SECURITY.md](SECURITY.md), not the public issue form. Publication remains subject to [the audit checklist](docs/publication-audit.md).
+
+## Licensing contributions
+
+By submitting a contribution for inclusion, you confirm that you have the right to contribute it under AGPL-3.0-only, the project's code license. You retain copyright in your contribution. Keep third-party notices and disclose any code or resources under other terms. An alternative commercial license requires separate authorization from the relevant rights holders; a pull request alone does not grant relicensing rights. See [project notice](PROJECT-NOTICE.txt) for the branding boundary.
