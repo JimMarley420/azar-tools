@@ -13,10 +13,11 @@ if ($PreviousSetup) {
     $PreviousSetup = (Resolve-Path -LiteralPath $PreviousSetup).Path
     $PreviousName = [IO.Path]::GetFileName($PreviousSetup)
     if (-not (Test-Path -LiteralPath $PreviousSetup -PathType Leaf) -or
-        $PreviousName -cnotmatch '^AzarRemote-(2\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))-Setup\.exe$') {
-        throw 'PreviousSetup must point to a numeric v2 installer.'
+        $PreviousName -cnotmatch '^AzarRemote-((?:[2-9]|[1-9][0-9]{1,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4}))-Setup\.exe\z') {
+        throw 'PreviousSetup must point to a numeric release installer.'
     }
     $PreviousVersion = $Matches[1]
+    if (@($PreviousVersion.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Previous installer version component exceeds 65534.' }
     if ([version]$PreviousVersion -ge [version]$Version) {
         throw 'PreviousSetup must be older than the candidate.'
     }

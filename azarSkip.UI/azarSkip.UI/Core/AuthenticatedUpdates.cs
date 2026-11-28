@@ -8,22 +8,26 @@ using System.Text.RegularExpressions;
 
 namespace azarSkip.UI.Core;
 
-public sealed record UpdateVersion(int Minor, int Patch, int? Revision) : IComparable<UpdateVersion>
+public sealed record UpdateVersion(int Major, int Minor, int Patch, int? Revision) : IComparable<UpdateVersion>
 {
     public static UpdateVersion Parse(string value)
     {
-        var m = Regex.Match(value, @"\A2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-preview\.([1-9][0-9]{0,8}))?\z", RegexOptions.CultureInvariant);
+        var m = Regex.Match(value, @"\A([2-9]|[1-9][0-9]{1,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})(?:-preview\.([1-9][0-9]{0,8}))?\z", RegexOptions.CultureInvariant);
         if (!m.Success) throw new InvalidDataException("Invalid update version.");
-        return new(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-            int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
-            m.Groups[3].Success ? int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) : null);
+        var major = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        var minor = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        var patch = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+        if (major > 65534 || minor > 65534 || patch > 65534)
+            throw new InvalidDataException("Windows version component exceeds 65534.");
+        return new(major, minor, patch,
+            m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : null);
     }
 
     public int CompareTo(UpdateVersion? other) => other is null ? 1 :
-        (Minor, Patch, Revision ?? int.MaxValue).CompareTo((other.Minor, other.Patch, other.Revision ?? int.MaxValue));
+        (Major, Minor, Patch, Revision ?? int.MaxValue).CompareTo((other.Major, other.Minor, other.Patch, other.Revision ?? int.MaxValue));
 
-    public override string ToString() => Revision is null ? FormattableString.Invariant($"2.{Minor}.{Patch}") :
-        FormattableString.Invariant($"2.{Minor}.{Patch}-preview.{Revision}");
+    public override string ToString() => Revision is null ? FormattableString.Invariant($"{Major}.{Minor}.{Patch}") :
+        FormattableString.Invariant($"{Major}.{Minor}.{Patch}-preview.{Revision}");
 }
 
 public sealed class AuthenticatedUpdates : IDisposable

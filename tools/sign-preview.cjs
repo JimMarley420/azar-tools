@@ -2,7 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const versionPattern = /^2\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
+const versionPattern = /^(?:[2-9]|[1-9][0-9]{1,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})(?![\s\S])/;
+const validVersion = value => typeof value === 'string' && versionPattern.test(value) &&
+  value.split('.').every(part => Number(part) <= 65534);
 const pss = { padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 };
 const product = 'AzarRemote-win-x64';
 const maximum = 512 * 1024 * 1024;
@@ -20,7 +22,7 @@ function privateKey(keyPath) {
 }
 function validate(data, channel, requireFresh = true) {
   if (data.schema !== 1 || data.product !== product || data.channel !== channel ||
-      typeof data.version !== 'string' || !versionPattern.test(data.version) ||
+      !validVersion(data.version) ||
       !Number.isSafeInteger(data.size) || data.size <= 0 || data.size > maximum ||
       typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(data.sha256) ||
       !Number.isSafeInteger(data.expires) ||
@@ -37,7 +39,7 @@ function readSigned(file, key, channel, requireFresh = true) {
   return validate(JSON.parse(payload.toString('utf8')), channel, requireFresh);
 }
 async function artifact(installer, version) {
-  if (!versionPattern.test(version) || path.basename(installer) !== 'AzarRemote-' + version + '-Setup.exe')
+  if (!validVersion(version) || path.basename(installer) !== 'AzarRemote-' + version + '-Setup.exe')
     throw Error('Unexpected installer/version');
   const hash = crypto.createHash('sha256');
   let size = 0;

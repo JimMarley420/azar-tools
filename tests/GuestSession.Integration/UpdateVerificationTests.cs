@@ -58,6 +58,10 @@ internal static class UpdateVerificationTests
         Check(UpdateVersion.Parse("2.0.0-preview.10").CompareTo(UpdateVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
         Check(UpdateVersion.Parse("2.0.0").CompareTo(UpdateVersion.Parse("2.0.0-preview.999")) > 0, "Stable version must follow suffixed preview");
         Check(UpdateVersion.Parse("2.0.1").CompareTo(UpdateVersion.Parse("2.0.0")) > 0, "Rollback build must be newer");
+        Check(UpdateVersion.Parse("3.0.0").CompareTo(UpdateVersion.Parse("2.65534.65534")) > 0, "Major version ordering");
+        Check(UpdateVersion.Parse("12.10.3").ToString() == "12.10.3", "Major version round trip");
+        foreach (var invalidVersion in new[] { "1.0.0", "02.0.0", "2.65535.0", "65535.0.0", "2.0.0\n" })
+            await Reject(() => Task.FromResult(UpdateVersion.Parse(invalidVersion)));
         using (var stable = new AuthenticatedUpdates("https://updates.example/preview/", publicKey, "2.0.0-preview.1",
             new Handler(request => {
                 Check(request.RequestUri!.AbsolutePath.EndsWith("/stable.json"), "Stable client fetched wrong channel");
@@ -69,6 +73,8 @@ internal static class UpdateVerificationTests
             await Reject(async () => { _ = await stable.CheckAsync(); });
             metadata = Envelope(version: "2.0.0", channel: "stable");
             Check((await stable.CheckAsync())?.FileName == "AzarRemote-2.0.0-Setup.exe", "Stable candidate not offered");
+            metadata = Envelope(version: "3.0.0", channel: "stable");
+            Check((await stable.CheckAsync())?.FileName == "AzarRemote-3.0.0-Setup.exe", "Major stable release not offered");
             metadata = Envelope();
         }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
