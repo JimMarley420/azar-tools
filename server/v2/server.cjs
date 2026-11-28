@@ -7,6 +7,8 @@ const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
 const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request']);
+const CREATE_BURST = 8;
+const CREATE_REFILL_MS = 2000;
 const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'track']);
 const OPERATIONS = new Set(['create', 'join', 'resume', 'invite', 'snapshot', 'permissions', 'pause', 'revoke', 'command', 'leave', 'spotify_ready', 'spotify_decide', 'overlay_create', 'overlay_stop', 'overlay_cue']);
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -38,6 +40,8 @@ function createServer({
   const overlayKeys = new Map();
   const overlayClients = new Map();
   const origins = new Set(allowedOrigins);
+  let createTokens = CREATE_BURST;
+  let createRefillAt = now();
   const server = http.createServer((req, res) => {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.url === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
@@ -236,8 +240,20 @@ function createServer({
     return { error: code };
   }
 
+  function takeCreationSlot() {
+    const time = now();
+    if (time > createRefillAt) {
+      createTokens = Math.min(CREATE_BURST, createTokens + (time - createRefillAt) / CREATE_REFILL_MS);
+      createRefillAt = time;
+    }
+    if (createTokens < 1) return false;
+    createTokens -= 1;
+    return true;
+  }
+
   function create(member) {
     if (member.room) return fail('already_joined');
+    if (!takeCreationSlot()) return fail('capacity');
     for (const room of sessions.values()) pruneRoom(room);
     if (sessions.size >= maxSessions) return fail('capacity');
     const room = {
