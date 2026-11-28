@@ -19,7 +19,7 @@ Start the relay in PowerShell:
 
 ```powershell
 $env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"
-npm run start:v2 --prefix server
+npm start --prefix server
 ```
 
 Start the Windows guest in another terminal from the repository root:

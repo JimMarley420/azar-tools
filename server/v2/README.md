@@ -1,6 +1,6 @@
 # Azar Remote relay
 
-The relay binds to loopback by default. Start local development with `npm run start:v2`. The production container listens on port 4051 on its private container network and requires explicit Chromium extension origins.
+The relay binds to loopback by default. Start local development with `npm start`. The production container listens on port 4051 on its private container network and requires explicit Chromium extension origins.
 
 ## Deployment
 
@@ -47,7 +47,7 @@ Development defaults: 64 sessions, 128 WebSocket connections, eight guests and e
 From the repository root, run `node tools/package-extension.cjs` into a fresh `dist/extension-v2` directory. Load that directory in Chromium and start the local relay from the server directory:
 
 ```sh
-V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc npm run start:v2
+V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc npm start
 ```
 
 On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Open session** (or **Ouvrir la session**). For local development, set the advanced server address to `ws://127.0.0.1:4051/v2` before creating a session. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.

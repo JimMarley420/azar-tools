@@ -9,7 +9,7 @@ Requirements: Node.js 22 and npm.
 ```sh
 npm ci
 npm test
-npm run start:v2
+npm start
 ```
 
 The local relay listens on port 4051. Configure `V2_ALLOWED_ORIGINS` for the extension ID before connecting a host.
