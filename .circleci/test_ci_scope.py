@@ -143,7 +143,7 @@ class TriggerParameterContractTests(unittest.TestCase):
         config = Path(__file__).with_name(filename).read_text(encoding="utf-8")
         block = config.split("\nparameters:\n", 1)[1].split("\njobs:", 1)[0]
         return dict((name, (kind, default)) for name, kind, default in
-                    re.findall(r"^  ([\\w-]+):\n    type: (\\w+)\n    default: ([^\n]+)$", block, re.M))
+                    re.findall(r"^  ([\w-]+):\n    type: (\w+)\n    default: ([^\n]+)$", block, re.M))
 
     def test_explicit_trigger_arguments_are_declared_in_both_configs(self):
         setup = self.declarations("config.yml")
