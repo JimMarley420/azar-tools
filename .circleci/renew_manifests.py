@@ -7,7 +7,7 @@ import time
 
 from release_candidate import (
     API, UPLOAD, StaleMain, asset_identity, download_installer, download_manifest,
-    exact_main, file_digest, git, manifest_asset, reconciled_releases,
+    exact_main, file_digest, manifest_asset, reconciled_releases,
     release_identity, request, require_private_repo, signer, signing_key,
     tag_versions, verified_release, verify_remote_asset, version,
 )
@@ -92,6 +92,7 @@ class ManifestRenewal:
             raise ValueError("Ambiguous manifest renewal state")
         # A failed GitHub upload can leave an empty starter asset.
         if staged and staged.get("state") == "starter" and staged.get("size") == 0 and staged.get("digest") is None:
+            self.verify(current or backup)
             self.delete(staged)
             staged = None
         if current and backup:

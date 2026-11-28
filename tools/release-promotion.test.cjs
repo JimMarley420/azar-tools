@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { signPreview, promote, renewStable, verifyLedger, verifySigningKey } = require('./sign-preview.cjs');
+const { signPreview, promote, renewStable, renewPreview, verifyLedger, verifySigningKey } = require('./sign-preview.cjs');
 
 test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
@@ -85,6 +85,10 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   assert.equal(read(at('renewed.json')).source, receipt.commit);
   assert.equal(read(at('renewed.json')).minimum_supported_version, version);
   assert.equal(read(at('renewed.json')).policy, "required");
+  await renewPreview(installer, key, preview, at("renewed-preview.json"));
+  const renewedPreview = read(at("renewed-preview.json"));
+  assert.deepEqual({...renewedPreview, expires: candidate.expires}, candidate);
+  await assert.rejects(renewPreview(installer, key, stable, at("wrong-channel.json")), /Invalid signed release metadata/);
   // A valid major release must retain the same cryptographic and artifact checks.
   const nextMajor = String(Number(version.split('.')[0]) + 1) + '.0.0';
   const majorInstaller = at('AzarRemote-' + nextMajor + '-Setup.exe');
@@ -106,4 +110,5 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   await assert.rejects(promote(installer, key, preview, hash, at('major-stable.json'), at('downgrade.json')), /increase/);
   fs.writeFileSync(installer, Buffer.from('wrong'));
   await assert.rejects(renewStable(installer, key, stable, at('renewed-bad.json')), /differs/);
+  await assert.rejects(renewPreview(installer, key, preview, at("renewed-bad-preview.json")), /differs/);
 });
