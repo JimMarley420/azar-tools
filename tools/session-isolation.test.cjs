@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createHash, createPublicKey } = require('node:crypto');
 const { packageExtension } = require('./package-extension.cjs');
 const root = path.join(__dirname, '..', 'extension');
 test('v2 package excludes all legacy scripts, privileges and entry points', t => {
@@ -12,6 +13,13 @@ test('v2 package excludes all legacy scripts, privileges and entry points', t =>
   const output = path.join(dir, 'v2');
   packageExtension(output);
   const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'));
+  const publicKey = Buffer.from(manifest.key, 'base64');
+  assert.equal(publicKey.toString('base64'), manifest.key);
+  const parsed = createPublicKey({ key: publicKey, format: 'der', type: 'spki' });
+  assert.equal(parsed.asymmetricKeyType, 'rsa');
+  const id = createHash('sha256').update(publicKey).digest('hex').slice(0, 32)
+    .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+  assert.equal(id, 'bkohdheeooefhmnfchndkfojinokmhjc', 'Distributed Chromium identity changed');
   assert.deepEqual(manifest.permissions, ['storage', 'clipboardWrite']);
   assert.deepEqual(manifest.host_permissions, ['https://*.azarlive.com/*', 'https://azarlive.com/*']);
   assert.deepEqual(manifest.optional_permissions, ['identity']);
@@ -84,4 +92,17 @@ test('isolated content script accepts only the selected host port and three expl
   await host.onDisconnect.emit();
   await host.onMessage.emit({ type: 'command', action: 'next' });
   assert.equal(clicks, 1);
+});
+
+
+test('packaged host and Windows session form default to the same TLS relay', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-endpoint-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'v2');
+  packageExtension(output);
+  const html = fs.readFileSync(path.join(output, 'session-host.html'), 'utf8');
+  const xaml = fs.readFileSync(path.join(__dirname, '../azarSkip.UI/azarSkip.UI/GuestSessionWindow.xaml'), 'utf8');
+  const expected = 'wss://relay-azar.jimmy-marley.space/v2';
+  assert.equal(html.match(/<input\b[^>]*\bid="endpoint"[^>]*\bvalue="([^"]+)"/)?.[1], expected);
+  assert.equal(xaml.match(/<TextBox\b[^>]*\bx:Name="EndpointBox"[^>]*\bText="([^"]+)"/)?.[1], expected);
 });
