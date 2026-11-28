@@ -90,6 +90,7 @@ function authorizedNumber(event, payload) {
 const JOB = "validate-update-label";
 const CONTEXT = "ci/circleci: " + JOB;
 const REPO_URL = "https://github.com/" + REPO;
+const PROJECT_SLUG = "gh/" + REPO;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const SHA = /^[0-9a-f]{40}$/;
 const TERMINAL = new Set(["success", "failed", "error", "canceled", "unauthorized", "not_run"]);
@@ -141,6 +142,26 @@ async function circle(env, path, body) {
   return response.json();
 }
 
+function matchesPipelineCheckout(pipeline, pr, sha) {
+  const branch = pr.head.ref;
+  const repoUrl = value => value === REPO_URL || value === REPO_URL + ".git";
+  // OAuth pipelines expose vcs; GitHub App pipelines can return vcs: null.
+  if (pipeline.vcs != null) {
+    const vcs = pipeline.vcs;
+    return repoUrl(vcs.origin_repository_url) && repoUrl(vcs.target_repository_url) &&
+      vcs.revision === sha && vcs.branch === branch;
+  }
+  const trigger = pipeline.trigger_parameters;
+  const app = trigger?.github_app;
+  const git = trigger?.git;
+  return trigger?.circleci?.trigger_type === "github_app" &&
+    trigger.circleci.event_type === "pull_request" &&
+    app?.repo_full_name === REPO && repoUrl(app.repo_url) &&
+    app.branch === branch && app.commit_sha === sha && app.pull_request_head_sha === sha &&
+    repoUrl(git?.repo_url) && git.branch === branch &&
+    git.ref === "refs/heads/" + branch && git.checkout_sha === sha;
+}
+
 // Status URLs identify candidates; only independently verified CircleCI objects authorize a rerun.
 export async function policyCandidate(env, pr, sha) {
   const combined = await github(env, "/commits/" + sha + "/status", "GET", undefined, 3000);
@@ -151,14 +172,12 @@ export async function policyCandidate(env, pr, sha) {
   if (!match || !UUID.test(match[1]) || !UUID.test(match[2])) throw new Error("Unexpected policy status URL");
   const [, workflowId, jobId] = match;
   const workflow = await circle(env, "/workflow/" + workflowId);
-  if (workflow.id !== workflowId || workflow.name !== "validation" || !UUID.test(workflow.pipeline_id || ""))
+  if (workflow.id !== workflowId || workflow.name !== "validation" ||
+      workflow.project_slug !== PROJECT_SLUG || !UUID.test(workflow.pipeline_id || ""))
     throw new Error("Unexpected workflow");
   const pipeline = await circle(env, "/pipeline/" + workflow.pipeline_id);
-  const vcs = pipeline.vcs;
-  const repoUrl = value => value === REPO_URL || value === REPO_URL + ".git";
   if (pipeline.id !== workflow.pipeline_id || pipeline.project_slug !== workflow.project_slug ||
-      !repoUrl(vcs?.origin_repository_url) || !repoUrl(vcs?.target_repository_url) ||
-      vcs.revision !== sha || vcs.branch !== pr.head.ref)
+      !matchesPipelineCheckout(pipeline, pr, sha))
     throw new Error("Pipeline does not match PR head and repository");
   if (!TERMINAL.has(workflow.status)) return null;
   const list = await circle(env, "/workflow/" + workflowId + "/job");
