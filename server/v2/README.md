@@ -1,10 +1,10 @@
 # Azar Remote relay
 
-The relay binds to loopback by default. Start local development with `npm run start:v2`. The production container listens on port 4051 on its private container network and requires explicit Chromium extension origins.
+The relay binds to loopback by default. Start local development with `npm start`. The production container listens on port 4051 on its private container network and requires explicit Chromium extension origins.
 
 ## Deployment
 
-Build context: `server`. Dockerfile: `Dockerfile`. Container port: `4051`. Health check: `GET /healthz`. Run one replica; no persistent storage or public port mapping is required. Terminate TLS at the reverse proxy and forward WebSocket upgrades on `/v2`. Use a separate hostname from the legacy relay. Set `V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc` for the distributed unpacked extension. The clients default to `wss://relay-azar.jimmy-marley.space/v2`. The public manifest key fixes the unpacked extension ID across installations; it is not a secret or authentication credential. A browser-store distribution must confirm its assigned ID and update the allowed origin if necessary. Additional test origins can be comma-separated. Do not allow wildcard origins. Production disables the local OBS endpoint.
+Build context: `server`. Dockerfile: `Dockerfile`. Container port: `4051`. Health check: `GET /healthz`. Run one replica; no persistent storage or public port mapping is required. Terminate TLS at the reverse proxy and forward WebSocket upgrades on `/v2`. Set `V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc` for the distributed unpacked extension. The clients default to `wss://relay-azar.jimmy-marley.space/v2`. The public manifest key fixes the unpacked extension ID across installations; it is not a secret or authentication credential. A browser-store distribution must confirm its assigned ID and update the allowed origin if necessary. Additional test origins can be comma-separated. Do not allow wildcard origins. Production disables the local OBS endpoint.
 
 CircleCI promotes validated main revisions to `deploy/relay` when `AZAR_RELAY_DEPLOY_ENABLED=true` and relay build inputs have changed (or the deployment branch does not yet exist). The `azarremote-deploy` context contains `RELAY_DEPLOY_TOKEN`, a repository-scoped Contents write credential. Restrict context access to this project, main and non-SSH jobs. Coolify follows `deploy/relay` with automatic deployment enabled, never main. The branch advances only by fast-forward. Docker build and runtime smoke tests run in the server validation lane. Revert a faulty commit via main and the same validation workflow; a manual Coolify rollback is temporary and does not change the deployment branch.
 
@@ -47,7 +47,7 @@ Development defaults: 64 sessions, 128 WebSocket connections, eight guests and e
 From the repository root, run `node tools/package-extension.cjs` into a fresh `dist/extension-v2` directory. Load that directory in Chromium and start the local relay from the server directory:
 
 ```sh
-V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc npm run start:v2
+V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc npm start
 ```
 
 On Windows PowerShell, set `$env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"` before the npm command. The exact origin must be allowed; no wildcard is required. From an Azar tab, open the extension popup and select **Open session** (or **Ouvrir la session**). For local development, set the advanced server address to `ws://127.0.0.1:4051/v2` before creating a session. Create a session, generate an invitation, then explicitly grant permissions to the guest. A dedicated extension tab holds the connection and credentials in memory. Closing or reloading it loses the resume token; a brief network outage resumes the same membership while the page remains open. Navigation away from the selected tab ends control. The host reports command receipt, not confirmation of the third-party action.

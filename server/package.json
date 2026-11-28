@@ -1,18 +1,14 @@
 {
-  "name": "azar-skip-server",
+  "name": "azar-remote-relay",
   "version": "1.0.0",
-  "description": "Serveur WebSocket pour Azar Skip Remote (port 4050)",
-  "main": "server.js",
+  "description": "WebSocket session relay for Azar Remote",
+  "main": "v2/server.cjs",
   "scripts": {
-    "start": "pm2 startOrReload ecosystem.config.js",
-    "restart": "pm2 restart ecosystem.config.js",
-    "rebuild": "npm install",
-    "start:local": "node server.js",
-    "test": "node --test tests/*.test.cjs",
-    "start:v2": "node v2/server.cjs"
+    "start": "node v2/server.cjs",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "dotenv": "^16.6.1",
     "ws": "^8.18.0"
-  }
+  },
+  "private": true
 }

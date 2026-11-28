@@ -10,4 +10,4 @@ The maintainer will investigate on a private branch and coordinate remediation b
 
 ## Scope
 
-The session relay, browser extension, Windows application, installer and update verification are in scope. Obsolete relay code is outside the supported distribution. See the [security audit](docs/publication-audit.md) for outstanding distribution security checks.
+The session relay, browser extension, Windows application, installer and update verification are in scope. See the [security audit](docs/publication-audit.md) for outstanding distribution security checks.

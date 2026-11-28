@@ -65,6 +65,22 @@ async function pair(connect) {
   return { host, guest, created, invited, joined };
 }
 
+test('retired relay routes and shared-password joins are not supported', async t => {
+  const connect = await fixture(t);
+  await assert.rejects(connect(undefined, '/'), /403/);
+  const client = await connect();
+  const base = new URL(client.ws.url);
+  base.protocol = 'http:';
+  for (const endpoint of ['/', '/overlay.html', '/geo-overlay.html']) {
+    const response = await fetch(new URL(endpoint, base), { signal: AbortSignal.timeout(3000) });
+    assert.equal(response.status, 404);
+  }
+  const rejected = await client.request('join', { room: 'TEST', role: 'live', pass: 'example' });
+  assert.equal(rejected.type, 'error');
+  assert.equal(rejected.code, 'invalid_invite');
+  assert.equal((await client.request('snapshot')).code, 'not_joined');
+});
+
 test('sessions have distinct owners and invitations are single-use', async t => {
   const connect = await fixture(t);
   const a = await pair(connect);

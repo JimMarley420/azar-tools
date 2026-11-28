@@ -19,7 +19,7 @@ Start the relay in PowerShell:
 
 ```powershell
 $env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"
-npm run start:v2 --prefix server
+npm start --prefix server
 ```
 
 Start the Windows guest in another terminal from the repository root:
@@ -72,7 +72,7 @@ The checksum is for integrity comparison, not publisher authentication. The appl
 
 ## Chromium package
 
-Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension. The retired manifest and scripts are removed from the current source tree.
+Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension. 
 
 The [relay guide](../server/v2/README.md) covers local pairing and optional integrations. The original server repository retains its pre-monorepo history; server licensing remains a publication blocker.
 
