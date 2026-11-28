@@ -6,9 +6,9 @@ Use a Conventional Commit title: `feat(windows): add compact controls`, `fix(chr
 
 A PR touching Windows application source or installer payload/build inputs requires exactly one of `update: optional`, `update: recommended`, `update: required`, selected by the maintainer. Mixed changes follow the Windows rule. Server-only, Chromium-only, docs-only and test-only changes must not carry an update label. Renames check both paths. Legacy Windows source within the project is conservatively included. The policy is classification for review, not a release trigger or minimum-supported-version enforcement.
 
-PR metadata checks query GitHub for the exact checked-out commit and one open PR to main. Create a fine-grained PAT scoped only to this repository with Pull requests: Read-only and Metadata: Read-only. Set it as `PR_METADATA_TOKEN` in CircleCI Project Settings > Environment Variables; do not commit it. Do not expose private tokens to fork builds or untrusted collaborators. Before public contribution is enabled, replace this private-development setup with a trusted metadata-check execution boundary. Missing credentials or ambiguous/missing PRs fail closed.
+PR metadata checks query GitHub for the exact checked-out commit and one open PR to main. Create a fine-grained PAT scoped only to this repository with Pull requests: Read-only, Contents: Read-only and Metadata: Read-only. Set it as `PR_METADATA_TOKEN` in CircleCI Project Settings > Environment Variables; do not commit it. Do not expose private tokens to fork builds or untrusted collaborators. Before public contribution is enabled, replace this private-development setup with a trusted metadata-check execution boundary. Missing credentials or ambiguous/missing PRs fail closed.
 
-After editing a title, rerun the title check. Once the Worker policy rerun is configured, adding or removing an update label queues only the existing update-label job for the exact current PR commit. GitHub commit statuses do not automatically invalidate on metadata edits: the maintainer must verify the current title and labels and the fresh job result immediately before merge. The release procedure remains manual; no labels or check results publish an installer.
+After editing a title, rerun the title check. Once the Worker policy rerun is configured, adding or removing an update label queues only the existing update-label job for the exact current PR commit. GitHub commit statuses do not automatically invalidate on metadata edits: the maintainer must verify the current title and labels and the fresh job result immediately before merge. The release procedure remains opt-in; no labels or check results alone publish an installer. Add or remove `release: prerelease` before merge to select the test channel, independently of the update policy. It does not invalidate or rerun PR checks. The release planner reads the merged PR's GitHub label-event history; same-second ambiguity selects prerelease and inconsistent history blocks publication. Later label edits do not change the route. Do not rename or delete release routing labels while they are in use.
 
 ## Validation scope
 
@@ -28,7 +28,7 @@ foreach ($label in $labels) {
 }
 ```
 
-This creates or updates the named labels without deleting others. Type and area labels are additive. Priority and update labels are manual; remove obsolete area/type labels manually when a change is re-scoped.
+This creates or updates the named labels without deleting others. Type and area labels are additive. Priority, update and release labels are manual; remove obsolete area/type labels manually when a change is re-scoped.
 
 ## Cloudflare Worker
 

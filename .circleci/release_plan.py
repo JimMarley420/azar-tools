@@ -40,6 +40,7 @@ def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None)
     for item in decisions:
         if (type(item["number"]) is not int or item["number"] <= 0 or item["number"] in numbers or
             type(item["rank"]) is not int or item["rank"] not in range(4) or
+            type(item.get("prerelease", False)) is not bool or
             (item["policy"] not in LEVELS if item["rank"] else item["policy"] is not None)):
             raise ValueError("Invalid or duplicate PR decision")
         numbers.add(item["number"])
@@ -56,6 +57,7 @@ def make_plan(previous, minimum, decisions, sha, *, first=False, allocated=None)
     version(target_text)
     return {"schema": 1, "sha": sha, "previous": previous, "allocated": format_version(reserved),
             "version": target_text, "tag": "v" + target_text, "release": first or bool(rank),
+            "channel": "prerelease" if any(item.get("prerelease", False) for item in decisions) else "stable",
             "policy": selected, "minimum_supported_version": format_version(target if selected == "required" else low),
             "decisions": decisions}
 
@@ -67,6 +69,58 @@ def git(*args):
 def exact_merged_pr(pr, sha):
     return (pr.get("merged_at") and pr.get("state") == "closed" and pr.get("merge_commit_sha") == sha
             and pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == REPO)
+
+
+PRERELEASE_LABEL = "release: prerelease"
+EVENT_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def prerelease_at_merge(pr, sha, events):
+    """Recover the routing label from GitHub's merge and label history.
+
+    Event timestamps have second resolution. Ambiguity at the merge second
+    can only select prerelease, never bypass testing.
+    """
+    events = list(events)
+    merges = [e for e in events if e.get("event") == "merged"]
+    if len(merges) != 1 or merges[0].get("commit_id") != sha:
+        raise ValueError("Missing or ambiguous merge event")
+    merged = merges[0].get("created_at", "")
+    if not EVENT_TIME.fullmatch(merged) or merged != pr["merged_at"]:
+        raise ValueError("Merge event does not match PR merge time")
+    current = {label["name"] for label in pr["labels"] if label["name"].casefold().startswith("release:")}
+    if current - {PRERELEASE_LABEL}:
+        raise ValueError("Unknown release label")
+    changes = []
+    for event in events:
+        if event.get("event") not in ("labeled", "unlabeled"):
+            continue
+        name = event.get("label", {}).get("name")
+        if not isinstance(name, str):
+            raise ValueError("Invalid label event")
+        if not name.casefold().startswith("release:"):
+            continue
+        if name != PRERELEASE_LABEL:
+            raise ValueError("Unknown historical release label")
+        when, event_id = event.get("created_at", ""), event.get("id")
+        if not EVENT_TIME.fullmatch(when) or type(event_id) is not int or event_id <= 0:
+            raise ValueError("Invalid release label history")
+        changes.append((when, event_id, event["event"] == "labeled"))
+    if len({event_id for _, event_id, _ in changes}) != len(changes):
+        raise ValueError("Duplicate release label event")
+    active = False
+    selected = False
+    for when, _, added in sorted(changes):
+        if active == added:
+            raise ValueError("Inconsistent release label history")
+        active = added
+        if when < merged:
+            selected = active
+        elif when == merged:
+            selected = True
+    if active != (PRERELEASE_LABEL in current):
+        raise ValueError("Release label history does not match current labels")
+    return selected
 
 
 def collect_decisions(base, head):
@@ -89,9 +143,13 @@ def collect_decisions(base, head):
             raise ValueError("Merged PR identity changed")
         paths = changed_paths(pages(f"/pulls/{number}/files"), pr["changed_files"])
         decision = release_decision(pr, paths)
+        decision["prerelease"] = prerelease_at_merge(pr, sha, pages(f"/issues/{number}/events"))
         current = github(f"/pulls/{number}")
         if (not exact_merged_pr(current, sha) or current["number"] != number or
-                current["changed_files"] != pr["changed_files"] or release_decision(current, paths) != decision or
+                current["changed_files"] != pr["changed_files"] or
+                release_decision(current, paths) != {key: value for key, value in decision.items() if key != "prerelease"} or
+                {label["name"] for label in current["labels"] if label["name"].casefold().startswith("release:")} !=
+                {label["name"] for label in pr["labels"] if label["name"].casefold().startswith("release:")} or
                 current["title"] != pr["title"] or current.get("body") != pr.get("body")):
             raise ValueError("PR metadata changed during planning")
         decisions.append(decision)

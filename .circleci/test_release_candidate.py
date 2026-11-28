@@ -9,7 +9,7 @@ from release_candidate import API, UPLOAD, TAG, validated_assets, verify_remote_
 
 SHA = "a" * 40
 WORKFLOW = "11111111-1111-4111-8111-111111111111"
-PLAN = {"version": "2.0.0", "tag": "v2.0.0", "release": True, "sha": SHA}
+PLAN = {"version": "2.0.0", "tag": "v2.0.0", "release": True, "sha": SHA, "channel": "prerelease"}
 
 
 class CandidateTests(unittest.TestCase):
@@ -114,3 +114,10 @@ class CandidateTests(unittest.TestCase):
                 publish()
             self.assertEqual(request.call_count, 4)
             self.assertFalse(any(len(call.args) > 1 and call.args[1] == "PATCH" for call in request.call_args_list))
+
+    @patch("release_candidate.verify_bundle", return_value=({**PLAN, "channel": "stable"}, {}))
+    @patch("release_candidate.request")
+    def test_stable_route_cannot_publish_through_preview_job(self, request, bundle):
+        with self.assertRaisesRegex(ValueError, "Stable publication is not enabled"):
+            publish()
+        request.assert_not_called()

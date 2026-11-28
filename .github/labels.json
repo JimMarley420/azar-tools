@@ -118,5 +118,10 @@
     "name": "update: required",
     "color": "b60205",
     "description": "Maintainer-approved required Windows update"
+  },
+  {
+    "name": "release: prerelease",
+    "color": "7057ff",
+    "description": "Route the release candidate to prerelease testing before stable promotion"
   }
 ]

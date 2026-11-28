@@ -84,7 +84,8 @@ def file_digest(path, maximum=MAX_INSTALLER):
 
 
 def validated_assets(root, data, ext, workflow, *, publish=False):
-    if data["version"] != "2.0.0" or data["tag"] != TAG or data["release"] is not True:
+    if (data["version"] != "2.0.0" or data["tag"] != TAG or data["release"] is not True or
+            data.get("channel") not in ("stable", "prerelease")):
         raise ValueError("Unexpected initial release plan")
     setup = root / "windows" / "AzarRemote-2.0.0-Setup.exe"
     receipt = read_json(root / "windows" / "candidate.json")
@@ -142,6 +143,8 @@ def verify_remote_asset(asset, name, info):
 
 def publish():
     data, assets = verify_bundle(publish=True)
+    if data["channel"] != "prerelease":
+        raise ValueError("Stable publication is not enabled; the merged PRs did not select prerelease")
     repo = request(API)
     if repo.get("full_name") != REPO or repo.get("private") is not True:
         raise ValueError("This workflow only permits private prereleases")

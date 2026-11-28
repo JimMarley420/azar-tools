@@ -15,6 +15,7 @@ class PolicyTests(unittest.TestCase):
         for path in ("azarSkip.UI/azarSkip.UI/Core/AuthenticatedUpdates.cs", "Installer/v2-version.txt", "Installer/build-v2.ps1", "azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj"):
             for label in ("update: optional", "update: recommended", "update: required"):
                 validate_update_label([label, "type: bug"], [path])
+                validate_update_label([label, "release: prerelease"], [path])
             for labels in ([], ["update: unknown"], ["update: required", "update: optional"]):
                 with self.assertRaises(ValueError):
                     validate_update_label(labels, [path])
@@ -22,6 +23,7 @@ class PolicyTests(unittest.TestCase):
     def test_other_changes_do_not_trigger_windows_update(self):
         paths = ["server/v2/server.cjs", "extension/session-content.js", "docs/development.md", "README.fr.md", ".circleci/config.yml", "tests/GuestSession.Integration/Program.cs", "Installer/updates.md", "Installer/smoke-v2.ps1"]
         validate_update_label(["type: feature"], paths)
+        validate_update_label(["release: prerelease"], paths)
         with self.assertRaises(ValueError):
             validate_update_label(["update: optional"], paths)
         with self.assertRaises(ValueError):
