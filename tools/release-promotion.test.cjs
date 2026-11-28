@@ -56,6 +56,21 @@ test('promotion preserves exact tested bytes, rejects altered or non-increasing 
   await assert.rejects(promote(installer, key, preview, hash, '--first-release', stable), /EEXIST/);
   await renewStable(installer, key, stable, at('renewed.json'));
   assert.equal(read(at('renewed.json')).sha256, hash);
+  // A valid major release must retain the same cryptographic and artifact checks.
+  const nextMajor = String(Number(version.split('.')[0]) + 1) + '.0.0';
+  const majorInstaller = at('AzarRemote-' + nextMajor + '-Setup.exe');
+  fs.writeFileSync(majorInstaller, bytes);
+  const majorPayload = Buffer.from(JSON.stringify({ ...candidate, version: nextMajor }));
+  const majorSignature = crypto.sign('sha256', majorPayload, {
+    key: privateKey, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32
+  });
+  fs.writeFileSync(at('major-preview.json'), JSON.stringify({
+    payload: majorPayload.toString('base64'), signature: majorSignature.toString('base64')
+  }));
+  await promote(majorInstaller, key, at('major-preview.json'), hash, stable, at('major-stable.json'));
+  assert.equal(read(at('major-stable.json')).version, nextMajor);
+  assert.equal(read(at('major-stable.json')).sha256, hash);
+  await assert.rejects(promote(installer, key, preview, hash, at('major-stable.json'), at('downgrade.json')), /increase/);
   fs.writeFileSync(installer, Buffer.from('wrong'));
   await assert.rejects(renewStable(installer, key, stable, at('renewed-bad.json')), /differs/);
 });

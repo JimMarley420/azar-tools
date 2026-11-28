@@ -106,6 +106,10 @@ def main():
     parser.add_argument("--minimum-supported-version")
     parser.add_argument("--allocated-version")
     args = parser.parse_args()
+    origin = git("remote", "get-url", "origin")
+    if origin not in (f"https://github.com/{REPO}.git", f"https://github.com/{REPO}",
+                      f"git@github.com:{REPO}.git", f"ssh://git@github.com/{REPO}.git"):
+        raise ValueError("Unexpected release repository origin")
     head = git("rev-parse", "HEAD")
     # The caller must fetch the protected upstream main ref. Never plan from a feature branch.
     if head != git("rev-parse", "refs/remotes/origin/main"):

@@ -64,3 +64,29 @@ class ReleasePlanTests(unittest.TestCase):
     def test_direct_commit_cannot_plan(self, run, git, pages):
         with self.assertRaisesRegex(ValueError, "one merged main PR"):
             collect_decisions(ROLLOUT_BASE, SHA)
+
+    def test_collect_exact_merged_pr_and_reject_changed_metadata(self):
+        pr = {"number": 42, "state": "closed", "merged_at": "2026-11-28T00:00:00Z",
+              "merge_commit_sha": SHA,
+              "base": {"ref": "main", "repo": {"full_name": "JimMarley420/azar-tools"}},
+              "title": "feat: improve settings", "body": "", "changed_files": 1,
+              "labels": [{"name": "update: recommended"}]}
+        files = [{"filename": WINDOWS[0]}]
+        with patch("release_plan.git", side_effect=[SHA, ROLLOUT_BASE]), \
+             patch("release_plan.subprocess.run"), \
+             patch("release_plan.pages", side_effect=[[pr], files]), \
+             patch("release_plan.github", side_effect=[pr, pr]):
+            self.assertEqual(collect_decisions(ROLLOUT_BASE, SHA), [decision(42, 2, "recommended")])
+        altered = {**pr, "labels": [{"name": "update: required"}]}
+        with patch("release_plan.git", side_effect=[SHA, ROLLOUT_BASE]), \
+             patch("release_plan.subprocess.run"), \
+             patch("release_plan.pages", side_effect=[[pr], files]), \
+             patch("release_plan.github", side_effect=[pr, altered]):
+            with self.assertRaisesRegex(ValueError, "metadata changed"):
+                collect_decisions(ROLLOUT_BASE, SHA)
+
+    @patch("release_plan.git", side_effect=[SHA, "b" * 40])
+    @patch("release_plan.subprocess.run")
+    def test_baseline_must_be_on_first_parent_chain(self, run, git):
+        with self.assertRaisesRegex(ValueError, "first-parent history"):
+            collect_decisions(ROLLOUT_BASE, SHA)
