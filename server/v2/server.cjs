@@ -540,11 +540,17 @@ if (require.main === module) {
   async function start() {
     const mode = process.env.V2_MODE ?? 'development';
     if (!['development', 'production'].includes(mode)) throw new Error('Invalid relay mode');
-    const port = Number(process.env.V2_PORT ?? 4051);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid relay port');
-    const app = createServer({ allowedOrigins, production: mode === 'production' });
+    const production = mode === 'production';
+    const rawPort = process.env.V2_PORT ?? '4051';
+    const port = Number(rawPort);
+    if (!/^(0|[1-9][0-9]{0,4})$/.test(rawPort) || port > 65535 || (production && port === 0)) {
+      throw new Error('Invalid relay port');
+    }
+    const app = createServer({ allowedOrigins, production });
     await app.listen(port);
-    console.log('Azar Remote relay listening on ' + app.address().address + ':' + port);
+    const address = app.address();
+    console.log((production ? 'Azar Remote relay listening on ' : 'v2 development relay listening on ') +
+      address.address + ':' + address.port);
     let stopping = false;
     async function stop() {
       if (stopping) return;

@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const { spawn, spawnSync } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const path = require('node:path');
 const { WebSocket } = require('ws');
 const { createServer } = require('../v2/server.cjs');
 
@@ -585,4 +588,37 @@ test('production binds the container network, serves health, rejects unknown ori
   const denied = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
   ws.send(JSON.stringify({ id: 'overlay', type: 'overlay_create' }));
   assert.equal(JSON.parse((await denied)[0]).code, 'overlay_unavailable');
+});
+
+
+test('CLI development relay accepts an ephemeral port and reports its actual address', async t => {
+  const relay = spawn(process.execPath, [path.join(__dirname, '../v2/server.cjs')], {
+    env: { ...process.env, V2_MODE: 'development', V2_PORT: '0', V2_ALLOWED_ORIGINS: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exited = once(relay, 'close');
+  t.after(async () => {
+    relay.kill('SIGTERM');
+    await exited;
+  });
+  const output = createInterface({ input: relay.stdout });
+  const [line] = await once(output, 'line', { signal: AbortSignal.timeout(5000) });
+  const match = /^v2 development relay listening on 127\.0\.0\.1:([1-9][0-9]*)$/.exec(line);
+  assert.ok(match, line);
+  const health = await fetch('http://127.0.0.1:' + match[1] + '/healthz', { signal: AbortSignal.timeout(3000) });
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
+});
+
+test('CLI production relay rejects ephemeral and malformed ports', () => {
+  for (const port of ['0', '', '-1', '65536', '0xFD3']) {
+    const result = spawnSync(process.execPath, [path.join(__dirname, '../v2/server.cjs')], {
+      env: { ...process.env, V2_MODE: 'production', V2_PORT: port,
+        V2_ALLOWED_ORIGINS: 'chrome-extension://' + 'a'.repeat(32) },
+      encoding: 'utf8', timeout: 5000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Invalid relay port/);
+  }
 });
