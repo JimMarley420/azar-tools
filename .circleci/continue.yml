@@ -125,7 +125,10 @@ jobs:
       - checkout
       - run:
           name: Install locked dependencies
-          command: cd server && npm ci
+          command: cd server && npm ci --ignore-scripts --no-audit
+      - run:
+          name: Audit locked npm dependencies
+          command: npm audit --prefix server --audit-level=high
       - run:
           name: Check server syntax
           command: |
@@ -151,6 +154,11 @@ jobs:
     docker:
       - image: cimg/node:22
     resource_class: medium
+    environment:
+      NuGetAudit: "true"
+      NuGetAuditMode: all
+      NuGetAuditLevel: low
+      WarningsAsErrors: "NU1900;NU1903;NU1904;NU1905"
     steps:
       - checkout
       - run:
@@ -160,8 +168,11 @@ jobs:
             bash /tmp/dotnet-install.sh --version 10.0.404 --install-dir "$HOME/.dotnet"
             echo 'export PATH="$HOME/.dotnet:$PATH"' >> "$BASH_ENV"
       - run:
+          name: Restore and audit Windows dependencies
+          command: dotnet restore azarSkip.UI/azarSkip.UI.slnx -p:EnableWindowsTargeting=true
+      - run:
           name: Cross-compile Windows WPF application
-          command: dotnet build azarSkip.UI/azarSkip.UI.slnx -c Release -p:EnableWindowsTargeting=true
+          command: dotnet build azarSkip.UI/azarSkip.UI.slnx --no-restore -c Release -p:EnableWindowsTargeting=true
       - run:
           name: Run native client integration against Node relay
           command: |
@@ -327,6 +338,10 @@ jobs:
           command: |
             $ErrorActionPreference = 'Stop'
             $env:PATH = "$env:USERPROFILE\.dotnet;$env:PATH"
+            $env:NuGetAudit = 'true'
+            $env:NuGetAuditMode = 'all'
+            $env:NuGetAuditLevel = 'low'
+            $env:WarningsAsErrors = 'NU1900;NU1903;NU1904;NU1905'
             $Version = (Get-Content Installer/v2-version.txt -Raw).Trim()
             if (Test-Path release-workspace/release-plan.json) {
               $Version = (Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json).version
