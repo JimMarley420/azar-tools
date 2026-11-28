@@ -1,5 +1,6 @@
 import hashlib
 import io
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 from extension_release import (ASSET_PREFIX, build_zip, historical_package, ledger,
-                               same_version, verify_migration, version, zip_contents)
+                               publish, same_version, verify_migration, version, zip_contents)
 
 SHA = "a" * 40
 
@@ -15,7 +16,7 @@ SHA = "a" * 40
 class ExtensionReleaseTests(unittest.TestCase):
     def test_canonical_numeric_order(self):
         self.assertGreater(version("1.10.0"), version("1.9.99"))
-        for value in ("01.2.3", "1.2.65536", "1.2", "1.2.3-preview", "1.2.3\n"):
+        for value in ("0.0.0", "01.2.3", "1.2.65536", "1.2", "1.2.3-preview", "1.2.3\n"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 version(value)
 
@@ -49,8 +50,34 @@ class ExtensionReleaseTests(unittest.TestCase):
             ledger([{**release, "assets": remote[:1]}], tags)
         with self.assertRaises(ValueError):
             ledger([{**release, "prerelease": True}], tags)
-        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+        with self.assertRaisesRegex(ValueError, "version reused"):
             same_version(release, {**assets, name: (None, {**info, "sha256": "c" * 64})})
+
+    def test_publish_initial_standalone_and_same_version_noop(self):
+        name = ASSET_PREFIX + "1.15.0.zip"
+        info = {"size": 7, "sha256": "b" * 64}
+        assets = {key: (Path(key), info) for key in (name, name + ".sha256")}
+        remote = [{"name": key, "state": "uploaded", "size": 7, "digest": "sha256:" + info["sha256"]} for key in assets]
+        release = {"tag_name": "extension-v1.15.0", "draft": False, "prerelease": False, "assets": remote}
+        with patch.dict(os.environ, {"AZAR_RELEASES_ENABLED": "true"}), \
+             patch("extension_release.exact_main", return_value=SHA), \
+             patch("extension_release.require_private_repo"), \
+             patch("extension_release.git", return_value="false"), \
+             patch("extension_release.remote_tags", return_value={}) as tags, \
+             patch("extension_release.reconciled_releases", return_value=[]) as releases, \
+             patch("extension_release.pages", return_value=[]), \
+             patch("extension_release.build_zip", return_value=("1.15.0", assets)), \
+             patch("extension_release.upload_release") as upload:
+            publish()
+            upload.assert_called_once_with({"version": "1.15.0", "tag": "extension-v1.15.0",
+                                            "sha": SHA, "channel": "stable"}, assets,
+                                           "## Browser extension\n\nStandalone ZIP distribution for the Azar Remote host.",
+                                           extension=True)
+            upload.reset_mock()
+            tags.return_value = {(1, 15, 0): SHA}
+            releases.return_value = [release]
+            publish()
+            upload.assert_not_called()
 
     def test_historical_package_uses_extension_version_not_windows_version(self):
         older = {"tag_name": "v3.0.0", "draft": False, "prerelease": False,

@@ -34,7 +34,7 @@ EXTENSION_TAG = re.compile(r"extension-v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})
 def is_extension_release(release):
     tag = release.get("tag_name", "")
     match = EXTENSION_TAG.fullmatch(tag)
-    return bool(match and max(map(int, match.groups())) <= 65535)
+    return bool(match and any(map(int, match.groups())) and max(map(int, match.groups())) <= 65535)
 
 
 def windows_releases(releases):

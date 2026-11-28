@@ -14,7 +14,7 @@ from check_pr import github, pages
 from policy import validate_title
 from release_candidate import (EXTENSION_TAG, exact_main, file_digest, git, manifest_asset,
                                open_asset, reconciled_releases, require_private_repo,
-                               upload_release, verify_remote_asset, windows_releases)
+                               release_identity, upload_release, verify_remote_asset, windows_releases)
 from release_plan import exact_merged_pr
 
 MAX_ZIP = 16 * 1024 * 1024
@@ -25,9 +25,12 @@ EXTENSION_ID = "bkohdheeooefhmnfchndkfojinokmhjc"
 
 def version(text):
     match = EXTENSION_TAG.fullmatch(PREFIX + text) if isinstance(text, str) else None
-    if not match or max(map(int, match.groups())) > 65535:
+    if not match:
         raise ValueError("Expected a three-component browser extension version")
-    return tuple(map(int, match.groups()))
+    numeric = tuple(map(int, match.groups()))
+    if max(numeric) > 65535 or not any(numeric):
+        raise ValueError("Invalid browser extension version")
+    return numeric
 
 
 def read_manifest(path):
@@ -102,7 +105,10 @@ def ledger(releases, tags):
 
 def same_version(release, assets):
     for name, (_, info) in assets.items():
-        verify_remote_asset(manifest_asset(release, name), name, info)
+        try:
+            verify_remote_asset(manifest_asset(release, name), name, info)
+        except ValueError as error:
+            raise ValueError("Extension version reused with different asset bytes: " + name) from error
 
 
 def historical_package(releases):
@@ -200,12 +206,15 @@ def publish():
                                "refs/tags/" + release["tag_name"]).split("\t", 1)[0]
                 if not re.fullmatch(r"[0-9a-f]{40}", previous):
                     raise ValueError("Historical release tag missing")
+                if number == old:
+                    previous = None
         # A migration of unchanged bytes still needs a standalone release.
-        notes = release_notes(previous, head) if indexed or (historical and number > old) else release_notes(None, head)
+        notes = release_notes(previous, head)
         if exact_main() != head or remote_tags() != tags:
             raise ValueError("Extension allocation changed")
         current = reconciled_releases(new_tag=PREFIX + text, extension=True)
-        if ledger(current, tags) != indexed:
+        current_index = ledger(current, tags)
+        if sorted(map(release_identity, current_index.values())) != sorted(map(release_identity, indexed.values())):
             raise ValueError("Extension release ledger changed")
         upload_release({"version": text, "tag": PREFIX + text, "sha": head, "channel": "stable"},
                        assets, notes, extension=True)
