@@ -13,7 +13,7 @@ import zipfile
 from check_pr import github, pages
 from policy import validate_title
 from release_candidate import (EXTENSION_TAG, StaleMain, exact_main, file_digest, git, manifest_asset,
-                               open_asset, reconciled_releases, require_private_repo,
+                               open_asset, reconciled_releases, require_release_repo,
                                release_identity, upload_release, verify_remote_asset, windows_releases)
 from release_plan import exact_merged_pr
 
@@ -175,7 +175,7 @@ def publish():
     if os.environ.get("AZAR_RELEASES_ENABLED") != "true":
         raise ValueError("Automatic release publication is disabled")
     head = exact_main()
-    require_private_repo()
+    require_release_repo()
     if git("rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
     tags = remote_tags()

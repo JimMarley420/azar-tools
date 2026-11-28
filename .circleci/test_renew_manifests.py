@@ -56,7 +56,7 @@ class RenewalTests(unittest.TestCase):
                 return None
             raise AssertionError(method)
         with patch("renew_manifests.request", side_effect=request), \
-             patch("renew_manifests.require_private_repo"), \
+             patch("renew_manifests.require_release_repo"), \
              patch("renew_manifests.tag_versions", return_value=TAGS), \
              patch("renew_manifests.verified_release", side_effect=lambda *a, asset, **k: identity[asset["id"]]):
             renewal = ManifestRenewal(copy.deepcopy(remote), (2, 2, 0), "stable", TAGS)

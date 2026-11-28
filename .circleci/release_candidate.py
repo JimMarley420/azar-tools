@@ -1,4 +1,4 @@
-"""Build versioned candidates and publish signed private releases."""
+"""Build versioned candidates and publish signed releases."""
 import base64
 import hashlib
 import json
@@ -276,10 +276,16 @@ def verify_remote_asset(asset, name, info):
         raise ValueError("Uploaded asset identity/digest mismatch: " + name)
 
 
-def require_private_repo():
+def require_release_repo():
     repo = request(API)
-    if repo.get("full_name") != REPO or repo.get("private") is not True:
-        raise ValueError("This workflow only permits private releases")
+    if repo.get("full_name") != REPO:
+        raise ValueError("Release repository identity mismatch")
+    if repo.get("private") is True and repo.get("visibility", "private") == "private":
+        return
+    if (repo.get("private") is False and repo.get("visibility") == "public"
+            and os.environ.get("AZAR_PUBLIC_RELEASES_ENABLED") == "true"):
+        return
+    raise ValueError("This workflow only permits private releases unless public publication is explicitly enabled")
 
 
 @contextmanager
@@ -377,7 +383,7 @@ def publish(*, preview_only=False):
     data, assets = verify_bundle(publish=True)
     if preview_only and data["channel"] != "prerelease":
         raise ValueError("Prerelease-only publication cannot publish a stable route")
-    require_private_repo()
+    require_release_repo()
     releases = reconcile_allocation(data)
     notes = release_notes(data)
     with tempfile.TemporaryDirectory() as directory, signing_key() as key:
@@ -452,7 +458,7 @@ def promote_release(target, approved):
     head = exact_main()
     if git("rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
-    require_private_repo()
+    require_release_repo()
     releases = reconciled_releases()
     tags = tag_versions()
     release = promotion_target(releases, tags, numeric)
@@ -480,7 +486,7 @@ def promote_release(target, approved):
         signer("promote-approved", setup, key, preview, approved, previous_stable(releases, root), stable)
         info = file_digest(stable, 16384)
         exact_main()
-        require_private_repo()
+        require_release_repo()
         if (tag_versions() != tags or
                 sorted(map(release_identity, reconciled_releases())) != sorted(map(release_identity, releases)) or
                 release_identity(request(API + "/releases/" + str(rid))) != release_identity(original)):
@@ -493,7 +499,7 @@ def promote_release(target, approved):
                 asset_identity(current) != sorted(expected)):
             raise ValueError("Release assets changed before promotion")
         exact_main()
-        require_private_repo()
+        require_release_repo()
         if tag_versions() != tags:
             raise ValueError("Release tags changed during promotion")
         result = request(API + "/releases/" + str(rid), "PATCH",
@@ -548,7 +554,7 @@ def discard_stale_draft(draft, data):
     # Only roll back a verified, unchanged CI draft with no allocated tag.
     rid = draft["id"]
     url = API + "/releases/" + str(rid)
-    require_private_repo()
+    require_release_repo()
     current = request(url)
     if (current.get("id") != rid or current.get("draft") is not True or
             current.get("prerelease") is not True or current.get("tag_name") != data["tag"] or
@@ -594,7 +600,7 @@ def upload_release(data, assets, notes, *, extension=False):
         raise ValueError("Draft target changed")
     if git("ls-remote", "--tags", "origin", "refs/tags/" + tag):
         raise ValueError("Tag appeared before publication; reconcile manually")
-    require_private_repo()
+    require_release_repo()
     try:
         exact_main()
     except StaleMain:
@@ -604,7 +610,7 @@ def upload_release(data, assets, notes, *, extension=False):
                      {"draft": False, "prerelease": preview, "make_latest": "false" if preview or extension else "true", "body": notes})
     if result.get("draft") is not False or result.get("prerelease") is not preview or result.get("tag_name") != tag:
         raise ValueError("Unexpected publication response; reconcile manually")
-    print("Private release published:", tag, data["channel"])
+    print("Release published:", tag, data["channel"])
 
 
 def run_command(command):

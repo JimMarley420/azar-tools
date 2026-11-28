@@ -61,7 +61,7 @@ class ExtensionReleaseTests(unittest.TestCase):
         release = {"tag_name": "extension-v1.15.0", "draft": False, "prerelease": False, "assets": remote}
         with patch.dict(os.environ, {"AZAR_RELEASES_ENABLED": "true"}), \
              patch("extension_release.exact_main", return_value=SHA), \
-             patch("extension_release.require_private_repo"), \
+             patch("extension_release.require_release_repo"), \
              patch("extension_release.git", return_value="false"), \
              patch("extension_release.remote_tags", return_value={}) as tags, \
              patch("extension_release.reconciled_releases", return_value=[]) as releases, \

@@ -1,11 +1,12 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import StaleMain, API, UPLOAD, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
+from release_candidate import StaleMain, API, UPLOAD, require_release_repo, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
 
 TAG = "v2.0.0"
 
@@ -71,11 +72,52 @@ class CandidateTests(unittest.TestCase):
             verify_remote_asset({**good, "digest": None}, self.setup.name, info)
 
     @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
-    @patch("release_candidate.request", return_value={"full_name": "JimMarley420/azar-tools", "private": False})
-    def test_public_repository_never_publishes(self, request, bundle):
-        with self.assertRaisesRegex(ValueError, "private releases"):
-            publish()
+    @patch("release_candidate.request", return_value={"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"})
+    def test_public_repository_never_publishes_without_explicit_authorization(self, request, bundle):
+        with patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": "false"}):
+            with self.assertRaisesRegex(ValueError, "private releases"):
+                publish()
         self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args, (API,))
+
+    def test_public_release_gate_requires_exact_repo_visibility_and_opt_in(self):
+        public = {"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"}
+        private = {**public, "private": True, "visibility": "private"}
+        for value in ("", "false", "TRUE", "1", "true"):
+            with self.subTest(flag=value), patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": value}), \
+                 patch("release_candidate.request", return_value=private):
+                require_release_repo()
+            with self.subTest(flag=value), patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": value}), \
+                 patch("release_candidate.request", return_value=public):
+                if value == "true":
+                    require_release_repo()
+                else:
+                    with self.assertRaisesRegex(ValueError, "private releases"):
+                        require_release_repo()
+        for repo in ({**public, "full_name": "other/repo"},
+                     {**public, "visibility": "internal"},
+                     {**public, "private": True},
+                     {**private, "private": None},
+                     {"full_name": public["full_name"], "private": False}):
+            with self.subTest(repo=repo), patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": "true"}), \
+                 patch("release_candidate.request", return_value=repo):
+                with self.assertRaises(ValueError):
+                    require_release_repo()
+
+    def test_authorized_public_publication_keeps_verified_bundle_and_upload_path(self):
+        public = {"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"}
+        with patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": "true"}), \
+             patch("release_candidate.verify_bundle", return_value=(PLAN, {})) as bundle, \
+             patch("release_candidate.request", return_value=public), \
+             patch("release_candidate.reconcile_allocation", return_value=[]) as ledger, \
+             patch("release_candidate.release_notes", return_value="Changes"), \
+             patch("release_candidate.signed_assets", return_value={}) as signing, \
+             patch("release_candidate.upload_release") as upload:
+            publish()
+            bundle.assert_called_once_with(publish=True)
+            ledger.assert_called_once_with(PLAN)
+            signing.assert_called_once()
+            upload.assert_called_once_with(PLAN, {}, "Changes")
 
     @patch("release_candidate.pages", return_value=[])
     @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))

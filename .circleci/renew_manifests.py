@@ -8,7 +8,7 @@ import time
 from release_candidate import (
     API, UPLOAD, StaleMain, asset_identity, download_installer, download_manifest,
     exact_main, file_digest, manifest_asset, reconciled_releases,
-    release_identity, request, require_private_repo, signer, signing_key,
+    release_identity, request, require_release_repo, signer, signing_key,
     tag_versions, verified_release, verify_remote_asset, version,
 )
 
@@ -55,7 +55,7 @@ class ManifestRenewal:
         self.url = API + "/releases/" + str(release["id"])
 
     def confirm(self):
-        require_private_repo()
+        require_release_repo()
         if tag_versions() != self.tags:
             raise ValueError("Release tags changed during renewal")
         if release_identity(request(self.url)) != release_identity(self.release):
@@ -154,7 +154,7 @@ def renew():
     if os.environ.get("AZAR_RELEASES_ENABLED") != "true":
         raise ValueError("Release publication is disabled")
     exact_main()
-    require_private_repo()
+    require_release_repo()
     releases = reconciled_releases()
     tags = tag_versions()
     for release, numeric, channel in active_releases(releases, tags):
