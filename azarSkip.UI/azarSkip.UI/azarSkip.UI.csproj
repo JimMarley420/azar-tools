@@ -11,18 +11,8 @@
     <RootNamespace>azarSkip.UI</RootNamespace>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(V2Distribution)' == 'true'">
-    <DefineConstants>$(DefineConstants);V2_DISTRIBUTION</DefineConstants>
-  </PropertyGroup>
-
-  <ItemGroup Condition="'$(V2Distribution)' == 'true'">
-    <Compile Remove="MainWindow.xaml.cs;ConfirmDialog.xaml.cs;UpdateProgressWindow.xaml.cs;ViewModels/**/*.cs;Converters/**/*.cs;Core/CredentialManager.cs;Core/FluentDialog.cs;Core/SkipClient.cs;Core/UpdateChecker.cs;Core/WebSocketClient.cs" />
-    <Page Remove="MainWindow.xaml;ConfirmDialog.xaml;UpdateProgressWindow.xaml" />
-    <AssemblyMetadata Include="V2UpdatePublicKey" Value="$(V2UpdatePublicKey)" />
-  </ItemGroup>
-
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" Condition="'$(V2Distribution)' != 'true'" />
+    <AssemblyMetadata Include="V2UpdatePublicKey" Value="$(V2UpdatePublicKey)" />
     <PackageReference Include="WPF-UI" Version="3.0.5" />
   </ItemGroup>
 

@@ -22,10 +22,10 @@ $env:V2_ALLOWED_ORIGINS = "chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc"
 npm run start:v2 --prefix server
 ```
 
-Start the isolated Windows guest in another terminal from the repository root:
+Start the Windows guest in another terminal from the repository root:
 
 ```powershell
-dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj -p:V2Distribution=true
+dotnet run --project .\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj
 ```
 
 Open the extension on an authorized Azar tab, choose **Open session**, create a session and paste its invitation into the Windows guest. Explicitly grant the guest the required permissions. Keep the host session page open. Both clients default to `wss://relay-azar.jimmy-marley.space/v2`. Before creating or joining a local session, set the server address in each client's advanced settings to `ws://127.0.0.1:4051/v2`.
@@ -60,7 +60,7 @@ Install .NET 10 and Inno Setup 6.7.4, then run from a fresh checkout in PowerShe
 .\Installer\build-v2.ps1
 ```
 
-The setup and SHA-256 checksum are generated under `dist/windows-v2`. The immutable candidate version comes from `Installer/v2-version.txt`; the preview uses a separate install identity, directory and preferences from the legacy application. The v2 distribution build excludes the legacy windows, transport, credential storage and updater at compile time; CI inspects the published assembly. The default developer build retains legacy maintenance access. The original installer script is unchanged for private maintenance. No installer is signed or published by this step.
+The setup and SHA-256 checksum are generated under `dist/windows-v2`. The local candidate version comes from `Installer/v2-version.txt`; automated release builds use the allocated version. All builds compile the same Windows application. CI inspects the published assembly to prevent reintroduction of historical windows, transport, credentials or updater code. Existing v2 install identity and preferences are preserved. No installer is signed or published by this step.
 
 Full CI validation produces private Chromium and Windows ZIP previews; scoped PR jobs may omit unaffected artifacts. For an actual Windows installer build and install/start/reinstall/uninstall smoke test, trigger the CircleCI pipeline with boolean parameter `build-installer: true` (uses Windows machine credits). Run the local smoke script only with a disposable test user without an existing preview installation:
 

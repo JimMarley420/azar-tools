@@ -10,7 +10,7 @@ The three application checks and both metadata checks must pass on the proposed 
 
 ## Boundaries
 
-Do not introduce collection of third-party personal data, automatic guest actions outside explicit grants, credential logging or integrations that bypass platform restrictions. Keep the legacy maintenance path isolated from v2 packages. Never commit installers, local environment files, signing keys or test logs containing private data.
+Do not introduce collection of third-party personal data, automatic guest actions outside explicit grants, credential logging or integrations that bypass platform restrictions. Do not restore historical Windows code or include archived browser or relay scripts in distribution packages. Never commit installers, local environment files, signing keys or test logs containing private data.
 
 Use English for code, commits and PRs. User-facing changes must preserve French and English translations. Keep documentation consistent with shipped behavior. Do not add dependencies without a specific need and review of licensing and security.
 

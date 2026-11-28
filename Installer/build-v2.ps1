@@ -27,7 +27,7 @@ if ($env:V2UpdatePublicKey -and [Convert]::FromBase64String($env:V2UpdatePublicK
 $Project = Join-Path $PSScriptRoot '..\azarSkip.UI\azarSkip.UI\azarSkip.UI.csproj'
 $PublishDir = Join-Path $OutputDir 'publish'
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
-& dotnet publish $Project -c Release -r win-x64 --self-contained true "-p:Version=$Version" -p:V2Distribution=true -o $PublishDir
+& dotnet publish $Project -c Release -r win-x64 --self-contained true "-p:Version=$Version" -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 $Exe = Join-Path $PublishDir 'AzarRemote.exe'
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw 'Published executable is missing.' }

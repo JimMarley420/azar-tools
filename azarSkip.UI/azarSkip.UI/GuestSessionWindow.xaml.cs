@@ -26,15 +26,10 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     private readonly string _preferencesPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-#if V2_DISTRIBUTION
         "AzarRemotePreview",
-#else
-        "AzarRemote",
-#endif
         "v2-preferences.json");
     private SessionPreferences _preferences = new();
     private bool _compact;
-    private bool _openingLegacy;
     private CancellationTokenSource? _updateCancellation;
     private string? _updatePublicKey;
     private string? _previewVersion;
@@ -50,14 +45,10 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     public GuestSessionWindow()
     {
         InitializeComponent();
-#if V2_DISTRIBUTION
-        LegacySettings.Visibility = Visibility.Collapsed;
-        UpdatePanel.Visibility = Visibility.Visible;
         var assembly = typeof(GuestSessionWindow).Assembly;
         _previewVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
         var metadata = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray();
         _updatePublicKey = metadata.FirstOrDefault(x => x.Key == "V2UpdatePublicKey")?.Value;
-#endif
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
         ApplyContrast();
@@ -85,11 +76,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     {
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(_preferences.Language));
-#if V2_DISTRIBUTION
         var version = _previewVersion ?? "0.0.0";
-#else
-        var version = UpdateChecker.GetCurrentVersion();
-#endif
         if (UpdatePanel.Visibility == Visibility.Visible && !UpdatesConfigured)
             UpdateFeedback.Text = L("updateNotConfigured");
         VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
@@ -235,17 +222,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         Topmost = PinCheck.IsChecked == true;
         _preferences = _preferences with { AlwaysOnTop = Topmost };
         SavePreferences();
-    }
-
-    private void Legacy_Click(object sender, RoutedEventArgs e)
-    {
-#if !V2_DISTRIBUTION
-        if (_run is not null || _openingLegacy || _leaving || _closing) return;
-        _openingLegacy = true;
-        try { new MainWindow(checkUpdates: false) { Owner = this }.ShowDialog(); }
-        catch (Exception) { FeedbackText.Text = L("legacyError"); }
-        finally { _openingLegacy = false; }
-#endif
     }
 
     private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
@@ -482,7 +458,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         ActivePanel.Visibility = view.ShowControls ? Visibility.Visible : Visibility.Collapsed;
         LeaveButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
         LeaveButton.Content = state.Status == "connecting" ? L("cancel") : L("leave");
-        LegacyButton.IsEnabled = idle && _run is null && !_leaving && !_closing;
         WaitingTitle.Text = state.Status == "connecting" ? L("connectingTitle") : L("reconnection");
         WaitingDescription.Text = state.Status == "connecting" ? L("verifyInvite") : L("restoreSession");
         StatusText.Text = view.Status;

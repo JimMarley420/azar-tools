@@ -10,4 +10,4 @@ The maintainer will investigate on a private branch and coordinate remediation b
 
 ## Scope
 
-The v2 relay, Chromium package, Windows distribution and signed update verification are in scope for private development testing. The legacy implementation is maintained separately for existing private use; it is not a public security contract. No public release or security-supported version has been declared. See [publication blockers](docs/publication-audit.md).
+The v2 relay, Chromium package, Windows distribution and signed update verification are in scope for private development testing. Historical browser and relay code is outside the supported distribution; the historical Windows implementation has been removed from the working tree. No public release or security-supported version has been declared. See [publication blockers](docs/publication-audit.md).
