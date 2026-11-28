@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Text.RegularExpressions;
@@ -237,7 +239,11 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         try
         {
             UpdateFeedback.Text = L("updateChecking");
-            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!,
+            var policyStore = new UpdatePolicyStore(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
+                (bytes, channel) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser),
+                (bytes, channel) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + channel), DataProtectionScope.CurrentUser));
+            using var updates = new AuthenticatedUpdates(_updateBaseUrl!, _updatePublicKey!, _previewVersion!, policyStore,
                 PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
             var available = await updates.CheckAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();

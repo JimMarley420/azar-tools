@@ -20,9 +20,18 @@ function privateKey(keyPath) {
     throw Error('Expected RSA 3072 or 4096 private key');
   return key;
 }
+const levels = ["optional", "recommended", "required"];
+const validFloor = value => value === "0.0.0" || validVersion(value);
+function validatePolicy(data) {
+  if (!validVersion(data.version) || !validFloor(data.minimum_supported_version) ||
+      !levels.includes(data.policy) || compare(data.minimum_supported_version, data.version) > 0 ||
+      (data.policy === "required" && data.minimum_supported_version !== data.version))
+    throw Error("Invalid release policy");
+}
 function validate(data, channel, requireFresh = true) {
-  if (data.schema !== 1 || data.product !== product || data.channel !== channel ||
-      !validVersion(data.version) ||
+  validatePolicy(data);
+  if (data.schema !== 2 || data.product !== product || data.channel !== channel ||
+      Object.keys(data).sort().join(",") !== "channel,expires,minimum_supported_version,policy,product,schema,sha256,size,version" ||
       !Number.isSafeInteger(data.size) || data.size <= 0 || data.size > maximum ||
       typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(data.sha256) ||
       !Number.isSafeInteger(data.expires) ||
@@ -55,8 +64,10 @@ function sameArtifact(expected, actual) {
   if (expected.size !== actual.size || expected.sha256 !== actual.sha256)
     throw Error('Installer differs from validated artifact');
 }
-function writeSigned(output, key, channel, version, file) {
-  const data = validate({ schema: 1, product, channel, version, ...file, expires: nowSeconds() + 3 * 86400 }, channel);
+function writeSigned(output, key, channel, policy, file) {
+  const data = validate({ schema: 2, product, channel, version: policy.version,
+    policy: policy.policy, minimum_supported_version: policy.minimum_supported_version,
+    ...file, expires: nowSeconds() + 3 * 86400 }, channel);
   const payload = Buffer.from(JSON.stringify(data));
   const signature = crypto.sign('sha256', payload, { key, ...pss });
   fs.writeFileSync(output, JSON.stringify({ payload: payload.toString('base64'), signature: signature.toString('base64') }) + '\n', { flag: 'wx' });
@@ -66,13 +77,18 @@ function compare(a, b) {
   for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] - right[i];
   return 0;
 }
-async function signPreview(installer, keyPath, receiptPath, output) {
+async function signPreview(installer, keyPath, receiptPath, planPath, output) {
   const receipt = readJson(receiptPath);
   if (typeof receipt.commit !== 'string' || !/^[0-9a-f]{40}$/.test(receipt.commit) ||
       typeof receipt.workflow !== 'string' || !/^[0-9a-f-]{36}$/.test(receipt.workflow) ||
       !/^[1-9][0-9]*$/.test(String(receipt.job))) throw Error('Missing Windows candidate receipt');
   const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
   if (receipt.version !== version) throw Error('Receipt version does not match checkout');
+  const plan = readJson(planPath);
+  if (plan.schema !== 1 || plan.release !== true || plan.sha !== receipt.commit ||
+      plan.version !== version || plan.tag !== "v" + version)
+    throw Error("Release plan does not match candidate receipt");
+  validatePolicy(plan);
   const key = privateKey(keyPath);
   const fingerprint = crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })).digest('hex');
   if (receipt.updateKeySha256 !== fingerprint) throw Error('Candidate was not built for this update signing key');
@@ -81,32 +97,37 @@ async function signPreview(installer, keyPath, receiptPath, output) {
       endpoint.search || endpoint.hash || !endpoint.pathname.endsWith('/')) throw Error('Candidate update endpoint is not configured');
   const file = await artifact(installer, version);
   sameArtifact(receipt, file);
-  writeSigned(output, key, 'preview', version, file);
+  writeSigned(output, key, 'preview', plan, file);
 }
 async function promote(installer, keyPath, previewPath, approvedSha256, previousStablePath, output) {
   const key = privateKey(keyPath);
   const preview = readSigned(previewPath, key, 'preview');
   if (preview.sha256 !== approvedSha256) throw Error('Tester-approved digest does not match');
+  let floor = "0.0.0";
   if (previousStablePath !== '--first-release') {
     const previous = readSigned(previousStablePath, key, 'stable', false);
     if (compare(preview.version, previous.version) <= 0) throw Error('Stable version must increase');
+    floor = previous.minimum_supported_version;
   }
+  if (compare(preview.minimum_supported_version, floor) < 0 ||
+      (preview.policy !== "required" && preview.minimum_supported_version !== floor))
+    throw Error("Stable minimum version cannot decrease or change without required policy");
   const file = await artifact(installer, preview.version);
   sameArtifact(preview, file);
-  writeSigned(output, key, 'stable', preview.version, file);
+  writeSigned(output, key, 'stable', preview, file);
 }
 async function renewStable(installer, keyPath, previousStablePath, output) {
   const key = privateKey(keyPath);
   const previous = readSigned(previousStablePath, key, 'stable', false);
   const file = await artifact(installer, previous.version);
   sameArtifact(previous, file);
-  writeSigned(output, key, 'stable', previous.version, file);
+  writeSigned(output, key, 'stable', previous, file);
 }
 if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
-  const operations = { preview: [signPreview, 4], promote: [promote, 6], renew: [renewStable, 4] };
+  const operations = { preview: [signPreview, 5], promote: [promote, 6], renew: [renewStable, 4] };
   if (!Object.hasOwn(operations, mode) || args.length !== operations[mode][1]) {
-    console.error('Usage:\n  preview <installer> <private-key.pem> <candidate.json> <output>\n  promote <installer> <private-key.pem> <preview.json> <approved-sha256> <previous-stable.json|--first-release> <output>\n  renew <installer> <private-key.pem> <previous-stable.json> <output>');
+    console.error('Usage:\n  preview <installer> <private-key.pem> <candidate.json> <release-plan.json> <output>\n  promote <installer> <private-key.pem> <preview.json> <approved-sha256> <previous-stable.json|--first-release> <output>\n  renew <installer> <private-key.pem> <previous-stable.json> <output>');
     process.exitCode = 1;
   } else {
     operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
