@@ -49,6 +49,21 @@ function Assert-Payload {
     if ((Get-FileHash -LiteralPath $Installed).Hash -ne (Get-FileHash -LiteralPath $Published).Hash) {
         throw 'Installed application does not match the published executable.'
     }
+    $LicenseRoot = Join-Path $PSScriptRoot '..\azarSkip.UI\azarSkip.UI\licenses'
+    $Expected = @{'AzarRemote.txt' = (Join-Path $PSScriptRoot '..\LICENSE.txt')}
+    Get-ChildItem -LiteralPath $LicenseRoot -File -Filter '*.txt' | ForEach-Object {
+        $Expected.Add($_.Name, $_.FullName)
+    }
+    foreach ($Name in $Expected.Keys) {
+        $SourceHash = (Get-FileHash -LiteralPath $Expected[$Name] -Algorithm SHA256).Hash
+        foreach ($Root in @((Join-Path $OutputDir 'publish'), $InstallDir)) {
+            $File = Join-Path $Root "licenses\$Name"
+            if (-not (Test-Path -LiteralPath $File -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ne $SourceHash) {
+                throw "Missing or altered distribution license: $File"
+            }
+        }
+    }
     Assert-Version $Version
 }
 try {

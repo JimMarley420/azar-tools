@@ -16,6 +16,8 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(lanes(["extension/session-client.js"]), {"extension", "server"})
         self.assertEqual(lanes(["tools/session-host.test.cjs"]), {"extension", "server"})
         self.assertEqual(lanes(["tools/package-extension.cjs"]), {"extension", "server"})
+        self.assertEqual(lanes(["LICENSE.txt"]), APPLICATION)
+        self.assertEqual(lanes(["azarSkip.UI/azarSkip.UI/licenses/WPF-UI.txt"]), {"windows", "server"})
         self.assertEqual(lanes(["azarSkip.UI/azarSkip.UI/Core/GuestSessionClient.cs"]), {"windows", "server"})
         self.assertEqual(lanes(["Installer/smoke-v2.ps1"]), {"windows", "server"})
         self.assertEqual(lanes(["tests/GuestSession.Integration/Program.cs"]), {"windows", "server"})

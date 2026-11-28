@@ -8,7 +8,7 @@ WEBSITE_TOOLS = {".circleci/check_website.py", ".circleci/build_website.py", ".c
 WEBSITE_INPUTS = WEBSITE_TOOLS | {"docs/development.md", "CONTRIBUTING.md", "SECURITY.md",
                   "server/v2/README.md", "extension/icons/icon128.png"}
 DOCUMENTATION = {
-    "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE.txt",
+    "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md",
     "Installer/updates.md", "server/README.md", "server/v2/README.md",
     ".github/labels.json", ".github/pull_request_template.md",
 }
@@ -19,6 +19,9 @@ RELEASE_TOOLS = {"tools/sign-preview.cjs", "tools/release-promotion.test.cjs"}
 def lanes(paths):
     selected = set()
     for path in paths:
+        if path == "LICENSE.txt":
+            selected.update(APPLICATION)
+            continue
         if path.startswith("website/") or path in WEBSITE_INPUTS:
             selected.add("website")
         if path.startswith("website/") or path in WEBSITE_TOOLS:

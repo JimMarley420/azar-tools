@@ -31,6 +31,7 @@ class ExtensionReleaseTests(unittest.TestCase):
                 self.assertEqual(info["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
             entries = zip_contents(assets[ASSET_PREFIX + text + ".zip"][0].read_bytes())
             self.assertEqual(entries["manifest.json"], Path("extension/manifest.json").read_bytes())
+            self.assertEqual(entries["LICENSE.txt"], Path("LICENSE.txt").read_bytes())
             self.assertNotIn("popup.js", entries)
             self.assertNotIn("webrtc-ip.js", entries)
 
