@@ -640,6 +640,11 @@ test('production binds the container network, serves health, rejects unknown ori
   const health = await fetch(base + '/healthz');
   assert.equal(health.status, 200);
   assert.equal(await health.text(), 'ok');
+  const head = await fetch(base + '/healthz', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await fetch(base + '/healthz', { method: 'POST' })).status, 404);
+  assert.equal((await fetch(base + '/unknown', { method: 'HEAD' })).status, 404);
   assert.equal((await fetch(base + '/v2/overlay')).status, 404);
   assert.equal((await fetch(base + '/v2/overlay.js')).status, 404);
   for (const [endpoint, options] of [

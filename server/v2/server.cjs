@@ -39,7 +39,7 @@ function createServer({
   const overlayClients = new Map();
   const origins = new Set(allowedOrigins);
   const server = http.createServer((req, res) => {
-    if (req.method === 'GET' && req.url === '/healthz') {
+    if ((req.method === 'GET' || req.method === 'HEAD') && req.url === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       res.end('ok');
       return;
