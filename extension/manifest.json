@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Azar Remote",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs4NANeuOGJIlsGM2TeHoaOJrQH3cjAbkrRc3shNt+bB567GcveOYzIs1cpsKAtrZ77OHSwwqeG3GGU6vCXJstjf8yzNnbgasLx+MPv2PC1lXAaHTNpJ6/ZS1Cr5MZDCpUDhLknPToqjessxtpAiu7cWECoYJPWiX0rONTZ6aM/6ZV9+pEDS2XG1LZP2fP/bChdgIITXUqS1Rv015TOn3oPfVOAAbe5ho1f76UnLUTyWVDxw3WCX85gaMhb/+u9cnUUDvacqCEst/VGKE58xF73ydQLGjor2DFIFVjahJ92QTD/SPDnFkz/ynwzdINap1YTnBe4ui/T5ep0d4aUrIEQIDAQAB",
   "description": "Share selected session controls with trusted friends.",
   "icons": {

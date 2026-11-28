@@ -7,6 +7,11 @@ const vm = require('node:vm');
 const { createHash, createPublicKey } = require('node:crypto');
 const { packageExtension } = require('./package-extension.cjs');
 const root = path.join(__dirname, '..', 'extension');
+test('retired extension entry points are removed from the source tree', () => {
+  for (const file of ["audio.html","audio.js","content.js","manifest.legacy.json","popup.html","popup.js","service-worker.js","webrtc-ip.js"]) {
+    assert.equal(fs.existsSync(path.join(root, file)), false, `Retired extension file: ${file}`);
+  }
+});
 test('v2 package excludes all legacy scripts, privileges and entry points', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-extension-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

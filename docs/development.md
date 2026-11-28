@@ -13,7 +13,7 @@ npm ci --prefix server
 node tools/package-extension.cjs
 ```
 
-Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. Disable any separate legacy extension. The packaged extension has the fixed ID `bkohdheeooefhmnfchndkfojinokmhjc`. The packaging command requires a fresh output directory.
+Load `dist/extension-v2` as an unpacked extension from the browser's extensions page with developer mode enabled. The packaged extension has the fixed ID `bkohdheeooefhmnfchndkfojinokmhjc`. The packaging command requires a fresh output directory.
 
 Start the relay in PowerShell:
 
@@ -72,7 +72,7 @@ The checksum is for integrity comparison, not publisher authentication. The appl
 
 ## Chromium package
 
-Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension; disable any separate legacy installation. The archived legacy manifest and scripts are excluded from the package.
+Run `node tools/package-extension.cjs` from the repository root. The packaging command requires a fresh `dist/extension-v2` directory. Load it as an unpacked extension. The retired manifest and scripts are removed from the current source tree.
 
 The [relay guide](../server/v2/README.md) covers local pairing and optional integrations. The original server repository retains its pre-monorepo history; server licensing remains a publication blocker.
 

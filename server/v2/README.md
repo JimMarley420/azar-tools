@@ -44,7 +44,7 @@ Development defaults: 64 sessions, 128 WebSocket connections, eight guests and e
 
 ## Extension development host
 
-From the repository root, run `node tools/package-extension.cjs` into a fresh `dist/extension-v2` directory. Disable any separately installed legacy extension, then load that directory in Chromium and start the local relay from the server directory:
+From the repository root, run `node tools/package-extension.cjs` into a fresh `dist/extension-v2` directory. Load that directory in Chromium and start the local relay from the server directory:
 
 ```sh
 V2_ALLOWED_ORIGINS=chrome-extension://bkohdheeooefhmnfchndkfojinokmhjc npm run start:v2
@@ -76,6 +76,6 @@ The host can explicitly select an output device in the active session's advanced
 
 In an active, unpaused session on a local relay (`ws://127.0.0.1:4051/v2` or localhost), the host may explicitly create a browser source. Copy the private link into OBS as a browser source. The single-use credential expires after five minutes and is sent only in the WebSocket attach message, not in the HTTP request; it is separate from invitations and resume tokens. Only one read-only source can attach per session, and it receives no session data or guest messages. The host can send a small static muted-color marker for two seconds, at most once per ten seconds; there is no full-screen flash, animation or held-light mode. Reduced-motion preference suppresses the marker entirely. The host must inform affected viewers and can disable the source immediately; pause, host disconnect, session expiry or source disconnect invalidates pairing. Reloading the source requires a new link; no visual effects are replayed. A relay acknowledgement confirms delivery was queued, not that OBS rendered the marker. OBS itself and viewer display settings still require manual validation. The legacy overlay is not changed; it is not part of the v2 public-release contract.
 
-The v2 extension manifest loads only the dedicated session content script and audio router. Its allowlisted package does not include legacy content scripts, WebRTC hooks, cloud TTS, legacy popup or background worker, or legacy host permissions. The original legacy source and manifest remain in the private repository for maintenance; public release requires the separate history and privacy review in the release plan.
+The v2 extension manifest loads only the dedicated session content script and audio router. Its allowlisted package does not include legacy content scripts, WebRTC hooks, cloud TTS, legacy popup or background worker, or legacy host permissions. The retired extension source and manifest are removed from the current tree; historical commits still require the separate history and privacy review in the release plan.
 
 On session expiry the relay notifies both host and guests with `session_closed`; the host clears its local integrations. The v2 content script accepts only the authenticated extension host port, uses no legacy network connection, and reports whether a visible enabled action button was actually clicked (not whether Azar completed the action). A paused or reconnecting session cannot forward guest commands. Local speech opt-in is reset when control is unavailable.
