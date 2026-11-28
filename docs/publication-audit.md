@@ -11,6 +11,16 @@ Status: **blocked — private repository only.**
 | Server license | Original private `JimMarley420/azar-tools-server` reports no repository license. The root Apache-2.0 license does not by itself establish authority over imported server code. | Obtain rights-holder confirmation and explicit license scope, including dependencies and branding. |
 | Incomplete history verification | Connector inspection covers selected trees and current source, not all refs, unreachable objects, binary contents or old server history. | Complete full local scan and rotate any exposed credentials before publication. |
 
+## Dependency inventory
+
+| Component | Dependency | Declared license |
+| --- | --- | --- |
+| Relay | ws 8.21.3 (lockfile) | MIT |
+| Retained historical server | dotenv 16.6.1 (lockfile) | BSD-2-Clause |
+| Windows | [WPF-UI 3.0.5](https://www.nuget.org/packages/WPF-UI/3.0.5) | MIT |
+
+The license identifiers are metadata, not proof that all distribution notices have been included. Review the resolved NuGet graph, the actual self-contained Windows installer, container base image, third-party assets and their license texts before publication. npm and NuGet audit checks are part of CircleCI; passing them does not establish the absence of all vulnerabilities or satisfy licensing obligations.
+
 ## Local verification before visibility change
 
 Run on a private workstation with authorized access to both repositories. Use fresh mirror clones of both repositories (including all advertised refs), inspect tags, old branches, Git LFS objects, binary archives, PR attachments and release assets separately. Never upload unredacted scan output to GitHub or CI.

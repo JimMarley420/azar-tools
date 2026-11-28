@@ -102,6 +102,8 @@ Use **Settings → Pages → Deploy from a branch → gh-pages / (root)** after 
 
 ## Validation
 
+Server validation audits the locked npm dependencies with `npm audit --prefix server --audit-level=high`. Windows validation and native installer builds enable NuGet Audit for direct and transitive packages. High and critical findings, or unavailable NuGet audit data, fail the build; lower-severity findings remain visible. Resolve advisories through reviewed dependency updates, not automatic forced upgrades or suppressed warnings. These checks do not replace review of the runtime, container image, installer tooling or source history.
+
 Run from the repository root, with Node.js 22 and the .NET 10 SDK:
 
 ```sh
