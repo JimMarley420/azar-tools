@@ -256,7 +256,12 @@ jobs:
     resource_class: small
     steps:
       - checkout
-      - run: python3 .circleci/extension_release.py
+      - run: |
+          if [ "<< pipeline.parameters.run-publisher >>" = "true" ]; then
+            python3 .circleci/extension_release.py --for-windows
+          else
+            python3 .circleci/extension_release.py
+          fi
 
   deploy-website:
     docker:
@@ -451,12 +456,6 @@ workflows:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate
           requires:
             - build-release-candidate
-      - publish-private-release:
-          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate and pipeline.parameters.run-publisher
-          context: azarremote-release
-          serial-group: << pipeline.project.slug >>/private-release
-          requires:
-            - verify-release-candidate
       - publish-extension:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-extension-publisher
           context: azarremote-release
@@ -464,6 +463,13 @@ workflows:
           requires:
             - validate-applications
             - validate-update-label
+      - publish-private-release:
+          filters: pipeline.git.branch == "main" and pipeline.parameters.run-candidate and pipeline.parameters.run-publisher
+          context: azarremote-release
+          serial-group: << pipeline.project.slug >>/private-release
+          requires:
+            - verify-release-candidate
+            - publish-extension
       - approve-promotion:
           name: approve-promotion-v<< pipeline.parameters.target-promotion-version >>
           type: approval

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -171,8 +172,8 @@ def release_notes(previous, head):
     return notes
 
 
-def publish():
-    if os.environ.get("AZAR_RELEASES_ENABLED") != "true":
+def publish(*, for_windows=False):
+    if not for_windows and os.environ.get("AZAR_RELEASES_ENABLED") != "true":
         raise ValueError("Automatic release publication is disabled")
     head = exact_main()
     require_release_repo()
@@ -222,7 +223,9 @@ def publish():
 
 if __name__ == "__main__":
     try:
-        publish()
+        if sys.argv[1:] not in ([], ["--for-windows"]):
+            raise ValueError("Expected no arguments or --for-windows")
+        publish(for_windows=sys.argv[1:] == ["--for-windows"])
     except StaleMain:
         print("Extension publication skipped: a newer main revision is present.")
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:

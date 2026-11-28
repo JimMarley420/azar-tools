@@ -379,6 +379,22 @@ def release_notes(data):
     return notes
 
 
+def bundled_extension_assets(directory):
+    # The independent extension publisher owns the version and canonical ZIP.
+    # Import lazily because extension_release also uses the release ledger helpers.
+    from extension_release import build_zip, ledger, remote_tags, same_version, version as extension_version
+
+    tags = remote_tags()
+    releases = [release for release in pages("/releases", limit=20) if is_extension_release(release)]
+    indexed = ledger(releases, tags)
+    text, assets = build_zip(directory)
+    number = extension_version(text)
+    if not indexed or number != max(indexed):
+        raise ValueError("Publish the current extension version before the Windows release")
+    same_version(indexed[number], assets)
+    return assets
+
+
 def publish(*, preview_only=False):
     data, assets = verify_bundle(publish=True)
     if preview_only and data["channel"] != "prerelease":
@@ -387,7 +403,10 @@ def publish(*, preview_only=False):
     releases = reconcile_allocation(data)
     notes = release_notes(data)
     with tempfile.TemporaryDirectory() as directory, signing_key() as key:
-        upload_release(data, signed_assets(data, assets, releases, Path(directory), key), notes)
+        root = Path(directory)
+        extension = bundled_extension_assets(root)
+        windows = signed_assets(data, assets, releases, root, key)
+        upload_release(data, {**windows, **extension}, notes)
 
 
 def download_installer(asset, destination, expected):

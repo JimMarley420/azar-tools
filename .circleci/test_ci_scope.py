@@ -127,6 +127,20 @@ class ContinuationScopeTests(unittest.TestCase):
         self.assertNotIn("run-extension-publisher", parameters("sha", "main", installer=True, automatic=True))
         self.assertNotIn("run-extension-publisher", parameters("sha", "main", automatic=False))
 
+    def test_explicit_windows_publication_requires_extension_publisher(self):
+        for flags in ({"publish": True}, {"publish_release": True}):
+            result = parameters("sha", "main", candidate=True, **flags)
+            self.assertTrue(result["run-publisher"])
+            self.assertTrue(result["run-extension-publisher"])
+        self.assertNotIn("run-extension-publisher", parameters("sha", "main", candidate=True))
+
+    def test_windows_publication_waits_for_extension_job(self):
+        config = Path(__file__).with_name("continue.yml").read_text(encoding="utf-8")
+        workflow = config.split("\nworkflows:", 1)[1]
+        publish = workflow.split("      - publish-private-release:", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("            - verify-release-candidate", publish)
+        self.assertIn("            - publish-extension", publish)
+
     def test_promotion_freezes_signed_target_and_does_not_build(self):
         with patch("continue_validation.select_promotion", return_value=("2.1.0", "a" * 64)) as target, \
              patch("continue_validation.current_plan") as plan:

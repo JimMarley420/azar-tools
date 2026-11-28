@@ -55,6 +55,17 @@ class ExtensionReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "version reused"):
             same_version(release, {**assets, name: (None, {**info, "sha256": "c" * 64})})
 
+    def test_explicit_windows_publication_retains_repository_gate(self):
+        with patch.dict(os.environ, {"AZAR_RELEASES_ENABLED": "false"}), \
+             patch("extension_release.exact_main", return_value=SHA), \
+             patch("extension_release.require_release_repo", side_effect=ValueError("repository denied")) as gate:
+            with self.assertRaisesRegex(ValueError, "Automatic release publication is disabled"):
+                publish()
+            gate.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "repository denied"):
+                publish(for_windows=True)
+            gate.assert_called_once()
+
     def test_publish_initial_standalone_and_same_version_noop(self):
         name = ASSET_PREFIX + "1.15.0.zip"
         info = {"size": 7, "sha256": "b" * 64}

@@ -48,6 +48,8 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
         raise ValueError("Release candidates require main")
     if installer and candidate:
         raise ValueError("Choose either build-installer or release-candidate")
+    # An explicit Windows publication also needs a verified standalone extension.
+    extension_publish = extension_publish or publish or publish_release
     selected = select(sha, branch, force or installer or candidate)
     return {**{"scope-" + lane: lane in selected for lane in sorted(ALL)},
             "run-standalone-installer": installer,
