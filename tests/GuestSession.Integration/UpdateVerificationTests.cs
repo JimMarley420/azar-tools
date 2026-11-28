@@ -36,10 +36,10 @@ internal static class UpdateVerificationTests
         var installer = new byte[] { 1, 2, 3, 4, 5 };
         var sha = Convert.ToHexString(SHA256.HashData(installer)).ToLowerInvariant();
         byte[] Envelope(string version = "2.0.0-preview.2", string channel = "preview", long? expiry = null,
-            RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2)
+            RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2, string? source = null)
         {
             var payload = JsonSerializer.SerializeToUtf8Bytes(new {
-                schema, product = "AzarRemote-win-x64", channel, version, policy, minimum_supported_version = minimum,
+                schema, product = "AzarRemote-win-x64", channel, version, source = source ?? new string('a', 40), policy, minimum_supported_version = minimum,
                 size = size ?? installer.Length, sha256 = digest ?? sha, expires = expiry ?? now.AddDays(3).ToUnixTimeSeconds()
             });
             var signature = (signer ?? key).SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
@@ -107,7 +107,7 @@ internal static class UpdateVerificationTests
                 Envelope(signer: other), Envelope(channel: "stable"), Envelope(expiry: now.ToUnixTimeSeconds()),
                 Envelope(expiry: now.AddDays(8).ToUnixTimeSeconds()), Envelope(version: "2.0.0-preview.02"),
                 Envelope(size: AuthenticatedUpdates.MaxInstallerBytes + 1), Envelope(digest: "bad"),
-                Envelope(schema: 1), Envelope(policy: "unknown"), Envelope(policy: "required"),
+                Envelope(schema: 1), Envelope(source: "invalid"), Envelope(policy: "unknown"), Envelope(policy: "required"),
                 Envelope(minimum: "3.0.0"), Envelope(minimum: "2.0.0-preview.1"),
                 new byte[16385], new byte[] { 1, 2, 3 }
             })

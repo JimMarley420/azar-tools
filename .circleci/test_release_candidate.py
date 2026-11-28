@@ -5,7 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_candidate import API, UPLOAD, TAG, validated_assets, verify_remote_asset, publish
+from release_candidate import API, UPLOAD, validated_assets, verify_remote_asset, publish, plan_from_releases
+
+TAG = "v2.0.0"
 
 SHA = "a" * 40
 WORKFLOW = "11111111-1111-4111-8111-111111111111"
@@ -70,9 +72,10 @@ class CandidateTests(unittest.TestCase):
             publish()
         self.assertEqual(request.call_count, 1)
 
+    @patch("release_candidate.pages", return_value=[])
     @patch("release_candidate.verify_bundle", return_value=(PLAN, {}))
     @patch("release_candidate.request", side_effect=[{"full_name": "JimMarley420/azar-tools", "private": True}, [{"draft": True}]])
-    def test_existing_draft_never_overwritten(self, request, bundle):
+    def test_existing_draft_never_overwritten(self, request, bundle, pages):
         with self.assertRaisesRegex(ValueError, "draft already exists"):
             publish()
         self.assertEqual(request.call_count, 2)
@@ -88,6 +91,9 @@ class CandidateTests(unittest.TestCase):
         responses = [repo, [], draft, remote, draft, repo, {**draft, "draft": False}]
         with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
              patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.pages", return_value=[]), \
+             patch("release_candidate.tag_versions", return_value={}), \
+             patch("release_candidate.plan_from_releases", return_value=PLAN), \
              patch("release_candidate.git", return_value=""), \
              patch("release_candidate.request", side_effect=responses) as request:
             publish()
@@ -109,6 +115,9 @@ class CandidateTests(unittest.TestCase):
         remote = {"name": path.name, "state": "uploaded", "size": 7, "digest": "sha256:" + "b" * 64}
         with patch("release_candidate.verify_bundle", return_value=(PLAN, assets)), \
              patch("release_candidate.exact_main", return_value=SHA), \
+             patch("release_candidate.pages", return_value=[]), \
+             patch("release_candidate.tag_versions", return_value={}), \
+             patch("release_candidate.plan_from_releases", return_value=PLAN), \
              patch("release_candidate.request", side_effect=[repo, [], draft, remote]) as request:
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 publish()
@@ -121,3 +130,31 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Stable publication is not enabled"):
             publish()
         request.assert_not_called()
+
+
+    def test_pending_prerelease_cannot_be_bypassed(self):
+        old = "b" * 40
+        releases = [{"tag_name": "v2.0.0", "draft": False, "prerelease": True}]
+        decisions = [{"number": 1, "rank": 1, "policy": "optional"}]
+        with patch("release_candidate.collect_decisions", return_value=decisions):
+            result = plan_from_releases(SHA, releases, {(2, 0, 0): old})
+        self.assertEqual((result["version"], result["channel"]), ("2.0.1", "prerelease"))
+
+    def test_stable_baseline_and_no_duplicate_release(self):
+        old = "b" * 40
+        releases = [{"tag_name": "v2.1.0", "draft": False, "prerelease": False}]
+        signed = {"source": old, "version": "2.1.0", "minimum_supported_version": "2.0.0"}
+        decisions = [{"number": 1, "rank": 1, "policy": "optional"}]
+        with patch("release_candidate.verified_stable", return_value=signed), \
+             patch("release_candidate.collect_decisions", return_value=decisions):
+            result = plan_from_releases(SHA, releases, {(2, 1, 0): old})
+            self.assertEqual((result["version"], result["minimum_supported_version"], result["channel"]),
+                             ("2.1.1", "2.0.0", "stable"))
+        with patch("release_candidate.verified_stable", return_value=signed), \
+             patch("release_candidate.collect_decisions", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "No new Windows"):
+                plan_from_releases(SHA, releases, {(2, 1, 0): old})
+
+    def test_orphan_tag_blocks_allocation(self):
+        with self.assertRaisesRegex(ValueError, "Unaccounted release tag"):
+            plan_from_releases(SHA, [], {(2, 0, 0): SHA})

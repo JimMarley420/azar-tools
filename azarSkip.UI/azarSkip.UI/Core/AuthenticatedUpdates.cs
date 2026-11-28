@@ -104,11 +104,13 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid update signature.");
         using var document = JsonDocument.Parse(payload);
         var root = document.RootElement;
-        RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires", "policy", "minimum_supported_version");
+        RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires", "policy", "minimum_supported_version", "source");
         if (root.GetProperty("schema").GetInt32() != 2 ||
             root.GetProperty("product").GetString() != "AzarRemote-win-x64" ||
             root.GetProperty("channel").GetString() != _channel)
             throw new InvalidDataException("Wrong update product or channel.");
+        if (!Regex.IsMatch(root.GetProperty("source").GetString() ?? "", @"\A[0-9a-f]{40}\z"))
+            throw new InvalidDataException("Invalid release source revision.");
         var version = UpdateVersion.Parse(root.GetProperty("version").GetString() ?? "");
         if (_channel == "stable" && version.Revision is not null)
             throw new InvalidDataException("Preview version on stable channel.");

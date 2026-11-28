@@ -31,7 +31,8 @@ function validatePolicy(data) {
 function validate(data, channel, requireFresh = true) {
   validatePolicy(data);
   if (data.schema !== 2 || data.product !== product || data.channel !== channel ||
-      Object.keys(data).sort().join(",") !== "channel,expires,minimum_supported_version,policy,product,schema,sha256,size,version" ||
+      Object.keys(data).sort().join(",") !== "channel,expires,minimum_supported_version,policy,product,schema,sha256,size,source,version" ||
+      typeof data.source !== "string" || !/^[0-9a-f]{40}$/.test(data.source) ||
       !Number.isSafeInteger(data.size) || data.size <= 0 || data.size > maximum ||
       typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(data.sha256) ||
       !Number.isSafeInteger(data.expires) ||
@@ -41,9 +42,14 @@ function validate(data, channel, requireFresh = true) {
 }
 function readSigned(file, key, channel, requireFresh = true) {
   const envelope = readJson(file);
+  if (Object.keys(envelope).sort().join(",") !== "payload,signature" ||
+      typeof envelope.payload !== "string" || typeof envelope.signature !== "string")
+    throw Error("Invalid release envelope");
   const payload = Buffer.from(envelope.payload, 'base64');
   const signature = Buffer.from(envelope.signature, 'base64');
-  if (!crypto.verify('sha256', payload, { key: crypto.createPublicKey(key), ...pss }, signature))
+  const publicKey = key.type === "public" ? key : crypto.createPublicKey(key);
+  if (payload.length > 4096 || signature.length !== publicKey.asymmetricKeyDetails.modulusLength / 8 ||
+      !crypto.verify('sha256', payload, { key: publicKey, ...pss }, signature))
     throw Error('Invalid release signature');
   return validate(JSON.parse(payload.toString('utf8')), channel, requireFresh);
 }
@@ -65,7 +71,7 @@ function sameArtifact(expected, actual) {
     throw Error('Installer differs from validated artifact');
 }
 function writeSigned(output, key, channel, policy, file) {
-  const data = validate({ schema: 2, product, channel, version: policy.version,
+  const data = validate({ schema: 2, product, channel, version: policy.version, source: policy.source ?? policy.sha,
     policy: policy.policy, minimum_supported_version: policy.minimum_supported_version,
     ...file, expires: nowSeconds() + 3 * 86400 }, channel);
   const payload = Buffer.from(JSON.stringify(data));
@@ -82,8 +88,8 @@ async function signPreview(installer, keyPath, receiptPath, planPath, output) {
   if (typeof receipt.commit !== 'string' || !/^[0-9a-f]{40}$/.test(receipt.commit) ||
       typeof receipt.workflow !== 'string' || !/^[0-9a-f-]{36}$/.test(receipt.workflow) ||
       !/^[1-9][0-9]*$/.test(String(receipt.job))) throw Error('Missing Windows candidate receipt');
-  const version = fs.readFileSync(path.join(__dirname, '..', 'Installer', 'v2-version.txt'), 'utf8').trim();
-  if (receipt.version !== version) throw Error('Receipt version does not match checkout');
+  const version = receipt.version;
+  if (!validVersion(version)) throw Error('Invalid candidate version');
   const plan = readJson(planPath);
   if (plan.schema !== 1 || plan.release !== true || plan.sha !== receipt.commit ||
       plan.version !== version || plan.tag !== "v" + version)
@@ -123,7 +129,19 @@ async function renewStable(installer, keyPath, previousStablePath, output) {
   sameArtifact(previous, file);
   writeSigned(output, key, 'stable', previous, file);
 }
-if (require.main === module) {
+function verifyLedger(file, channel, publicKey) {
+  if (!["stable", "preview"].includes(channel)) throw Error("Invalid ledger channel");
+  const key = crypto.createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
+  if (key.asymmetricKeyType !== "rsa" || ![3072,4096].includes(key.asymmetricKeyDetails.modulusLength))
+    throw Error("Invalid ledger public key");
+  return readSigned(file, key, channel, false);
+}
+if (require.main === module && process.argv[2] === "verify-ledger") {
+  try {
+    if (process.argv.length !== 5 || !process.env.V2UpdatePublicKey) throw Error("Expected verify-ledger <manifest> <channel> and V2UpdatePublicKey");
+    console.log(JSON.stringify(verifyLedger(process.argv[3], process.argv[4], process.env.V2UpdatePublicKey)));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+} else if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
   const operations = { preview: [signPreview, 5], promote: [promote, 6], renew: [renewStable, 4] };
   if (!Object.hasOwn(operations, mode) || args.length !== operations[mode][1]) {
@@ -133,4 +151,4 @@ if (require.main === module) {
     operations[mode][0](...args).catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }
-module.exports = { signPreview, promote, renewStable };
+module.exports = { signPreview, promote, renewStable, verifyLedger };
