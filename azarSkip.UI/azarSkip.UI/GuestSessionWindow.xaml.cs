@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using azarSkip.UI.Core;
+using Wpf.Ui.Appearance;
 
 namespace azarSkip.UI;
 
@@ -37,12 +38,14 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private CancellationTokenSource? _updateCancellation;
     private string? _updatePublicKey;
     private string? _previewVersion;
-    private double _normalWidth = 740;
-    private double _normalHeight = 520;
+    private double _normalWidth = 880;
+    private double _normalHeight = 620;
     private WindowState _normalState;
     private static readonly string[] ThemeKeys =
         ["Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled"];
     private readonly Dictionary<string, object> _normalTheme = new();
+    private readonly ResourceDictionary _lightTheme = new() { Source = new Uri("Themes/SessionLight.xaml", UriKind.Relative) };
+    private bool _themeReady;
 
     public GuestSessionWindow()
     {
@@ -56,15 +59,23 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         _updatePublicKey = metadata.FirstOrDefault(x => x.Key == "V2UpdatePublicKey")?.Value;
 #endif
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
-        ApplyContrast();
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
+        ApplyContrast();
         ApplyLanguage();
+        ThemeBox.SelectedIndex = _preferences.Theme == "light" ? 1 : 0;
+        _themeReady = true;
         PinCheck.IsChecked = _preferences.AlwaysOnTop;
         Topmost = _preferences.AlwaysOnTop;
         if (!loaded) PreferencesFeedback.Text = L("prefRead");
         SystemParameters.StaticPropertyChanged += SystemSettingsChanged;
         Render(new("idle"));
-        Loaded += (_, _) => InvitationBox.Focus();
+        Loaded += (_, _) =>
+        {
+            ApplyContrast();
+            ArrangeWorkspace();
+            Render(_client?.State ?? new("idle"));
+            InvitationBox.Focus();
+        };
     }
 
     private string L(string key) => SessionLanguage.Text(_preferences.Language, key);
@@ -99,6 +110,16 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         Render(_client?.State ?? new("idle"));
     }
 
+    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_themeReady || ThemeBox.SelectedItem is not ComboBoxItem { Tag: string theme } ||
+            theme == _preferences.Theme) return;
+        _preferences = _preferences with { Theme = theme };
+        ApplyContrast();
+        Render(_client?.State ?? new("idle"));
+        SavePreferences();
+    }
+
     private void SystemSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SystemParameters.HighContrast))
@@ -116,8 +137,13 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             ["Hover"] = SystemColors.ControlBrush, ["Online"] = SystemColors.WindowTextBrush,
             ["Warning"] = SystemColors.WindowTextBrush, ["Disabled"] = SystemColors.GrayTextBrush
         };
+        bool light = _preferences.Theme == "light";
+        bool highContrast = SystemParameters.HighContrast;
+        if (IsLoaded)
+            ApplicationThemeManager.Apply(highContrast ? ApplicationTheme.HighContrast :
+                light ? ApplicationTheme.Light : ApplicationTheme.Dark, Wpf.Ui.Controls.WindowBackdropType.None);
         foreach (var key in ThemeKeys)
-            Resources[key] = SystemParameters.HighContrast ? map[key] : _normalTheme[key];
+            Resources[key] = highContrast ? map[key] : light ? _lightTheme[key] : _normalTheme[key];
     }
 
     protected override void OnClosed(EventArgs e)
@@ -153,7 +179,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             WindowState = WindowState.Normal;
             ShowPage("session");
             MinWidth = 360;
-            MinHeight = 360;
+            MinHeight = 390;
             Width = 400;
             Height = 490;
             CompactButton.Content = L("expand");
@@ -161,12 +187,26 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         else
         {
             MinWidth = 640;
-            MinHeight = 420;
+            MinHeight = 440;
             Width = Math.Max(MinWidth, _normalWidth);
             Height = Math.Max(MinHeight, _normalHeight);
             WindowState = _normalState;
             CompactButton.Content = L("compact");
         }
+        ArrangeWorkspace();
+    }
+
+    private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeWorkspace();
+
+    private void ArrangeWorkspace()
+    {
+        if (NavigationColumn is null || PageContent is null || SessionNavLabel is null ||
+            SettingsNavLabel is null || AboutNavLabel is null) return;
+        bool expanded = !_compact && LayoutRoot.ActualWidth >= 760;
+        NavigationColumn.Width = new GridLength(expanded ? 176 : 56);
+        SessionNavLabel.Visibility = SettingsNavLabel.Visibility = AboutNavLabel.Visibility =
+            expanded ? Visibility.Visible : Visibility.Collapsed;
+        PageContent.Margin = new Thickness(_compact || LayoutRoot.ActualWidth < 640 ? 12 : 24);
     }
 
     private void Controls_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeControls();
@@ -175,12 +215,12 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (SpotifyPanel is null || ControlGrid is null || ControlGap is null || SpotifyColumn is null) return;
         var showSpotify = SpotifyPanel.Visibility == Visibility.Visible;
-        var sideBySide = showSpotify && ControlGrid.ActualWidth >= 590;
-        ControlGap.Width = new GridLength(sideBySide ? 20 : 0);
+        var sideBySide = showSpotify && ControlGrid.ActualWidth >= 600;
+        ControlGap.Width = new GridLength(sideBySide ? 12 : 0);
         SpotifyColumn.Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumn(SpotifyPanel, sideBySide ? 2 : 0);
         Grid.SetRow(SpotifyPanel, sideBySide ? 0 : 1);
-        SpotifyPanel.Margin = new Thickness(0, showSpotify && !sideBySide ? 18 : 0, 0, 0);
+        SpotifyPanel.Margin = new Thickness(0, showSpotify && !sideBySide ? 12 : 0, 0, 0);
     }
 
     private void SavePreferences()

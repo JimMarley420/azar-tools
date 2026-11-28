@@ -51,14 +51,14 @@ var preferencesPath = Path.Combine(preferencesDirectory, "preferences.json");
 try
 {
     var defaults = SessionPreferences.Load(preferencesPath, out var loadedDefaults);
-    Check(loadedDefaults && !defaults.AlwaysOnTop && defaults.Language == "fr", "Wrong first-run defaults");
-    var selected = new SessionPreferences(true, "en");
+    Check(loadedDefaults && !defaults.AlwaysOnTop && defaults.Language == "fr" && defaults.Theme == "dark", "Wrong first-run defaults");
+    var selected = new SessionPreferences(true, "en", "light");
     Check(selected.TrySave(preferencesPath), "Preference write failed");
     Check(SessionPreferences.Load(preferencesPath, out var loadedSaved) == selected && loadedSaved, "Preferences did not survive reload");
     using (var stored = JsonDocument.Parse(File.ReadAllText(preferencesPath)))
     {
         var names = stored.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray();
-        Check(names.SequenceEqual(new[] { "AlwaysOnTop", "Language" }), "Unexpected persisted fields");
+        Check(names.SequenceEqual(new[] { "AlwaysOnTop", "Language", "Theme" }), "Unexpected persisted fields");
     }
     var unpinned = selected with { AlwaysOnTop = false };
     Check(unpinned.TrySave(preferencesPath), "Second preference write failed");
@@ -66,12 +66,13 @@ try
     Check(Directory.GetFiles(preferencesDirectory).Length == 1, "Temporary files remain");
     File.WriteAllText(preferencesPath, """{"AlwaysOnTop":true,"GuideDismissed":true}""");
     var migrated = SessionPreferences.Load(preferencesPath, out var loadedOld);
-    Check(loadedOld && migrated.AlwaysOnTop && migrated.Language == "fr", "Old preferences lost");
+    Check(loadedOld && migrated.AlwaysOnTop && migrated.Language == "fr" && migrated.Theme == "dark", "Old preferences lost");
     Check(migrated.TrySave(preferencesPath), "Legacy preferences could not be saved");
     using (var migratedJson = JsonDocument.Parse(File.ReadAllText(preferencesPath)))
         Check(!migratedJson.RootElement.TryGetProperty("GuideDismissed", out _), "Obsolete preference persisted");
-    File.WriteAllText(preferencesPath, """{"Language":"invalid"}""");
-    Check(SessionPreferences.Load(preferencesPath, out _).Language == "fr", "Invalid language did not fall back");
+    File.WriteAllText(preferencesPath, """{"Language":"invalid","Theme":"invalid"}""");
+    var fallback = SessionPreferences.Load(preferencesPath, out var loadedFallback);
+    Check(loadedFallback && fallback.Language == "fr" && fallback.Theme == "dark", "Invalid appearance preferences did not fall back");
     File.WriteAllText(preferencesPath, "{broken");
     Check(SessionPreferences.Load(preferencesPath, out var loadedCorrupt) == defaults && !loadedCorrupt, "Corrupt preferences not handled");
     Check(!selected.TrySave(preferencesDirectory), "Invalid destination reported success");
