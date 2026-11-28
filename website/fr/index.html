@@ -3,10 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Ouvrez une session depuis l’extension de navigateur. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.">
-  <meta name="robots" content="noindex">
-  <title>Azar Remote</title>
-  <link rel="alternate" hreflang="en" href="../index.html">
+  <title>Azar Remote — Partagez les commandes de votre session Azar</title>
+  <meta name="description" content="Hébergez depuis votre navigateur et invitez vos amis à contrôler certaines actions Azar depuis Windows.">
+  <link rel="canonical" href="https://jimmarley420.github.io/azar-tools/fr/">
+  <link rel="alternate" hreflang="en" href="https://jimmarley420.github.io/azar-tools/">
+  <link rel="alternate" hreflang="fr" href="https://jimmarley420.github.io/azar-tools/fr/">
+  <link rel="alternate" hreflang="x-default" href="https://jimmarley420.github.io/azar-tools/">
+  <meta property="og:title" content="Azar Remote">
+  <meta property="og:description" content="Partagez les commandes de votre session avec vos amis.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://jimmarley420.github.io/azar-tools/fr/">
+  <meta property="og:image" content="https://jimmarley420.github.io/azar-tools/assets/logo.png">
   <link rel="icon" href="../assets/logo.png">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
@@ -14,79 +21,96 @@
   <a class="skip" href="#main">Aller au contenu</a>
   <header class="top">
     <div class="wrap header-inner">
-      <a class="brand" href="index.html">
-        <img src="../assets/logo.png" alt="" width="32" height="32"> Azar Remote
-      </a>
+      <a class="brand" href="index.html"><img src="../assets/logo.png" alt="" width="32" height="32">Azar Remote</a>
       <nav aria-label="Navigation principale">
-        <a href="#how">Fonctionnement</a>
-        <a href="#permissions">Autorisations</a>
-        <a href="#docs">Documentation</a>
+        <a href="#features">Fonctionnalités</a>
+        <a href="#downloads">Téléchargements</a>
+        <a href="#guide">Guide</a>
+        <a href="#changelog">Changelog</a>
+        <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
         <a class="language" href="../index.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
-
   <main id="main">
-    <section class="hero wrap" aria-labelledby="intro">
-      <div>
-        <h1 id="intro">Partagez les commandes de votre session Azar.</h1>
-        <p class="lede">Ouvrez une session depuis l’extension de navigateur. Votre ami vous rejoint depuis Windows et vous choisissez les commandes auxquelles il a accès.</p>
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="eyebrow">Azar Remote</p>
+        <h1>Partagez les commandes.<br>Gardez le contrôle.</h1>
+        <p class="lede">Invitez vos amis à rejoindre votre session Azar depuis Windows. Choisissez les actions auxquelles ils ont accès, directement depuis votre navigateur.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases">Téléchargements</a>
-          <a class="button" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+          <a class="button primary" href="#downloads">Télécharger Azar Remote</a>
+          <a class="button" href="#guide">Premiers pas</a>
         </div>
+        <p class="hero-meta">Windows 10 / 11 (x64) · Extension de navigateur · EN / FR</p>
       </div>
-      <figure class="session" aria-labelledby="diagram-title">
-        <h2 id="diagram-title">Comment les deux clients se connectent</h2>
-        <div class="endpoint">
-          <span class="device browser" aria-hidden="true"></span>
-          <div><small>Hôte</small><strong>Extension de navigateur</strong></div>
+      <figure class="connection-figure">
+        <div class="figure-top"><img src="../assets/logo.png" alt="" width="28" height="28"><span>Azar Remote</span><span class="figure-label">Architecture de session</span></div>
+        <div class="diagram">
+          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="26" height="22" rx="3"/><path d="M3 11h26M7 8h1m3 0h1"/></svg><div><small>Hôte</small><strong>Extension navigateur</strong><p>Inviter · Autoriser</p></div></div>
+          <div class="diagram-path"><span>Relais de session</span></div>
+          <div class="diagram-client"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="26" height="19" rx="2"/><path d="M16 23v5m-7 0h14"/></svg><div><small>Invité</small><strong>Application Windows</strong><p>Rejoindre · Agir</p></div></div>
         </div>
-        <div class="connection"><span>Relais de session</span></div>
-        <div class="endpoint">
-          <span class="device desktop" aria-hidden="true"></span>
-          <div><small>Invité</small><strong>Application Windows</strong></div>
-        </div>
-        <figcaption>Le relais transmet les commandes entre les deux clients.</figcaption>
+        <figcaption>Les commandes et messages de session transitent par le relais, pas les flux caméra ou microphone.</figcaption>
       </figure>
     </section>
 
-    <section class="section wrap" id="how">
-      <h2>Fonctionnement</h2>
-      <ol class="steps">
-        <li><h3>Ouvrez une session</h3><p>Depuis votre onglet Azar, ouvrez l’extension Azar Remote et créez une session.</p></li>
-        <li><h3>Envoyez une invitation</h3><p>Votre invité saisit l’invitation dans l’application Windows. Elle est à usage unique et expire au bout de cinq minutes.</p></li>
-        <li><h3>Choisissez les commandes</h3><p>Autorisez votre invité à démarrer, arrêter ou passer une conversation. Réglez les permissions une par une et suspendez ou retirez l’accès à tout moment.</p></li>
-      </ol>
+    <section class="section-band" id="downloads">
+      <div class="wrap section">
+        <div class="section-heading"><div><p class="eyebrow">Téléchargements</p><h2>Deux clients. Une session.</h2></div><a href="#changelog">Historique des versions ↗</a></div>
+        <div class="download-grid">
+          <!-- WINDOWS_RELEASE -->
+          <article class="download-card"><p class="eyebrow">Invité</p><h3>Application Windows</h3><p>Windows 10 / 11 · x64 · EXE</p><a class="button primary" href="https://github.com/JimMarley420/azar-tools/releases/latest">Dernière version Windows</a></article>
+          <!-- /WINDOWS_RELEASE -->
+          <!-- EXTENSION_RELEASE -->
+          <article class="download-card"><p class="eyebrow">Hôte</p><h3>Extension navigateur</h3><p>Manifest V3 · ZIP</p><a class="button" href="https://github.com/JimMarley420/azar-tools/releases">Versions de l’extension</a></article>
+          <!-- /EXTENSION_RELEASE -->
+        </div>
+        <p class="fine-print">Chaque client suit son propre cycle de publication. L’extension s’installe en mode développeur.</p>
+      </div>
     </section>
 
-    <section class="details">
-      <div class="section wrap split" id="permissions">
-        <div>
-          <h2>À vous de fixer les permissions.</h2>
-          <p>Les invités rejoignent la session sans aucune autorisation. Après une brève coupure, la reconnexion reprend la session sans rejouer les commandes manquées.</p>
-          <h3>Confidentialité</h3>
-          <p>Azar Remote ne lit pas le chat Azar, ne collecte ni les adresses IP ni la localisation de vos interlocuteurs et ne relaie aucun flux de la caméra ou du micro.</p>
+    <section class="wrap section" id="features">
+      <p class="eyebrow">Fonctionnalités</p>
+      <h2>Une session selon vos règles.</h2>
+      <div class="feature-grid">
+        <article class="feature"><span class="feature-index">01</span><h3>Commandes partagées</h3><p>Autorisez certains invités à démarrer, arrêter ou passer une conversation.</p></article>
+        <article class="feature"><span class="feature-index">02</span><h3>Permissions individuelles</h3><p>Les invités n’ont aucun droit au départ. Suspendez le contrôle ou retirez un accès à tout moment.</p></article>
+        <article class="feature"><span class="feature-index">03</span><h3>Messages privés</h3><p>Recevez les messages des invités autorisés, avec lecture vocale locale facultative.</p></article>
+        <article class="feature"><span class="feature-index">04</span><h3>Demandes Spotify</h3><p>Approuvez les suggestions de titres et demandes de lecture de vos invités.</p></article>
+        <article class="feature"><span class="feature-index">05</span><h3>Audio et OBS</h3><p>Choisissez une sortie audio locale et configurez un indicateur de session OBS local.</p></article>
+        <article class="feature"><span class="feature-index">06</span><h3>Application Windows</h3><p>Profitez du mode compact, des thèmes clair et sombre et des mises à jour Windows signées.</p></article>
+      </div>
+    </section>
+
+    <section class="section-band" id="guide">
+      <div class="wrap section">
+        <p class="eyebrow">Premiers pas</p><h2>De l’installation à votre première session.</h2>
+        <div class="guide-grid">
+          <article><h3>Hôte · Navigateur</h3><ol><li>Téléchargez le ZIP de l’extension et extrayez-le dans un dossier dédié.</li><li>Ouvrez la page des extensions, activez le mode développeur et chargez le dossier décompressé.</li><li>Ouvrez Azar, lancez l’extension et créez une session. Gardez la page de session ouverte.</li></ol></article>
+          <article><h3>Invité · Windows</h3><ol><li>Téléchargez et exécutez l’installeur Windows.</li><li>Ouvrez Azar Remote et saisissez l’invitation à usage unique de l’hôte.</li><li>Utilisez les commandes explicitement autorisées par l’hôte.</li></ol></article>
         </div>
-        <div class="features">
-          <h3>Fonctions optionnelles</h3>
-          <dl>
-            <div><dt>Messages et lecture vocale</dt><dd>Autorisez un invité à vous écrire en privé. Vous pouvez activer la lecture vocale locale de ses messages.</dd></div>
-            <div><dt>Demandes Spotify</dt><dd>Les invités peuvent proposer des titres ou demander une action de lecture. Vous approuvez chaque demande.</dd></div>
-            <div><dt>Audio local et OBS</dt><dd>Choisissez la sortie audio de l’onglet et affichez un indicateur de session local dans OBS.</dd></div>
-          </dl>
-        </div>
+        <div class="update-guide"><h3>Mettre à jour les clients</h3><p>Windows : recherchez une mise à jour dans À propos et lancez l’installeur vérifié. Extension : terminez la session, sauvegardez son dossier, remplacez les fichiers avec le nouveau ZIP et rechargez l’extension existante sans la désinstaller.</p></div>
+      </div>
+    </section>
+
+    <section class="wrap section privacy">
+      <div><p class="eyebrow">Confidentialité et sécurité</p><h2>Uniquement les accès accordés.</h2></div>
+      <div><p>Invitations à usage unique, permissions individuelles et révocation de session. Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs, ne lit pas leurs conversations Azar et ne transmet aucun flux multimédia.</p><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Politique de sécurité ↗</a></div>
+    </section>
+
+    <section class="section-band" id="changelog">
+      <div class="wrap section">
+        <div class="section-heading"><div><p class="eyebrow">Changelog</p><h2>Historique des versions</h2></div><a href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub ↗</a></div>
+        <!-- RELEASE_HISTORY -->
+        <p><a href="https://github.com/JimMarley420/azar-tools/releases">Consultez les notes de version et les versions précédentes sur GitHub.</a></p>
+        <!-- /RELEASE_HISTORY -->
       </div>
     </section>
   </main>
-
-  <footer class="wrap footer" id="docs">
-    <nav aria-label="Documentation">
-      <a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Guide de développement</a>
-      <a href="https://github.com/JimMarley420/azar-tools/blob/main/server/v2/README.md">Protocole du relais</a>
-      <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
-    </nav>
-    <p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p>
+  <footer class="wrap footer">
+    <div><a class="brand" href="index.html"><img src="../assets/logo.png" width="26" height="26" alt="">Azar Remote</a><p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p></div>
+    <nav aria-label="Ressources du projet"><a href="https://github.com/JimMarley420/azar-tools/blob/main/docs/development.md">Développement</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribuer</a><a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Sécurité</a><a href="https://github.com/JimMarley420/azar-tools">GitHub</a></nav>
   </footer>
 </body>
 </html>
