@@ -33,9 +33,10 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private SessionPreferences _preferences = new();
     private bool _compact;
     private CancellationTokenSource? _updateCancellation;
-    private CancellationTokenSource? _startupUpdateCancellation;
     private string? _startupAvailableVersion;
     private bool _startupUpdateChecked;
+    private bool _updateRequired;
+    private bool _updatePolicyUnavailable;
     private string? _updatePublicKey;
     private string? _previewVersion;
     private double _normalWidth = 880;
@@ -74,7 +75,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             if (!_startupUpdateChecked)
             {
                 _startupUpdateChecked = true;
-                _ = CheckStartupUpdateAsync();
+                _ = CheckUpdateAsync(startup: true);
             }
         };
     }
@@ -148,7 +149,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     protected override void OnClosed(EventArgs e)
     {
-        _startupUpdateCancellation?.Cancel();
         SystemParameters.StaticPropertyChanged -= SystemSettingsChanged;
         base.OnClosed(e);
     }
@@ -247,39 +247,26 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             PreviewUpdatesCheck.IsChecked = false;
     }
 
-    private AuthenticatedUpdates CreateUpdates(string channel)
-    {
-        var policyStore = new UpdatePolicyStore(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
-            (bytes, name) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser),
-            (bytes, name) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser));
-        return new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, policyStore, channel);
-    }
+    private static UpdatePolicyStore CreatePolicyStore() => new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
+        (bytes, name) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser),
+        (bytes, name) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser));
 
-    private async Task CheckStartupUpdateAsync()
+    private void ReadStablePolicy(UpdatePolicyStore store)
     {
-        if (!UpdatesConfigured || _closing || _startupUpdateCancellation is not null) return;
-        using var cancellation = new CancellationTokenSource();
-        _startupUpdateCancellation = cancellation;
-        Render(_client?.State ?? new("idle"));
         try
         {
-            using var updates = CreateUpdates("stable");
-            var available = await updates.CheckAsync(cancellation.Token);
-            if (!cancellation.IsCancellationRequested && !_closing)
-                _startupAvailableVersion = available?.Version.ToString();
+            _updateRequired = store.Load("stable")?.RequiresUpdate(_previewVersion!) == true;
+            _updatePolicyUnavailable = false;
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException
+            or InvalidDataException or FormatException or System.Text.Json.JsonException)
         {
-            Trace.TraceInformation("Startup update check unavailable: {0}", ex.GetType().Name);
-        }
-        finally
-        {
-            _startupUpdateCancellation = null;
-            if (IsLoaded && !_closing) Render(_client?.State ?? new("idle"));
+            _updatePolicyUnavailable = true;
         }
     }
+
+    private bool UpdateBlocksSession => _updateRequired || _updatePolicyUnavailable;
 
     private void StartupUpdate_Click(object sender, RoutedEventArgs e)
     {
@@ -287,28 +274,62 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         CheckUpdate_Click(sender, e);
     }
 
-    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await CheckUpdateAsync(startup: false);
+
+    private async Task CheckUpdateAsync(bool startup)
     {
-        if (!UpdatesConfigured || _startupUpdateCancellation is not null || _updateCancellation is not null || _run is not null || _closing) return;
+        if (!UpdatesConfigured || _updateCancellation is not null || _run is not null || _closing) return;
         using var cancellation = new CancellationTokenSource();
         _updateCancellation = cancellation;
         Render(_client?.State ?? new("idle"));
+        var store = CreatePolicyStore();
+        bool closeAfterCheck = false;
         try
         {
-            UpdateFeedback.Text = L("updateChecking");
-            using var updates = CreateUpdates(PreviewUpdatesCheck.IsChecked == true ? "preview" : "stable");
+            ReadStablePolicy(store);
+            string channel = startup || UpdateBlocksSession || PreviewUpdatesCheck.IsChecked != true ? "stable" : "preview";
+            if (!startup) UpdateFeedback.Text = L("updateChecking");
+            using var updates = new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, store, channel);
             var available = await updates.CheckAsync(cancellation.Token);
+            ReadStablePolicy(store);
             cancellation.Token.ThrowIfCancellationRequested();
+
+            if (channel == "stable")
+                _startupAvailableVersion = available?.Version.ToString();
             if (available is null)
             {
-                if (PreviewUpdatesCheck.IsChecked != true) _startupAvailableVersion = null;
-                UpdateFeedback.Text = L("updateCurrent");
+                if (!startup) UpdateFeedback.Text = L("updateCurrent");
                 return;
             }
-            if (available.Channel == "stable") _startupAvailableVersion = available.Version.ToString();
+            string version = available.Version.ToString();
+            if (startup && !UpdateBlocksSession && _preferences.SuppressesUpdate(version, available.Policy, DateTimeOffset.UtcNow))
+            {
+                _startupAvailableVersion = null;
+                return;
+            }
+
             UpdateFeedback.Text = string.Format(L("updateAvailable"), available.Version);
-            var dialog = new UpdateConfirmationWindow(this, _preferences.Language, _previewVersion!, available);
-            if (dialog.ShowDialog() != true) return;
+            var dialog = new UpdateConfirmationWindow(this, _preferences.Language, _previewVersion!, available, _updateRequired);
+            if (dialog.ShowDialog() != true)
+            {
+                if (_updateRequired)
+                {
+                    closeAfterCheck = true;
+                }
+                else if (available.Channel == "stable")
+                {
+                    if (dialog.SkipVersion)
+                        _preferences = _preferences with { SkippedUpdate = version };
+                    else if (available.Policy == "recommended")
+                        _preferences = _preferences with { RemindedUpdate = version, RemindAfter = DateTimeOffset.UtcNow.AddHours(24) };
+                    if (dialog.SkipVersion || available.Policy == "recommended")
+                    {
+                        _startupAvailableVersion = null;
+                        SavePreferences();
+                    }
+                }
+                return;
+            }
             ShowPage("about");
             cancellation.Token.ThrowIfCancellationRequested();
             UpdateFeedback.Text = L("updateDownloading");
@@ -341,8 +362,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
                 throw;
             }
             UpdateFeedback.Text = L("updateLaunching");
-            _updateCancellation = null;
-            Close();
+            closeAfterCheck = true;
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
@@ -360,7 +380,18 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         {
             _updateCancellation = null;
             UpdateProgress.Visibility = Visibility.Collapsed;
-            if (IsLoaded) Render(_client?.State ?? new("idle"));
+            if (closeAfterCheck)
+                Close();
+            else if (IsLoaded)
+            {
+                Render(_client?.State ?? new("idle"));
+                if (UpdateBlocksSession)
+                {
+                    ShowPage("about");
+                    string reason = _updatePolicyUnavailable ? "updatePolicyUnavailable" : "updateSessionBlocked";
+                    UpdateFeedback.Text = L(reason) + " " + UpdateFeedback.Text;
+                }
+            }
         }
     }
 
@@ -403,7 +434,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     private async void Join_Click(object sender, RoutedEventArgs e)
     {
-        if (_run is not null || _closing || _updateCancellation is not null) return;
+        if (!CanJoinSession || _run is not null || _closing) return;
         var token = InvitationBox.Password.Trim();
         if (!Regex.IsMatch(token, "^[a-f0-9]{64}$"))
         {
@@ -515,7 +546,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     protected override async void OnClosing(CancelEventArgs e)
     {
-        _startupUpdateCancellation?.Cancel();
         if (_updateCancellation is not null)
         {
             _updateCancellation.Cancel();
@@ -531,15 +561,18 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         finally { _canClose = true; Close(); }
     }
 
+    private bool CanJoinSession =>
+        (!UpdatesConfigured || _startupUpdateChecked) && _updateCancellation is null && !UpdateBlocksSession;
+
     private void Render(GuestState state)
     {
         var idle = state.Status == "idle";
-        JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing && _updateCancellation is null;
-        CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null && _startupUpdateCancellation is null;
+        JoinButton.IsEnabled = idle && _run is null && !_leaving && !_closing && CanJoinSession;
+        CheckUpdateButton.IsEnabled = idle && _run is null && !_closing && UpdatesConfigured && _updateCancellation is null;
         StartupUpdateButton.Visibility = CheckUpdateButton.IsEnabled && _startupAvailableVersion is not null ? Visibility.Visible : Visibility.Collapsed;
         if (_startupAvailableVersion is not null)
             StartupUpdateButton.ToolTip = string.Format(L("updateAvailable"), _startupAvailableVersion);
-        PreviewUpdatesCheck.IsEnabled = CheckUpdateButton.IsEnabled;
+        PreviewUpdatesCheck.IsEnabled = CheckUpdateButton.IsEnabled && !UpdateBlocksSession;
         CancelUpdateButton.Visibility = _updateCancellation is null ? Visibility.Collapsed : Visibility.Visible;
         EndpointBox.IsEnabled = idle && !_closing;
         InvitationBox.IsEnabled = idle && !_closing;

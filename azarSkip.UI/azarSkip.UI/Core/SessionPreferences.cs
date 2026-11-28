@@ -3,8 +3,16 @@ using System.Text.Json;
 
 namespace azarSkip.UI.Core;
 
-public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr", string Theme = "dark")
+public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr", string Theme = "dark",
+    string? SkippedUpdate = null, string? RemindedUpdate = null, DateTimeOffset? RemindAfter = null)
 {
+    internal bool SuppressesUpdate(string version, string policy, DateTimeOffset now) => policy switch
+    {
+        "optional" => SkippedUpdate == version,
+        "recommended" => RemindedUpdate == version && RemindAfter is { } until && until > now,
+        _ => false
+    };
+
     public static SessionPreferences Load(string path, out bool success)
     {
         try

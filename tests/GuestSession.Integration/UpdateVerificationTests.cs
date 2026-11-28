@@ -228,6 +228,9 @@ internal static class UpdateVerificationTests
                 tag = "v2.2.0";
                 metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0");
                 Check((await second.CheckAsync())?.Policy == "recommended", "Valid release preserving minimum refused");
+                var stablePolicy = Store().Load("stable")!;
+                Check(stablePolicy.RequiresUpdate("2.0.0") && !stablePolicy.RequiresUpdate("2.1.0"),
+                    "Known stable minimum was not enforced independently of the latest release policy");
                 metadata = Envelope(version: "2.2.0", channel: "stable", policy: "recommended", minimum: "2.1.0", expiry: now.AddDays(4).ToUnixTimeSeconds());
                 Check(await second.CheckAsync() is not null, "Renewal of identical policy refused");
             }

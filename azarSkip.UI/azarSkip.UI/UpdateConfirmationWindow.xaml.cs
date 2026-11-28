@@ -9,7 +9,10 @@ public partial class UpdateConfirmationWindow : Window
     private readonly string _releaseUrl;
     private readonly string _language;
 
-    public UpdateConfirmationWindow(Window owner, string language, string installed, AuthenticatedUpdates.VerifiedUpdate available)
+    public bool SkipVersion { get; private set; }
+
+    public UpdateConfirmationWindow(Window owner, string language, string installed,
+        AuthenticatedUpdates.VerifiedUpdate available, bool required)
     {
         InitializeComponent();
         Owner = owner;
@@ -22,7 +25,7 @@ public partial class UpdateConfirmationWindow : Window
         InstalledText.Text = installed;
         AvailableText.Text = available.Version.ToString();
         var channel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");
-        var policy = L(available.Policy switch
+        var policy = L((required ? "required" : available.Policy) switch
         {
             "required" => "updateRequired",
             "recommended" => "updateRecommended",
@@ -30,10 +33,14 @@ public partial class UpdateConfirmationWindow : Window
         });
         PolicyText.Text = channel + " · " + policy;
         PolicyText.Foreground = (System.Windows.Media.Brush)FindResource(
-            available.Channel == "preview" || available.Policy != "optional" ? "Warning" : "Muted");
+            required || available.Channel == "preview" || available.Policy != "optional" ? "Warning" : "Muted");
         MinimumText.Text = string.Format(L("updateMinimum"), available.MinimumSupportedVersion);
         MinimumText.Visibility = available.MinimumSupportedVersion == "0.0.0" ? Visibility.Collapsed : Visibility.Visible;
         _releaseUrl = "https://github.com/JimMarley420/azar-tools/releases/tag/v" + available.Version;
+        SkipButton.Visibility = !required && available.Channel == "stable" && available.Policy == "optional"
+            ? Visibility.Visible : Visibility.Collapsed;
+        LaterButton.Content = L(required ? "updateExit" :
+            available.Channel == "stable" && available.Policy == "recommended" ? "updateRemind" : "updateLater");
         Loaded += (_, _) => LaterButton.Focus();
     }
 
@@ -43,6 +50,12 @@ public partial class UpdateConfirmationWindow : Window
     {
         try { Process.Start(new ProcessStartInfo(_releaseUrl) { UseShellExecute = true }); }
         catch (Exception) { NotesFeedback.Text = L("browserError"); }
+    }
+
+    private void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        SkipVersion = true;
+        DialogResult = false;
     }
 
     private void Install_Click(object sender, RoutedEventArgs e) => DialogResult = true;
