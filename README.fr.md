@@ -11,7 +11,7 @@
   <a href="https://github.com/JimMarley420/azar-tools/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JimMarley420/azar-tools/total?style=flat-square"></a>
 </p>
 <p align="center">
-  <strong><a href="https://github.com/JimMarley420/azar-tools/releases/latest">Télécharger pour Windows</a></strong> ·
+  <strong><a href="https://jimmarley420.github.io/azar-tools/fr/#downloads">Télécharger pour Windows</a></strong> ·
   <a href="https://github.com/JimMarley420/azar-tools/releases">Extension navigateur</a> ·
   <a href="https://jimmarley420.github.io/azar-tools/fr/">Site web</a> ·
   <a href="https://github.com/JimMarley420/azar-tools/wiki/Accueil">Wiki</a> ·
@@ -20,7 +20,7 @@
 
 ## Première session
 
-Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitation à usage unique depuis l’extension. Votre ami la colle dans l’application Windows (Windows 10/11 sur x64, x86 ou ARM64). L’environnement .NET est inclus dans l’installateur. Vous choisissez les commandes auxquelles il a accès.
+Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitation à usage unique depuis l’extension. Votre ami la colle dans l’application Windows. Vous choisissez les commandes auxquelles il a accès. Les versions multiarchitecture proposent des installateurs x64, x86 et ARM64 avec .NET 10. Windows 11 existe uniquement en 64 bits.
 
 [Guide d’installation](https://github.com/JimMarley420/azar-tools/wiki/Installation-FR) · [Toutes les captures](https://jimmarley420.github.io/azar-tools/fr/#screenshots)
 
@@ -28,7 +28,7 @@ Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitati
 
 ## Fonctionnalités
 
-- Commandes de démarrage, d’arrêt et de passage avec permissions individuelles.
+- Démarrage, arrêt, passage et sélection du pays avec permissions individuelles.
 - Invitations à usage unique, suspension, révocation et reconnexion automatique.
 - Messages privés et lecture vocale locale facultative.
 - Demandes de lecture et de titres Spotify soumises à l’approbation de l’hôte.
@@ -37,11 +37,7 @@ Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitati
 
 ## Mises à jour
 
-**Windows :** Azar Remote vérifie le canal stable au démarrage et propose une recherche manuelle dans À propos. Il vérifie les métadonnées signées et l’installeur avant d’ouvrir l’assistant avec votre accord.
-
-**Extension :** lorsqu’une mise à jour est proposée, terminez la session, sauvegardez le dossier existant, extrayez le nouveau ZIP dans ce dossier et remplacez les fichiers. Rechargez l’extension sans la désinstaller.
-
-Les fichiers distribués incluent des sommes SHA-256. Consultez l’[historique des versions](https://github.com/JimMarley420/azar-tools/releases) pour les changements.
+Azar Remote recherche les mises à jour stables au démarrage. Il vérifie les métadonnées signées et l’installateur correspondant à l’architecture du processus. Après votre accord et la vérification du fichier, il ouvre l’assistant. Pour mettre à jour l’extension, remplacez ses fichiers par le nouveau ZIP, puis rechargez-la. [Guide de mise à jour et sommes SHA-256](https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR)
 
 ## Confidentialité et sécurité
 
@@ -53,12 +49,12 @@ Azar Remote ne collecte ni les adresses IP ni la localisation des interlocuteurs
 | --- | --- |
 | `azarSkip.UI/` | C# · .NET 10 · WPF |
 | `extension/` | JavaScript · Manifest V3 |
-| `server/v2/` | Node.js · WebSocket relay |
+| `server/v2/` | Node.js · Relais WebSocket |
 | `website/` | Site français et anglais |
 | `Installer/` | Inno Setup |
 | `.circleci/` | CI/CD |
 
-[Documentation](https://github.com/JimMarley420/azar-tools/wiki/Accueil) · [Compiler depuis les sources](CONTRIBUTING.md#build-from-source) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
+[Compiler et tester](https://github.com/JimMarley420/azar-tools/wiki/Development) · [CI et versions](https://github.com/JimMarley420/azar-tools/wiki/CI-and-releases) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
 
 Le code original du projet est sous licence [GNU AGPL v3.0 uniquement](LICENSE.txt). Les licences tierces restent applicables. Le logo original et l’identité visuelle officielle font l’objet de droits distincts : consultez la [notice du projet](PROJECT-NOTICE.txt). Le code source correspondant et les instructions de compilation se trouvent dans le tag de la version distribuée. Pour une licence commerciale alternative, contactez le mainteneur ; un accord avec les titulaires de droits concernés est nécessaire. Les distributions antérieures conservent leurs conditions de licence d’origine.
 
