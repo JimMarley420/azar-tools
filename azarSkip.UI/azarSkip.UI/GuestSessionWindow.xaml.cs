@@ -354,7 +354,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             UpdateProgress.IsIndeterminate = false;
             UpdateProgress.Visibility = Visibility.Collapsed;
             if (_closeAfterUpdate)
-                Dispatcher.BeginInvoke(new Action(Close));
+                _ = Dispatcher.BeginInvoke(new Action(Close));
             else if (IsLoaded)
             {
                 Render(_client?.State ?? new("idle"));
