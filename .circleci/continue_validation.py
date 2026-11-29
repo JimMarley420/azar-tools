@@ -27,11 +27,11 @@ def parameters(sha, branch, *, force=False, installer=False, candidate=False, pu
     if promote_prerelease:
         if branch != "main" or installer or candidate or publish or publish_release:
             raise ValueError("Promotion requires main without build or publication flags")
-        target, digest = select_promotion()
+        target, commitment = select_promotion()
         version(target)
-        if not HEX.fullmatch(digest):
-            raise ValueError("Invalid signed promotion digest")
-        promotion = {"target-promotion-version": target, "target-approved-sha256": digest}
+        if not HEX.fullmatch(commitment):
+            raise ValueError("Invalid signed promotion digest commitment")
+        promotion = {"target-promotion-version": target, "target-approval-commitment": commitment}
     if automatic and branch == "main" and not (installer or candidate or promote_prerelease):
         try:
             current_plan()

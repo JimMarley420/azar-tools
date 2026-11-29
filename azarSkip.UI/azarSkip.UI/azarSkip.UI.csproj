@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="V2UpdatePublicKey" Value="$(V2UpdatePublicKey)" />
+    <EmbeddedResource Include="../../Installer/architectures.json" LogicalName="AzarRemote.architectures.json" />
     <PackageReference Include="WPF-UI" Version="3.0.5" />
   </ItemGroup>
 

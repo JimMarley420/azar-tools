@@ -8,6 +8,7 @@ import re
 import subprocess
 
 from check_pr import REPO
+from windows_distribution import ARCHITECTURES, LEGACY, bundled_extension_names, installer_assets, manifest_assets
 
 MARKER = "\n\n<!-- azarremote-ci-draft-v1:"
 DOMAIN = b"AzarRemote CI release draft v1\n"
@@ -42,7 +43,7 @@ def marked_body(repo, data, name, notes, assets, key):
 
 
 def expected_assets_match(assets, expected):
-    if not isinstance(expected, dict) or not 0 < len(expected) <= 8:
+    if not isinstance(expected, dict) or not 0 < len(expected) <= 14:
         return False
     for name, info in expected.items():
         if (not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", name) or
@@ -63,6 +64,12 @@ def expected_assets_match(assets, expected):
                 asset.get("digest") != "sha256:" + info["sha256"]):
             return False
     return True
+
+
+def complete_windows_assets(tag, names):
+    required = installer_assets(tag[1:], ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
+    required |= bundled_extension_names(names)
+    return names in (required, required | manifest_assets("stable", ARCHITECTURES))
 
 
 def recoverable_draft(release):
@@ -86,6 +93,10 @@ def recoverable_draft(release):
                 raw != payload(REPO, tag, sha, name, notes, receipt["assets"]) or
                 not expected_assets_match(release["assets"], receipt["assets"])):
             return False
+        names = set(receipt["assets"])
+        if tag.startswith("v") and names & installer_assets(tag[1:], set(ARCHITECTURES) - {LEGACY}):
+            if not complete_windows_assets(tag, names):
+                return False
         public = os.environ.get("V2UpdatePublicKey", "")
         if not public:
             return False

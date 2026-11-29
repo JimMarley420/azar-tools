@@ -113,6 +113,17 @@ class RenewalTests(unittest.TestCase):
             download.assert_not_called()
             request.assert_not_called()
 
+    def test_architecture_renewal_uses_distinct_names_and_verified_product(self):
+        arm = asset(1, "stable_arm64.json")
+        r = release(asset(100, "AzarRemote-2.2.0-Setup_arm64.exe"), arm)
+        with patch("renew_manifests.verified_release", return_value={**OLD, "expires": 200000}) as verify, \
+             patch("renew_manifests.time.time", return_value=100):
+            renewal = ManifestRenewal(r, (2, 2, 0), "stable", TAGS, "arm64")
+            self.assertEqual((renewal.canonical, renewal.stage, renewal.backup),
+                             ("stable_arm64.json", "stable_arm64-renewal.json", "stable_arm64-previous.json"))
+            renewal.renew()
+            verify.assert_called_once_with(r, (2, 2, 0), TAGS, "stable", asset=arm, architecture="arm64")
+
 
 if __name__ == "__main__":
     unittest.main()

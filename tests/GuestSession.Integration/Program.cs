@@ -36,6 +36,12 @@ if (args.Length == 2 && args[0] == "--inspect-distribution")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--inspect-payload")
+{
+    DistributionInspection.CheckPayload(args[1], args[2], Environment.GetEnvironmentVariable("V2UpdatePublicKey") ?? "");
+    return;
+}
+
 await UpdateVerificationTests.RunAsync();
 
 foreach (var endpoint in new[] { "ws://example.com/v2", "wss://user:pass@example.com/v2", "wss://example.com/v2?token=x", "wss://example.com/v2#x", "wss://example.com/legacy" })

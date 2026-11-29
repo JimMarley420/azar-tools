@@ -38,11 +38,11 @@ public sealed class UpdatePolicyStore(string directory,
 {
     private const int MaxStateBytes = 16384;
 
-    private string PathFor(string channel)
+    private string PathFor(string channel, string suffix = "")
     {
         if (channel is not ("stable" or "preview")) throw new InvalidDataException("Unknown update channel.");
         Directory.CreateDirectory(directory);
-        return Path.Combine(directory, channel + ".dat");
+        return Path.Combine(directory, channel + suffix + ".dat");
     }
 
     private static FileStream Lock(string path) =>
@@ -91,35 +91,63 @@ public sealed class UpdatePolicyStore(string directory,
 
     public KnownUpdatePolicy? Load(string channel)
     {
-        var path = PathFor(channel);
-        using var guard = Lock(path);
-        var state = Read(path, channel, guard);
-        if (state is not null) MarkInitialized(guard);
-        return state;
+        using var guard = Lock(PathFor(channel));
+        var states = ReadAll(channel, guard).Values;
+        return channel == "stable"
+            ? states.MaxBy(value => (KnownUpdatePolicy.Floor(value.Minimum), UpdateVersion.Parse(value.Version)))
+            : states.MaxBy(value => UpdateVersion.Parse(value.Version));
     }
 
-    internal void Observe(string channel, KnownUpdatePolicy observed)
+    // The legacy lock and DPAPI entropy remain valid for deployed x64 clients.
+    private Dictionary<string, KnownUpdatePolicy> ReadAll(string channel, FileStream guard)
     {
-        observed.Validate();
-        var path = PathFor(channel);
-        using var guard = Lock(path);
-        var previous = Read(path, channel, guard);
-        if (previous is not null)
+        var states = new Dictionary<string, KnownUpdatePolicy>(StringComparer.Ordinal);
+        foreach (var distribution in WindowsDistribution.All.Values)
+        {
+            string suffix = distribution.Suffix;
+            string path = PathFor(channel, suffix);
+            if (suffix.Length != 0 && !File.Exists(path) && !File.Exists(path + ".lock")) continue;
+            using var architectureGuard = suffix.Length == 0 ? null : Lock(path);
+            var state = Read(path, channel + suffix, architectureGuard ?? guard);
+            if (state is null) continue;
+            states.Add(suffix, state);
+            MarkInitialized(architectureGuard ?? guard);
+        }
+        return states;
+    }
+
+    private static void CheckHistory(string channel, KnownUpdatePolicy observed, string suffix,
+        Dictionary<string, KnownUpdatePolicy> states)
+    {
+        foreach (var (previousSuffix, previous) in states)
         {
             int order = UpdateVersion.Parse(observed.Version).CompareTo(UpdateVersion.Parse(previous.Version));
             if (order < 0 || (channel == "stable" && KnownUpdatePolicy.Floor(observed.Minimum).CompareTo(KnownUpdatePolicy.Floor(previous.Minimum)) < 0) ||
-                (order == 0 && observed != previous))
+                (order == 0 && (observed.Policy != previous.Policy || observed.Minimum != previous.Minimum ||
+                    (suffix == previousSuffix && observed != previous))))
                 throw new InvalidDataException("Update policy rollback or version reuse detected.");
         }
-        if (observed != previous) Write(path, channel, observed);
-        MarkInitialized(guard);
     }
 
-    internal void AssertCurrent(string channel, KnownUpdatePolicy expected)
+    internal void Observe(string channel, KnownUpdatePolicy observed, string suffix = "")
     {
-        var path = PathFor(channel);
-        using var guard = Lock(path);
-        if (Read(path, channel, guard) != expected)
+        observed.Validate();
+        using var guard = Lock(PathFor(channel));
+        var states = ReadAll(channel, guard);
+        CheckHistory(channel, observed, suffix, states);
+        if (states.GetValueOrDefault(suffix) == observed) return;
+        var path = PathFor(channel, suffix);
+        using var architectureGuard = suffix.Length == 0 ? null : Lock(path);
+        Write(path, channel + suffix, observed);
+        MarkInitialized(architectureGuard ?? guard);
+    }
+
+    internal void AssertCurrent(string channel, KnownUpdatePolicy expected, string suffix = "")
+    {
+        using var guard = Lock(PathFor(channel));
+        var states = ReadAll(channel, guard);
+        if (states.GetValueOrDefault(suffix) != expected)
             throw new InvalidDataException("Update policy changed since verification.");
+        CheckHistory(channel, expected, suffix, states);
     }
 }

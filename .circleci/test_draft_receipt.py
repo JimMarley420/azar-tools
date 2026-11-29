@@ -69,6 +69,19 @@ class DraftRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "existing release draft"):
                 plan_from_releases(SHA, [stable, {**self.draft, "body": "manual"}], {(2,2,0): old})
 
+    def test_multi_architecture_draft_authenticates_complete_allocation(self):
+        names = ["AzarRemote-Extension-1.16.3.zip", "AzarRemote-Extension-1.16.3.zip.sha256"]
+        for suffix in ("", "_x86", "_arm64"):
+            name = f"AzarRemote-2.2.1-Setup{suffix}.exe"
+            names.extend((name, name + ".sha256", f"preview{suffix}.json", f"stable{suffix}.json"))
+        expected = {name: (None, INFO) for name in names}
+        def signed(expected):
+            return marked_body(REPO, {"tag": TAG, "sha": SHA}, NAME, "Release notes", expected, self.key)
+        asset = {**self.asset, "name": "AzarRemote-2.2.1-Setup_arm64.exe"}
+        self.assertTrue(recoverable_draft({**self.draft, "body": signed(expected), "assets": [asset]}))
+        del expected["stable_arm64.json"]
+        self.assertFalse(recoverable_draft({**self.draft, "body": signed(expected), "assets": [asset]}))
+
     def test_serial_publisher_reclaims_interrupted_draft(self):
         repo = {"full_name": REPO, "private": True}
         draft = {**self.draft, "assets": [self.asset]}

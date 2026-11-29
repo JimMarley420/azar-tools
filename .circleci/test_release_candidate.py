@@ -5,13 +5,16 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from base64 import b64encode
 
-from release_candidate import bundled_extension_assets, StaleMain, API, UPLOAD, require_release_repo, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes
+from release_candidate import bundled_extension_assets, StaleMain, API, UPLOAD, require_release_repo, validated_assets, verify_remote_asset, publish, upload_release, plan_from_releases, promotion_target, release_identity, select_promotion, signed_assets, release_notes, approval_digest, release_architectures, upload_promotion
 
 TAG = "v2.0.0"
 
 SHA = "a" * 40
 WORKFLOW = "11111111-1111-4111-8111-111111111111"
+ARCH_FIXTURES = {"x64": ("", "0x8664"), "x86": ("_x86", "0x014C"), "arm64": ("_arm64", "0xAA64")}
+PUBLIC_BYTES = b"test public key bytes for receipt validation"
 PLAN = {"version": "2.0.0", "tag": "v2.0.0", "release": True, "sha": SHA, "channel": "prerelease"}
 
 
@@ -26,25 +29,40 @@ class CandidateTests(unittest.TestCase):
         self.addCleanup(marker.stop)
         marker.start()
         self.root = Path(self.tmp.name)
-        (self.root / "windows").mkdir()
-        self.setup = self.root / "windows/AzarRemote-2.0.0-Setup.exe"
-        self.setup.write_bytes(b"fixture")
+        self.setup = self.root / "windows/x64/AzarRemote-2.0.0-Setup.exe"
         self.sha = hashlib.sha256(b"fixture").hexdigest()
-        self.receipt = {"commit": SHA, "version": "2.0.0", "workflow": WORKFLOW, "job": 123,
-                        "size": 7, "sha256": self.sha, "updateRepository": "JimMarley420/azar-tools",
-                        "updateKeySha256": "b" * 64}
-        self.save()
-        self.setup.with_suffix(".exe.sha256").write_text(self.sha + "  " + self.setup.name + "\n")
-        (self.root / "release-plan.json").write_text(json.dumps(PLAN))
+        self.plan = self.root / "release-plan.json"
+        self.plan.write_text(json.dumps(PLAN))
+        self.receipts = {}
+        env = patch.dict(os.environ, V2UpdatePublicKey=b64encode(PUBLIC_BYTES).decode())
+        self.addCleanup(env.stop)
+        env.start()
+        for arch, (suffix, machine) in ARCH_FIXTURES.items():
+            path = self.root / "windows" / arch / f"AzarRemote-2.0.0-Setup{suffix}.exe"
+            path.parent.mkdir(parents=True)
+            artifact = b"fixture" if arch == "x64" else arch.encode()
+            path.write_bytes(artifact)
+            digest = hashlib.sha256(artifact).hexdigest()
+            self.receipts[arch] = {
+                "commit": SHA, "version": "2.0.0", "workflow": WORKFLOW, "job": 123,
+                "size": len(artifact), "sha256": digest, "updateRepository": "JimMarley420/azar-tools",
+                "updateKeySha256": hashlib.sha256(PUBLIC_BYTES).hexdigest(),
+                "planSha256": hashlib.sha256(self.plan.read_bytes()).hexdigest(),
+                "architecture": arch, "installer": path.name, "peMachine": machine,
+                "smoke": "incompatible-host-rejected" if arch == "arm64" else "native-startup",
+            }
+            self.save(arch)
+            path.with_suffix(".exe.sha256").write_text(digest + "  " + path.name + "\n")
+        self.receipt = self.receipts["x64"]
 
-    def save(self):
-        (self.root / "windows/candidate.json").write_text(json.dumps(self.receipt))
+    def save(self, arch="x64"):
+        (self.root / "windows" / arch / "candidate.json").write_text(json.dumps(self.receipts[arch]))
 
     def verify(self, **kwargs):
         return validated_assets(self.root, PLAN, WORKFLOW, **kwargs)
 
     def test_exact_bundle(self):
-        self.assertEqual(len(self.verify(publish=True)), 4)
+        self.assertEqual(len(self.verify(publish=True)), 10)
 
     def test_wrong_artifact_rejected(self):
         self.setup.write_bytes(b"changed")
@@ -58,11 +76,31 @@ class CandidateTests(unittest.TestCase):
             self.verify()
 
     def test_publish_requires_configured_trust(self):
-        self.receipt["updateKeySha256"] = None
-        self.save()
-        self.assertEqual(len(self.verify()), 4)
+        for receipt in self.receipts.values():
+            receipt["updateKeySha256"] = None
+            self.save(receipt["architecture"])
+        with patch.dict(os.environ, V2UpdatePublicKey=""):
+            self.assertEqual(len(self.verify()), 10)
+            with self.assertRaisesRegex(ValueError, "update trust"):
+                self.verify(publish=True)
         with self.assertRaisesRegex(ValueError, "update trust"):
-            self.verify(publish=True)
+            self.verify()
+
+    def test_mixed_candidate_receipts_and_missing_evidence_are_rejected(self):
+        receipt = self.receipts["arm64"]
+        for field, value in (("commit", "b" * 40), ("version", "2.1.0"), ("job", 456),
+                             ("peMachine", "0x8664"), ("smoke", None), ("updateKeySha256", "a" * 64),
+                             ("installer", self.setup.name), ("planSha256", "a" * 64)):
+            with self.subTest(field=field):
+                original = receipt[field]
+                receipt[field] = value
+                self.save("arm64")
+                with self.assertRaises(ValueError):
+                    self.verify()
+                receipt[field] = original
+        (self.root / "windows/arm64/candidate.json").unlink()
+        with self.assertRaisesRegex(ValueError, "candidate files"):
+            self.verify()
 
     def test_remote_digest_required(self):
         info = {"size": 7, "sha256": self.sha}
@@ -106,7 +144,10 @@ class CandidateTests(unittest.TestCase):
 
     def test_authorized_public_publication_keeps_verified_bundle_and_upload_path(self):
         public = {"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"}
-        windows = {"AzarRemote-2.0.0-Setup.exe": (self.setup, {"size": 7, "sha256": self.sha})}
+        names = ["preview.json", "preview_x86.json", "preview_arm64.json"]
+        for installer in ("AzarRemote-2.0.0-Setup.exe", "AzarRemote-2.0.0-Setup_x86.exe", "AzarRemote-2.0.0-Setup_arm64.exe"):
+            names.extend((installer, installer + ".sha256"))
+        windows = {name: (self.root / name, {"size": 7, "sha256": self.sha}) for name in names}
         extension = {name: (self.root / name, {"size": 7, "sha256": self.sha})
                      for name in ("AzarRemote-Extension-1.16.2.zip", "AzarRemote-Extension-1.16.2.zip.sha256")}
         with patch.dict(os.environ, {"AZAR_PUBLIC_RELEASES_ENABLED": "true"}), \
@@ -123,6 +164,11 @@ class CandidateTests(unittest.TestCase):
             signing.assert_called_once()
             bundled.assert_called_once()
             upload.assert_called_once_with(PLAN, {**windows, **extension}, "Changes")
+            upload.reset_mock()
+            del windows["preview_arm64.json"]
+            with self.assertRaisesRegex(ValueError, "asset set"):
+                publish()
+            upload.assert_not_called()
 
     def test_windows_bundle_matches_canonical_extension_bytes_even_without_a_version_bump(self):
         from extension_release import build_zip, version
@@ -358,13 +404,71 @@ class CandidateTests(unittest.TestCase):
         with patch("release_candidate.exact_main", return_value=SHA), \
              patch("release_candidate.pages", return_value=releases), \
              patch("release_candidate.tag_versions", return_value=tags), \
-             patch("release_candidate.verified_release", return_value={"sha256": self.sha}) as verify:
+             patch("release_candidate.verified_manifests", return_value={"x64": {"sha256": self.sha}}) as verify:
             self.assertEqual(select_promotion(), ("2.1.0", self.sha))
             verify.assert_called_once_with(latest, (2, 1, 0), tags, "preview")
             latest["prerelease"] = False
             with self.assertRaisesRegex(ValueError, "not a prerelease"):
                 select_promotion()
 
+
+    def test_historical_release_and_stripped_multi_architecture_release(self):
+        names = ("AzarRemote-2.0.0-Setup.exe", "AzarRemote-2.0.0-Setup.exe.sha256", "stable.json")
+        historical = {"tag_name": TAG, "assets": [{"name": name} for name in names]}
+        with patch("release_candidate.source_has_architectures", return_value=False):
+            self.assertEqual(release_architectures(historical, SHA), ("x64",))
+        with patch("release_candidate.source_has_architectures", return_value=True), self.assertRaises(ValueError):
+            release_architectures(historical, SHA)
+
+    def test_promotion_commitment_and_interruption(self):
+        import copy
+        import time
+        signed = {arch: {"version": "2.0.0", "source": SHA, "policy": "recommended",
+                         "minimum_supported_version": "0.0.0", "size": 7,
+                         "sha256": char * 64, "expires": int(time.time()) + 86400}
+                  for arch, char in (("x64", "a"), ("x86", "b"), ("arm64", "c"))}
+        approved = approval_digest(signed)
+        self.assertEqual(approved, approval_digest(dict(reversed(list(signed.items())))))
+        for arch in signed:
+            modified = {**signed, arch: {**signed[arch], "sha256": "d" * 64}}
+            self.assertNotEqual(approved, approval_digest(modified))
+        remote = {"id": 4, "tag_name": TAG, "draft": False, "prerelease": True, "assets": []}
+        filenames = ("stable.json", "stable_x86.json", "stable_arm64.json")
+        staged = {name: (self.root / name, {"size": 12, "sha256": "e" * 64}) for name in filenames}
+        written = []
+        fail = True
+        def request(url, method="GET", asset=None):
+            if method == "GET":
+                return copy.deepcopy(remote)
+            self.assertEqual(method, "POST")
+            name = asset.name
+            if fail and name == "stable_x86.json":
+                remote["assets"].append({"id": 11, "name": name, "state": "starter", "size": 0, "digest": None})
+                raise OSError("interrupted")
+            item = {"id": 20 + len(written), "name": name, "state": "uploaded", "size": 12, "digest": "sha256:" + "e" * 64}
+            written.append(name)
+            remote["assets"].append(item)
+            return item
+        def recover(url, method="GET", asset=None):
+            if method == "DELETE":
+                self.assertTrue(url.endswith("/11"))
+                remote["assets"] = [item for item in remote["assets"] if item["id"] != 11]
+                return None
+            return request(url, method, asset)
+        with patch("release_candidate.request", side_effect=recover), \
+             patch("release_candidate.verified_release", side_effect=lambda *a, architecture: signed[architecture]):
+            with self.assertRaises(OSError):
+                upload_promotion(copy.deepcopy(remote), (2, 0, 0), {(2, 0, 0): SHA}, signed, staged)
+            self.assertTrue(remote["prerelease"])
+            self.assertEqual(written, ["stable.json"])
+            fail = False
+            checked = upload_promotion(copy.deepcopy(remote), (2, 0, 0), {(2, 0, 0): SHA}, signed, staged)
+            self.assertTrue(checked["prerelease"])
+            self.assertEqual(written, list(filenames))
+            remote["assets"].pop()
+            with patch("release_candidate.verified_release", return_value={**signed["x64"], "sha256": "d" * 64}):
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    upload_promotion(copy.deepcopy(remote), (2, 0, 0), {(2, 0, 0): SHA}, signed, staged)
 
     def test_publish_requires_fixed_update_repository(self):
         self.receipt["updateRepository"] = "another/repository"
@@ -401,10 +505,14 @@ class CandidateTests(unittest.TestCase):
             Path(args[-1]).write_bytes(b"signed manifest fixture")
         with patch("release_candidate.signer", side_effect=sign) as signer:
             result = signed_assets(PLAN, assets, [], self.root, self.root / "key.pem")
-        self.assertEqual(set(result), {self.setup.name, self.setup.name + ".sha256", "preview.json"})
-        self.assertTrue(assets["candidate.json"][0].is_file())
+        expected = set()
+        for arch, (suffix, _) in ARCH_FIXTURES.items():
+            name = f"AzarRemote-2.0.0-Setup{suffix}.exe"
+            expected.update((name, name + ".sha256", f"preview{suffix}.json"))
+            self.assertTrue(assets[f"{arch}/candidate.json"][0].is_file())
+        self.assertEqual(set(result), expected)
         self.assertTrue(assets["release-plan.json"][0].is_file())
-        signer.assert_called_once()
+        self.assertEqual(signer.call_count, 3)
 
     def test_release_notes_use_merged_windows_changes_not_internal_pr_body(self):
         data = {**PLAN, "version": "2.1.0", "decisions": [

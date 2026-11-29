@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 import shutil
 
-from check_pr import pages
+from check_pr import github, pages
+from release_candidate import release_architectures
+from windows_distribution import ARCHITECTURES, LEGACY, installer_assets, installer_name, manifest_assets
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "website"
@@ -70,21 +72,21 @@ def date(release, fr):
     return value.strftime("%d/%m/%Y" if fr else "%Y-%m-%d")
 
 
-def download_package(kind, entry):
+def download_package(kind, entry, architecture=LEGACY):
     version, release = entry
     number = ".".join(map(str, version))
     windows = kind == "windows"
-    name = f"AzarRemote-{number}-Setup.exe" if windows else f"AzarRemote-Extension-{number}.zip"
+    name = installer_name(number, architecture) if windows else f"AzarRemote-Extension-{number}.zip"
     url, size = asset(release, name, 512 * 1024 * 1024 if windows else 16 * 1024 * 1024)
     checksum, _ = asset(release, name + ".sha256", 1024)
     return number, url, size, checksum
 
 
-def download_row(kind, package, fr):
+def download_row(kind, package, fr, architecture=LEGACY):
     number, url, size, _ = package
     if kind == "windows":
         title = "Application Windows" if fr else "Windows app"
-        platform = "Windows 10/11 x64"
+        platform = "Windows 10/11 " + architecture.replace("arm64", "ARM64")
         amount = f"{size / 1_000_000:.1f}"
         unit = "Mo" if fr else "MB"
     else:
@@ -98,6 +100,35 @@ def download_row(kind, package, fr):
     return (f'<a class="package-link" href="{escape(url, quote=True)}">'
             f'<span class="sr-only">{action} · </span>{title}</a>'
             f'<small>{platform}<br>v{number} · {amount} {unit}</small>')
+
+
+def windows_downloads(entry, fr):
+    number, release = entry
+    names = [item["name"] for item in release["assets"]]
+    suffixes = installer_assets(release["tag_name"][1:], [LEGACY])
+    has_architecture_assets = any(("-Setup" in name and name not in suffixes) or
+                                  name.startswith(("stable_", "preview_")) for name in names)
+    if not has_architecture_assets:
+        return download_row("windows", download_package("windows", entry), fr)
+    expected = installer_assets(".".join(map(str, number)), ARCHITECTURES)
+    expected |= manifest_assets("stable", ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
+    if not expected <= set(names) or len(names) != len(set(names)) or any(
+            "-Setup" in name and name not in expected for name in names):
+        raise ValueError("Incomplete or unexpected Windows download assets")
+    labels = {
+        "x64": "x64 · PC Intel et AMD 64 bits" if fr else "x64 · 64-bit Intel and AMD PCs",
+        "arm64": "ARM64 · Appareils Windows sur ARM" if fr else "ARM64 · ARM-based Windows devices",
+        "x86": "x86 · Windows 32 bits" if fr else "x86 · 32-bit Windows",
+    }
+    title = "Architecture Windows" if fr else "Windows architecture"
+    options, packages = [], []
+    for arch in (LEGACY, "arm64", "x86"):
+        package = download_package("windows", entry, arch)
+        options.append(f'<option value="{arch}">{escape(labels[arch])}</option>')
+        packages.append(f'<div data-windows-package="{arch}">' + download_row("windows", package, fr, arch)
+                        + link(package[3], "SHA-256", "checksum") + '</div>')
+    return (f'<select hidden data-windows-architecture aria-label="{title}">' + "".join(options)
+            + '</select>' + "".join(packages))
 
 
 def history(result, fr):
@@ -122,8 +153,9 @@ def history(result, fr):
             label = "Versions précédentes" if fr else "Earlier releases"
             recent += (f'<details class="archive"><summary>{label}</summary>'
                        + "".join(articles[3:]) + '</details>')
-        columns.append(f'<div class="history-column"><h3>{title}</h3>' + recent
-                       + link(checksum, checksum_label, "checksum") + '</div>')
+        checksum_link = link(checksum, checksum_label, "checksum") if (
+            kind == "extension" or not any(item["name"].startswith("stable_") for item in entries[0][1]["assets"])) else ""
+        columns.append(f'<div class="history-column"><h3>{title}</h3>' + recent + checksum_link + '</div>')
     return '<div class="history-grid">' + "".join(columns) + '</div>'
 
 
@@ -145,8 +177,9 @@ def render(source, output, releases):
         fr = lang == "fr"
         html = (source / relative).read_text(encoding="utf-8")
         for kind, entries in result.items():
-            package = download_package(kind, entries[0])
-            html = substitute(html, kind.upper() + "_RELEASE", download_row(kind, package, fr))
+            row = windows_downloads(entries[0], fr) if kind == "windows" else download_row(
+                kind, download_package(kind, entries[0]), fr)
+            html = substitute(html, kind.upper() + "_RELEASE", row)
         rendered[relative] = substitute(html, "RELEASE_HISTORY", history(result, fr))
     shutil.copytree(source, output)
     for relative, html in rendered.items():
@@ -157,11 +190,22 @@ def render(source, output, releases):
     (output / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>\n', encoding="utf-8")
 
 
+def render_published(source, output):
+    releases = list(pages("/releases", limit=20))
+    _, latest_windows = channels(releases)["windows"][0]
+    tag = latest_windows["tag_name"]
+    target = github("/git/ref/tags/" + tag)["object"]
+    if target["type"] != "commit" or not re.fullmatch(r"[0-9a-f]{40}", target["sha"]):
+        raise ValueError("Windows download release must point to an immutable source commit")
+    release_architectures(latest_windows, target["sha"])
+    render(source, output, releases)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    render(SOURCE, args.output, list(pages("/releases", limit=20)))
+    render_published(SOURCE, args.output)
     print("Generated bilingual website:", args.output)
 
 
