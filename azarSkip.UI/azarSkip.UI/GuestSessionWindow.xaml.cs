@@ -5,7 +5,6 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Text.RegularExpressions;
@@ -249,11 +248,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             PreviewUpdatesCheck.IsChecked = false;
     }
 
-    private static UpdatePolicyStore CreatePolicyStore() => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzarRemote", "Security"),
-        (bytes, name) => ProtectedData.Protect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser),
-        (bytes, name) => ProtectedData.Unprotect(bytes, Encoding.UTF8.GetBytes("AzarRemote-policy-v2:" + name), DataProtectionScope.CurrentUser));
-
     private void ReadStablePolicy(UpdatePolicyStore store)
     {
         try
@@ -284,7 +278,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         using var cancellation = new CancellationTokenSource();
         _updateCancellation = cancellation;
         Render(_client?.State ?? new("idle"));
-        var store = CreatePolicyStore();
+        var store = UpdateHost.CreatePolicyStore();
         try
         {
             ReadStablePolicy(store);
@@ -333,37 +327,14 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             }
             ShowPage("about");
             cancellation.Token.ThrowIfCancellationRequested();
-            UpdateFeedback.Text = L("updateDownloading");
-            UpdateProgress.Value = 0;
+            UpdateFeedback.Text = L("updatePreparing");
+            UpdateProgress.IsIndeterminate = true;
             UpdateProgress.Visibility = Visibility.Visible;
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "AzarRemote", "Updates", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, available.FileName);
-            try
-            {
-                var progress = new Progress<int>(percent =>
-                {
-                    if (_updateCancellation != cancellation) return;
-                    UpdateProgress.Value = percent;
-                    UpdateFeedback.Text = string.Format(L("updateProgress"), percent);
-                });
-                await updates.DownloadAsync(available, destination, cancellation.Token, progress);
-                cancellation.Token.ThrowIfCancellationRequested();
-                using var installer = Process.Start(new ProcessStartInfo(destination)
-                {
-                    UseShellExecute = true,
-                    WorkingDirectory = directory
-                }) ?? throw new InvalidOperationException("Installer did not start.");
-            }
-            catch
-            {
-                // Keep a verified installer if Windows refused to start it; never launch a partial file.
-                if (!File.Exists(destination)) Directory.Delete(directory);
-                throw;
-            }
-            UpdateFeedback.Text = L("updateLaunching");
-            _closeAfterUpdate = true;
+            var exitCode = await UpdateHost.StartAsync(this, available, cancellation.Token);
+            if (exitCode is null)
+                _closeAfterUpdate = true;
+            else
+                UpdateFeedback.Text = L(exitCode == 2 ? "updateCancelled" : "updateFailed");
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
@@ -380,6 +351,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         finally
         {
             _updateCancellation = null;
+            UpdateProgress.IsIndeterminate = false;
             UpdateProgress.Visibility = Visibility.Collapsed;
             if (_closeAfterUpdate)
                 Dispatcher.BeginInvoke(new Action(Close));

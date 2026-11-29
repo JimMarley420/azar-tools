@@ -37,7 +37,7 @@ Open [Azar](https://azarlive.com/) in Chrome or Edge and send a friend a single-
 
 ## Updates
 
-**Windows:** Azar Remote checks the stable channel at startup and offers a manual check in About. It verifies the signed update metadata and the installer before opening setup with your consent.
+**Windows:** Azar Remote checks the stable channel at startup and offers a manual check in About. With your consent, it verifies the signed update metadata and installer, installs silently and restarts automatically.
 
 **Extension:** when notified of an update, end the session, back up the existing extension folder, extract the new ZIP into that folder and replace the files. Reload the existing extension without uninstalling it.
 
