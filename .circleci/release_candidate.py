@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 from urllib.error import HTTPError
@@ -16,7 +17,11 @@ from urllib.error import HTTPError
 from check_pr import API, REPO, NoRedirect, github, pages, changed_paths
 from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, version, format_version, exact_merged_pr
 from policy import release_decision
-from draft_receipt import marked_body, recoverable_draft
+from draft_receipt import complete_windows_assets, marked_body, recoverable_draft
+from windows_distribution import (
+    ARCHITECTURES, LEGACY, bundled_extension_names, installer_assets, installer_name,
+    manifest_assets, manifest_name,
+)
 
 ROOT = Path("release-workspace")
 MAX_INSTALLER = 512 * 1024 * 1024
@@ -109,31 +114,87 @@ def download_manifest(asset):
     return data
 
 
-def ledger_manifest(release, channel):
-    name = channel + ".json"
+def ledger_manifest(release, channel, architecture=LEGACY):
+    name = manifest_name(channel, architecture)
     # Renewal keeps a verified previous manifest until the replacement is visible.
     if not any(item["name"] == name for item in release["assets"]):
-        name = channel + "-previous.json"
+        name = manifest_name(channel, architecture, "-previous")
     return manifest_asset(release, name)
 
 
-def verified_release(release, numeric, tags, channel, *, asset=None):
-    manifest = download_manifest(asset if asset is not None else ledger_manifest(release, channel))
+def verified_release(release, numeric, tags, channel, *, asset=None, architecture=LEGACY):
+    manifest = download_manifest(asset if asset is not None else ledger_manifest(release, channel, architecture))
     with tempfile.TemporaryDirectory() as directory:
-        file = Path(directory) / (channel + ".json")
+        file = Path(directory) / manifest_name(channel, architecture)
         file.write_bytes(manifest)
         signed = json.loads(subprocess.check_output(
-            ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), channel], text=True))
+            ["node", "tools/sign-preview.cjs", "verify-ledger", str(file), channel, architecture], text=True))
     if signed["version"] != format_version(numeric) or signed["source"] != tags[numeric]:
-        raise ValueError("Stable manifest does not match its immutable release tag")
-    installer = manifest_asset(release, "AzarRemote-" + signed["version"] + "-Setup.exe")
+        raise ValueError("Signed manifest does not match its immutable release tag")
+    installer = manifest_asset(release, installer_name(signed["version"], architecture))
     if installer["size"] != signed["size"] or installer.get("digest") != "sha256:" + signed["sha256"]:
-        raise ValueError("Stable installer does not match signed ledger")
+        raise ValueError("Installer does not match signed ledger")
+    return signed
+
+
+def source_has_architectures(source):
+    try:
+        entry = github("/contents/Installer/architectures.json?" + urlencode({"ref": source}))
+    except HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+    if entry.get("type") != "file" or entry.get("path") != "Installer/architectures.json":
+        raise ValueError("Unexpected architecture configuration in release source")
+    return True
+
+
+def release_architectures(release, source):
+    names = {asset["name"] for asset in release["assets"]}
+    legacy = set(installer_assets(release["tag_name"][1:], [LEGACY]))
+    legacy |= {manifest_name(channel, LEGACY, state)
+               for channel in ("stable", "preview") for state in ("", "-renewal", "-previous")}
+    # The immutable source distinguishes a historical release from one stripped of all new assets.
+    if not source_has_architectures(source):
+        if any((name.startswith(("preview_", "stable_")) or "-Setup" in name) and name not in legacy for name in names):
+            raise ValueError("Unexpected architecture assets on a historical release")
+        return (LEGACY,)
+    if len(names) != len(release["assets"]):
+        raise ValueError("Duplicate asset names")
+    required = installer_assets(release["tag_name"][1:], ARCHITECTURES) | bundled_extension_names(names)
+    manifest_names = {manifest_name(channel, arch, state) for channel in ("stable", "preview")
+                      for arch in ARCHITECTURES for state in ("", "-renewal", "-previous")}
+    if not required <= names or names - required - manifest_names:
+        raise ValueError("Incomplete or unexpected Windows release assets")
+    for arch in ARCHITECTURES:
+        ledger_manifest(release, "preview", arch)
+        if not release["prerelease"]:
+            ledger_manifest(release, "stable", arch)
+    return tuple(ARCHITECTURES)
+
+
+def release_contract(signed):
+    return {key: signed[key] for key in ("version", "source", "policy", "minimum_supported_version")}
+
+
+def verified_manifests(release, numeric, tags, channel):
+    architectures = release_architectures(release, tags[numeric])
+    signed = {arch: verified_release(release, numeric, tags, channel, architecture=arch) for arch in architectures}
+    contract = release_contract(signed[LEGACY])
+    for arch, item in signed.items():
+        if release_contract(item) != contract:
+            raise ValueError("Architecture manifests disagree on release policy or source")
+        if len(architectures) > 1:
+            name = installer_name(item["version"], arch)
+            checksum = manifest_asset(release, name + ".sha256")
+            if checksum["size"] > 1024 or download_manifest(checksum).decode("ascii").splitlines() != [
+                    item["sha256"] + "  " + name]:
+                raise ValueError("Installer checksum does not match signed ledger")
     return signed
 
 
 def verified_stable(release, numeric, tags):
-    return verified_release(release, numeric, tags, "stable")
+    return verified_manifests(release, numeric, tags, "stable")[LEGACY]
 
 
 def plan_from_releases(head, releases, tags):
@@ -218,25 +279,49 @@ def file_digest(path, maximum=MAX_INSTALLER):
 def validated_assets(root, data, workflow, *, publish=False):
     version(data["version"])
     if (data["tag"] != "v" + data["version"] or data["release"] is not True or
-            data.get("channel") not in ("stable", "prerelease")):
-        raise ValueError("Unexpected release plan")
-    setup = root / "windows" / ("AzarRemote-" + data["version"] + "-Setup.exe")
-    receipt = read_json(root / "windows" / "candidate.json")
-    info = file_digest(setup)
-    if (receipt["commit"] != data["sha"] or receipt["version"] != data["version"] or
-            receipt["workflow"] != workflow or not UUID.fullmatch(workflow or "") or
-            not re.fullmatch(r"[1-9][0-9]*", str(receipt["job"])) or
-            receipt["size"] != info["size"] or receipt["sha256"] != info["sha256"]):
-        raise ValueError("Installer receipt does not match plan, workflow and bytes")
-    checksum = setup.with_suffix(".exe.sha256")
-    if checksum.read_text(encoding="ascii").splitlines() != [info["sha256"] + "  " + setup.name]:
-        raise ValueError("Installer checksum mismatch")
-    if publish:
-        if (receipt.get("updateRepository") != REPO or
-                not HEX.fullmatch(receipt.get("updateKeySha256") or "")):
-            raise ValueError("Release publication requires configured update trust")
-    files = [setup, checksum, root / "windows" / "candidate.json", root / "release-plan.json"]
-    return {path.name: (path, file_digest(path)) for path in files}
+            data.get("channel") not in ("stable", "prerelease") or
+            not UUID.fullmatch(workflow or "")):
+        raise ValueError("Unexpected release plan or workflow")
+    windows = root / "windows"
+    if not windows.is_dir() or windows.is_symlink() or {path.name for path in windows.iterdir()} != set(ARCHITECTURES):
+        raise ValueError("Missing or unexpected architecture candidate directories")
+    plan_path = root / "release-plan.json"
+    plan_info = file_digest(plan_path, 256 * 1024)
+    result = {plan_path.name: (plan_path, plan_info)}
+    key = os.environ.get("V2UpdatePublicKey")
+    fingerprint = hashlib.sha256(base64.b64decode(key, validate=True)).hexdigest() if key else None
+    jobs = set()
+    for arch, target in ARCHITECTURES.items():
+        folder = windows / arch
+        setup = folder / installer_name(data["version"], arch)
+        checksum = folder / (setup.name + ".sha256")
+        receipt_path = folder / "candidate.json"
+        if folder.is_symlink() or not folder.is_dir() or {p.name for p in folder.iterdir()} != {
+                setup.name, checksum.name, receipt_path.name}:
+            raise ValueError("Missing or unexpected candidate files: " + arch)
+        receipt_info = file_digest(receipt_path, 256 * 1024)
+        receipt = read_json(receipt_path)
+        info = file_digest(setup)
+        smoke = {"native-startup", "incompatible-host-rejected"} if arch == "arm64" else {"native-startup"}
+        if (receipt.get("architecture") != arch or receipt.get("installer") != setup.name or
+                receipt.get("commit") != data["sha"] or receipt.get("version") != data["version"] or
+                receipt.get("workflow") != workflow or receipt.get("planSha256") != plan_info["sha256"] or
+                not re.fullmatch(r"[1-9][0-9]*", str(receipt.get("job"))) or
+                receipt.get("size") != info["size"] or receipt.get("sha256") != info["sha256"] or
+                receipt.get("peMachine") != target["machine"] or receipt.get("smoke") not in smoke):
+            raise ValueError("Installer receipt does not match plan, workflow, validation and bytes: " + arch)
+        checksum_info = file_digest(checksum, 1024)
+        if checksum.read_text(encoding="ascii").splitlines() != [info["sha256"] + "  " + setup.name]:
+            raise ValueError("Installer checksum mismatch: " + arch)
+        if (receipt.get("updateRepository") != REPO or receipt.get("updateKeySha256") != fingerprint or
+                (publish and fingerprint is None)):
+            raise ValueError("Release candidate update trust mismatch: " + arch)
+        jobs.add(str(receipt["job"]))
+        result.update({setup.name: (setup, info), checksum.name: (checksum, checksum_info),
+                       f"{arch}/candidate.json": (receipt_path, receipt_info)})
+    if len(jobs) != 1:
+        raise ValueError("Architecture receipts did not originate from the same Windows job")
+    return result
 
 
 def request(url, method="GET", payload=None, asset=None):
@@ -320,17 +405,20 @@ def previous_stable(releases, directory):
 
 
 def signed_assets(data, assets, releases, directory, key):
-    setup = assets["AzarRemote-" + data["version"] + "-Setup.exe"][0]
-    preview = directory / "preview.json"
-    signer("preview", setup, key, ROOT / "windows/candidate.json", ROOT / "release-plan.json", preview)
-    result = {name: value for name, value in assets.items()
-              if name not in ("candidate.json", "release-plan.json")}
-    result[preview.name] = (preview, file_digest(preview, 16384))
-    if data["channel"] == "stable":
-        stable = directory / "stable.json"
-        signer("promote", setup, key, preview, assets[setup.name][1]["sha256"],
-               previous_stable(releases, directory), stable)
-        result[stable.name] = (stable, file_digest(stable, 16384))
+    architectures = tuple(ARCHITECTURES)
+    names = installer_assets(data["version"], architectures)
+    result = {name: assets[name] for name in names}
+    stable_route = data["channel"] == "stable"
+    baseline = previous_stable(releases, directory) if stable_route else None
+    for arch in architectures:
+        setup, info = assets[installer_name(data["version"], arch)]
+        preview = directory / manifest_name("preview", arch)
+        signer("preview", setup, key, assets[f"{arch}/candidate.json"][0], assets["release-plan.json"][0], preview)
+        result[preview.name] = (preview, file_digest(preview, 16384))
+        if stable_route:
+            stable = directory / manifest_name("stable", arch)
+            signer("promote", setup, key, preview, info["sha256"], baseline, stable, arch)
+            result[stable.name] = (stable, file_digest(stable, 16384))
     return result
 
 
@@ -406,7 +494,12 @@ def publish(*, preview_only=False):
         root = Path(directory)
         extension = bundled_extension_assets(root)
         windows = signed_assets(data, assets, releases, root, key)
-        upload_release(data, {**windows, **extension}, notes)
+        assets = {**windows, **extension}
+        names = set(assets)
+        if not complete_windows_assets(data["tag"], names) or (
+                manifest_assets("stable", ARCHITECTURES) <= names) != (data["channel"] == "stable"):
+            raise ValueError("Incomplete or unexpected Windows publication asset set")
+        upload_release(data, assets, notes)
 
 
 def download_installer(asset, destination, expected):
@@ -453,8 +546,18 @@ def select_promotion():
         raise ValueError("No prerelease to promote")
     numeric = max(tags)
     release = promotion_target(releases, tags, numeric)
-    signed = verified_release(release, numeric, tags, "preview")
-    return format_version(numeric), signed["sha256"]
+    signed = verified_manifests(release, numeric, tags, "preview")
+    return format_version(numeric), approval_digest(signed)
+
+
+def approval_digest(manifests):
+    if set(manifests) == {LEGACY}:
+        return manifests[LEGACY]["sha256"]
+    if set(manifests) != set(ARCHITECTURES):
+        raise ValueError("Incomplete promotion digest set")
+    identity = json.dumps({arch: item["sha256"] for arch, item in manifests.items()},
+                          sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(b"AzarRemote installer approval v1\n" + identity).hexdigest()
 
 
 def asset_identity(release):
@@ -467,13 +570,65 @@ def asset_identity(release):
 
 def release_identity(release):
     return (release["id"], release["tag_name"], release["draft"],
-            release["prerelease"], asset_identity(release))
+            release["prerelease"], release.get("target_commitish"), release.get("name"), release.get("body"),
+            asset_identity(release))
+
+
+def stage_promotion(release, numeric, tags, signed, releases, root, key):
+    baseline = previous_stable(releases, root)
+    assets = {}
+    for arch, candidate in signed.items():
+        setup = root / installer_name(candidate["version"], arch)
+        download_installer(manifest_asset(release, setup.name), setup, candidate)
+        preview = root / manifest_name("preview", arch)
+        preview.write_bytes(download_manifest(ledger_manifest(release, "preview", arch)))
+        stable = root / manifest_name("stable", arch)
+        signer("promote-approved", setup, key, preview, candidate["sha256"], baseline, stable, arch)
+        assets[stable.name] = (stable, file_digest(stable, 16384))
+    return assets
+
+
+def upload_promotion(original, numeric, tags, signed, staged):
+    rid = original["id"]
+    url = API + "/releases/" + str(rid)
+    current = original
+    expected = {asset["name"]: asset for asset in original["assets"]}
+    stable_names = manifest_assets("stable", signed)
+    for name in expected:
+        if name.startswith(("stable.", "stable_", "stable-")) and name not in stable_names:
+            raise ValueError("Unexpected stable manifest on prerelease")
+    for arch, candidate in signed.items():
+        name = manifest_name("stable", arch)
+        previous = expected.get(name)
+        if previous is not None:
+            starter = previous["state"] == "starter" and previous["size"] == 0 and previous.get("digest") is None
+            if not starter:
+                signed_stable = verified_release(current, numeric, tags, "stable", architecture=arch)
+                if (release_contract(signed_stable) != release_contract(candidate) or
+                        any(signed_stable[field] != candidate[field] for field in ("size", "sha256"))):
+                    raise ValueError("Interrupted promotion manifest differs from approved prerelease")
+                if time.time() + 3600 < signed_stable["expires"] <= time.time() + 7 * 86400:
+                    continue
+            if release_identity(request(url)) != release_identity(current):
+                raise ValueError("Prerelease changed during promotion")
+            request(API + "/releases/assets/" + str(previous["id"]), "DELETE")
+            del expected[name]
+        if release_identity(request(url)) != release_identity({**current, "assets": list(expected.values())}):
+            raise ValueError("Prerelease changed before stable metadata upload")
+        path, info = staged[name]
+        uploaded = request(UPLOAD + str(rid) + "/assets?" + urlencode({"name": name}), "POST", asset=path)
+        verify_remote_asset(uploaded, name, info)
+        expected[name] = uploaded
+        current = {**current, "assets": list(expected.values())}
+    if not stable_names <= set(expected) or release_identity(request(url)) != release_identity(current):
+        raise ValueError("Release assets changed before promotion")
+    return current
 
 
 def promote_release(target, approved):
     numeric = version(target)
     if not HEX.fullmatch(approved):
-        raise ValueError("Expected tester-approved SHA-256")
+        raise ValueError("Expected tester-approved installer commitment")
     head = exact_main()
     if git("rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
@@ -485,45 +640,30 @@ def promote_release(target, approved):
     if stable_releases:
         latest_stable = max(stable_releases, key=lambda item: version(item["tag_name"][1:]))
         verified_stable(latest_stable, version(latest_stable["tag_name"][1:]), tags)
-    signed = verified_release(release, numeric, tags, "preview")
-    if signed["sha256"] != approved:
-        raise ValueError("Tester-approved digest does not match prerelease")
-    subprocess.run(["git", "merge-base", "--is-ancestor", signed["source"], head], check=True)
-    rid = release["id"]
-    original = request(API + "/releases/" + str(rid))
+    signed = verified_manifests(release, numeric, tags, "preview")
+    if approval_digest(signed) != approved:
+        raise ValueError("Tester-approved installer commitment does not match prerelease")
+    subprocess.run(["git", "merge-base", "--is-ancestor", signed[LEGACY]["source"], head], check=True)
+    url = API + "/releases/" + str(release["id"])
+    original = request(url)
     if release_identity(original) != release_identity(release):
         raise ValueError("Prerelease changed")
-    if any(asset["name"] == "stable.json" for asset in original["assets"]):
-        raise ValueError("Existing stable manifest requires manual reconciliation")
     with tempfile.TemporaryDirectory() as directory, signing_key() as key:
-        root = Path(directory)
-        setup = root / ("AzarRemote-" + target + "-Setup.exe")
-        download_installer(manifest_asset(release, setup.name), setup, signed)
-        preview = root / "preview.json"
-        preview.write_bytes(download_manifest(ledger_manifest(release, "preview")))
-        stable = root / "stable.json"
-        signer("promote-approved", setup, key, preview, approved, previous_stable(releases, root), stable)
-        info = file_digest(stable, 16384)
+        staged = stage_promotion(original, numeric, tags, signed, releases, Path(directory), key)
         exact_main()
         require_release_repo()
         if (tag_versions() != tags or
                 sorted(map(release_identity, reconciled_releases())) != sorted(map(release_identity, releases)) or
-                release_identity(request(API + "/releases/" + str(rid))) != release_identity(original)):
+                release_identity(request(url)) != release_identity(original)):
             raise ValueError("Release changed before promotion")
-        uploaded = request(UPLOAD + str(rid) + "/assets?name=stable.json", "POST", asset=stable)
-        verify_remote_asset(uploaded, "stable.json", info)
-        current = request(API + "/releases/" + str(rid))
-        expected = asset_identity(original) + [(uploaded["id"], "stable.json", "uploaded", info["size"], "sha256:" + info["sha256"])]
-        if (current["draft"] or not current["prerelease"] or current["tag_name"] != release["tag_name"] or
-                asset_identity(current) != sorted(expected)):
-            raise ValueError("Release assets changed before promotion")
+        current = upload_promotion(original, numeric, tags, signed, staged)
         exact_main()
         require_release_repo()
-        if tag_versions() != tags:
-            raise ValueError("Release tags changed during promotion")
-        result = request(API + "/releases/" + str(rid), "PATCH",
-                         {"prerelease": False, "make_latest": "true"})
-        if result.get("prerelease") is not False or result.get("draft") is not False or result.get("tag_name") != release["tag_name"]:
+        if tag_versions() != tags or release_identity(request(url)) != release_identity(current):
+            raise ValueError("Release changed during promotion")
+        result = request(url, "PATCH", {"prerelease": False, "make_latest": "true"})
+        if (result.get("prerelease") is not False or result.get("draft") is not False or
+                result.get("tag_name") != release["tag_name"] or asset_identity(result) != asset_identity(current)):
             raise ValueError("Unexpected promotion response; reconcile manually")
     print("Promoted approved prerelease:", target)
 
@@ -644,7 +784,7 @@ def run_command(command):
         elif command == ["publish-prerelease"]:
             publish(preview_only=True)
         elif command == ["promote"]:
-            promote_release(os.environ.get("PROMOTE_VERSION", ""), os.environ.get("APPROVED_SHA256", ""))
+            promote_release(os.environ.get("PROMOTE_VERSION", ""), os.environ.get("PROMOTION_COMMITMENT", ""))
         else:
             raise ValueError("Expected plan, verify, publish, publish-prerelease or promote")
     except StaleMain:

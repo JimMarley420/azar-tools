@@ -6,6 +6,42 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { signPreview, promote, renewStable, renewPreview, verifyLedger, verifySigningKey } = require('./sign-preview.cjs');
 
+test('architecture signatures bind the canonical installer and renew without changing it', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-arch-signing-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const at = name => path.join(root, name);
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const key = at('key.pem');
+  fs.writeFileSync(key, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  const publicDer = publicKey.export({ format: 'der', type: 'spki' });
+  const version = '2.5.0', sha = 'a'.repeat(40);
+  const plan = { schema: 1, release: true, sha, version, tag: 'v' + version,
+    policy: 'required', minimum_supported_version: version };
+  fs.writeFileSync(at('plan.json'), JSON.stringify(plan));
+  for (const [arch, name] of [['x64', 'AzarRemote-2.5.0-Setup.exe'], ['x86', 'AzarRemote-2.5.0-Setup_x86.exe'],
+    ['arm64', 'AzarRemote-2.5.0-Setup_arm64.exe']]) {
+    const installer = at(name), bytes = Buffer.from(arch), receipt = at(arch + '-receipt.json');
+    const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+    fs.writeFileSync(installer, bytes);
+    fs.writeFileSync(receipt, JSON.stringify({ architecture: arch, installer: name, version, commit: sha,
+      workflow: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', job: 123, size: bytes.length,
+      sha256: digest, updateRepository: 'JimMarley420/azar-tools',
+      updateKeySha256: crypto.createHash('sha256').update(publicDer).digest('hex') }));
+    const preview = at(arch + '-preview.json'), stable = at(arch + '-stable.json'), renewed = at(arch + '-renewed.json');
+    await signPreview(installer, key, receipt, at('plan.json'), preview);
+    const check = (file, channel, target) => verifyLedger(file, channel, publicDer.toString('base64'), target);
+    assert.equal(check(preview, 'preview', arch).product, 'AzarRemote-win-' + arch);
+    assert.throws(() => check(preview, 'preview', arch === 'x64' ? 'arm64' : 'x64'), /metadata/);
+    await assert.rejects(promote(installer, key, preview, 'b'.repeat(64), '--first-release', stable, true, arch), /approved digest/);
+    fs.writeFileSync(installer, Buffer.from('altered bytes'));
+    await assert.rejects(promote(installer, key, preview, digest, '--first-release', stable, true, arch), /differs/);
+    fs.writeFileSync(installer, bytes);
+    await promote(installer, key, preview, digest, '--first-release', stable, true, arch);
+    await renewStable(installer, key, stable, renewed, arch);
+    assert.equal(check(renewed, 'stable', arch).sha256, digest);
+  }
+});
+
 test('promotion preserves exact tested bytes, rejects altered or non-increasing releases, renews only the existing stable artifact', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'azar-release-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

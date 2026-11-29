@@ -20,7 +20,7 @@
 
 ## Your first session
 
-Open [Azar](https://azarlive.com/) in Chrome or Edge and send a friend a single-use invitation from the extension. They paste it into the Windows app (Windows 10/11 x64). You choose which controls they can use.
+Open [Azar](https://azarlive.com/) in Chrome or Edge and send a friend a single-use invitation from the extension. They paste it into the Windows app (Windows 10/11 on x64, x86 or ARM64). The installer includes the .NET runtime. You choose which controls they can use.
 
 [Installation guide](https://github.com/JimMarley420/azar-tools/wiki/Installation) · [All screenshots](https://jimmarley420.github.io/azar-tools/#screenshots)
 

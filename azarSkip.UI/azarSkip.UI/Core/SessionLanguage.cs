@@ -102,7 +102,7 @@ public static class SessionLanguage
         ["updateSessionBlocked"] = ("Mettez Azar Remote à jour pour rejoindre une session.", "Update Azar Remote to join a session."),
         ["updatePolicyUnavailable"] = ("Impossible de lire la version minimale enregistrée.", "The saved minimum version could not be read."),
         ["whatsNew"] = ("Nouveautés", "What’s new"),
-        ["updatePackage"] = ("Installeur Windows x64 · {0:N1} Mo", "Windows x64 installer · {0:N1} MB"),
+        ["updatePackage"] = ("Installeur Windows · {0:N1} Mo", "Windows installer · {0:N1} MB"),
         ["notesMissing"] = ("Consultez les notes complètes sur GitHub.", "See the full release notes on GitHub."),
         ["updateLater"] = ("Plus tard", "Later"),
         ["updateReleaseNotes"] = ("Notes de version", "Release notes"),

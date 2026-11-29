@@ -97,6 +97,37 @@ class WebsiteTests(unittest.TestCase):
                     render(SOURCE, output, changed)
                 self.assertFalse(output.exists())
 
+    def test_bilingual_windows_selector_exposes_only_validated_packages(self):
+        windows = release("v2.5.0")
+        extension = release("extension-v1.16.0")
+        for suffix, size in (("", 1), ("_x86", 31_000_000), ("_arm64", 43_000_000)):
+            names = [f"stable{suffix}.json", f"preview{suffix}.json"]
+            if suffix:
+                name = f"AzarRemote-2.5.0-Setup{suffix}.exe"
+                names.extend([name, name + ".sha256"])
+            for name in names:
+                windows["assets"].append({"name": name, "state": "uploaded", "digest": "sha256:" + "a" * 64,
+                    "size": size if name.endswith(".exe") else 25,
+                    "browser_download_url": f"{REPO}/releases/download/v2.5.0/{name}"})
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            render(SOURCE, root / "site", [windows, extension])
+            for path, size, label in (("index.html", "43.0 MB", "ARM-based Windows devices"),
+                                      ("fr/index.html", "43,0 Mo", "Appareils Windows sur ARM")):
+                page = root / "site" / path
+                markup = page.read_text(encoding="utf-8")
+                refs = Page(page).references
+                self.assertIn('<option value="x64">', markup)
+                self.assertIn('<option value="x86">', markup)
+                self.assertIn(label, markup)
+                self.assertIn(size, markup)
+                for item in windows["assets"]:
+                    if ".exe" in item["name"]:
+                        self.assertIn(("a", item["browser_download_url"]), refs)
+            windows["assets"].pop()
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                render(SOURCE, root / "partial", [windows, extension])
+
 
 if __name__ == "__main__":
     unittest.main()

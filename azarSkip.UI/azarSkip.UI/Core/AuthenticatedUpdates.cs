@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -44,6 +45,7 @@ public sealed class AuthenticatedUpdates : IDisposable
     private readonly string _channel;
     private readonly Func<DateTimeOffset> _now;
     private readonly UpdatePolicyStore? _policyStore;
+    private readonly WindowsDistribution _distribution;
 
     public sealed class VerifiedUpdate
     {
@@ -59,16 +61,18 @@ public sealed class AuthenticatedUpdates : IDisposable
         public string Policy { get; }
         public string MinimumSupportedVersion { get; }
         internal KnownUpdatePolicy Snapshot => new(Version.ToString(), MinimumSupportedVersion, Policy, Size, Sha256);
-        public string FileName => $"AzarRemote-{Version}-Setup.exe";
+        public string FileName => Owner._distribution.Installer(Version);
     }
 
     public AuthenticatedUpdates(string publicKey, string currentVersion, UpdatePolicyStore policyStore, string channel = "stable")
         : this(publicKey, currentVersion, new HttpClientHandler
         { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false }, () => DateTimeOffset.UtcNow, channel, policyStore ?? throw new ArgumentNullException(nameof(policyStore))) { }
 
-    internal AuthenticatedUpdates(string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now, string channel = "stable", UpdatePolicyStore? policyStore = null)
+    internal AuthenticatedUpdates(string publicKey, string currentVersion, HttpMessageHandler handler, Func<DateTimeOffset> now,
+        string channel = "stable", UpdatePolicyStore? policyStore = null, Architecture? processArchitecture = null)
     {
         if (channel is not ("stable" or "preview")) throw new InvalidDataException("Invalid update channel.");
+        _distribution = WindowsDistribution.For(processArchitecture ?? RuntimeInformation.ProcessArchitecture);
         _channel = channel;
         _policyStore = policyStore;
         _current = UpdateVersion.Parse(currentVersion);
@@ -107,7 +111,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         var root = document.RootElement;
         RequireFields(root, "schema", "product", "channel", "version", "size", "sha256", "expires", "policy", "minimum_supported_version", "source");
         if (root.GetProperty("schema").GetInt32() != 2 ||
-            root.GetProperty("product").GetString() != "AzarRemote-win-x64" ||
+            root.GetProperty("product").GetString() != _distribution.Product ||
             root.GetProperty("channel").GetString() != channel)
             throw new InvalidDataException("Wrong update product or channel.");
         if (!Regex.IsMatch(root.GetProperty("source").GetString() ?? "", @"\A[0-9a-f]{40}\z"))
@@ -149,11 +153,12 @@ public sealed class AuthenticatedUpdates : IDisposable
         return buffer.ToArray();
     }
 
-    private async Task<(UpdateVersion Version, string Channel, string Notes)?> FindReleaseAsync(CancellationToken token)
+    private async Task<(UpdateVersion Version, string Channel, string Notes, JsonElement Assets)?> FindReleaseAsync(CancellationToken token)
     {
         UpdateVersion? newest = null;
         bool newestPreview = false;
         string notes = "";
+        JsonElement assets = default;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int page = 1; page <= 20; page++)
         {
@@ -178,6 +183,7 @@ public sealed class AuthenticatedUpdates : IDisposable
                 {
                     newest = version;
                     newestPreview = preview;
+                    assets = entry.GetProperty("assets").Clone();
                     notes = entry.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String
                         ? string.Join("\n", (body.GetString() ?? "").Split('\n')
                             .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
@@ -186,9 +192,19 @@ public sealed class AuthenticatedUpdates : IDisposable
                 }
             }
             if (entries.GetArrayLength() < 30)
-                return newest is null ? null : (newest, newestPreview ? "preview" : "stable", notes);
+                return newest is null ? null : (newest, newestPreview ? "preview" : "stable", notes, assets);
         }
         throw new InvalidDataException("Release list limit exceeded.");
+    }
+
+    private static JsonElement RequireAsset(JsonElement assets, string name)
+    {
+        if (assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 128)
+            throw new InvalidDataException("Invalid release assets.");
+        var matches = assets.EnumerateArray().Where(asset => asset.GetProperty("name").GetString() == name).ToArray();
+        if (matches.Length != 1 || matches[0].GetProperty("state").GetString() != "uploaded")
+            throw new InvalidDataException($"Missing or ambiguous release asset: {name}");
+        return matches[0];
     }
 
     private async Task<HttpResponseMessage> GetAssetAsync(Uri uri, CancellationToken token)
@@ -211,10 +227,17 @@ public sealed class AuthenticatedUpdates : IDisposable
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
         var release = await FindReleaseAsync(deadline.Token);
         if (release is not { } selected) return null;
-        using var response = await GetAssetAsync(AssetUri(selected.Version, selected.Channel + ".json"), deadline.Token);
+        string manifest = _distribution.Manifest(selected.Channel);
+        RequireAsset(selected.Assets, manifest);
+        using var response = await GetAssetAsync(AssetUri(selected.Version, manifest), deadline.Token);
         var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token), selected.Channel, selected.Notes);
         if (update.Version != selected.Version) throw new InvalidDataException("Signed version does not match release tag.");
-        _policyStore?.Observe(selected.Channel, update.Snapshot);
+        _policyStore?.Observe(selected.Channel, update.Snapshot, _distribution.Suffix);
+        var installer = RequireAsset(selected.Assets, update.FileName);
+        if (installer.GetProperty("size").GetInt64() != update.Size ||
+            (installer.TryGetProperty("digest", out var digest) && digest.ValueKind != JsonValueKind.Null &&
+                digest.GetString() != "sha256:" + update.Sha256))
+            throw new InvalidDataException("Release installer does not match signed metadata.");
         return update.Version.CompareTo(_current) > 0 ? update : null;
     }
 
@@ -222,7 +245,7 @@ public sealed class AuthenticatedUpdates : IDisposable
     {
         if (!ReferenceEquals(update.Owner, this) || update.Version.CompareTo(_current) <= 0 || update.Expires <= _now())
             throw new InvalidDataException("Update is no longer eligible.");
-        _policyStore?.AssertCurrent(update.Channel, update.Snapshot);
+        _policyStore?.AssertCurrent(update.Channel, update.Snapshot, _distribution.Suffix);
         var fullPath = Path.GetFullPath(destination);
         if (!string.Equals(Path.GetFileName(fullPath), update.FileName, StringComparison.Ordinal))
             throw new InvalidDataException("Unexpected installer filename.");
@@ -266,7 +289,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             }
             deadline.Token.ThrowIfCancellationRequested();
             if (update.Expires <= _now()) throw new InvalidDataException("Update expired during download.");
-            _policyStore?.AssertCurrent(update.Channel, update.Snapshot);
+            _policyStore?.AssertCurrent(update.Channel, update.Snapshot, _distribution.Suffix);
             File.Move(temporary, fullPath, overwrite: false);
             created = false;
             progress?.Report(100);

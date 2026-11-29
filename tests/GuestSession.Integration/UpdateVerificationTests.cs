@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using azarSkip.UI.Core;
@@ -42,10 +43,10 @@ internal static class UpdateVerificationTests
         var installer = new byte[] { 1, 2, 3, 4, 5 };
         var sha = Convert.ToHexString(SHA256.HashData(installer)).ToLowerInvariant();
         byte[] Envelope(string version = "2.0.2", string channel = "preview", long? expiry = null,
-            RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2, string? source = null)
+            RSA? signer = null, long? size = null, string? digest = null, string policy = "optional", string minimum = "0.0.0", int schema = 2, string? source = null, string product = "AzarRemote-win-x64")
         {
             var payload = JsonSerializer.SerializeToUtf8Bytes(new {
-                schema, product = "AzarRemote-win-x64", channel, version, source = source ?? new string('a', 40), policy, minimum_supported_version = minimum,
+                schema, product, channel, version, source = source ?? new string('a', 40), policy, minimum_supported_version = minimum,
                 size = size ?? installer.Length, sha256 = digest ?? sha, expires = expiry ?? now.AddDays(3).ToUnixTimeSeconds()
             });
             var signature = (signer ?? key).SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
@@ -57,7 +58,56 @@ internal static class UpdateVerificationTests
         bool draft = false;
         string? redirect = null;
         const string downloads = "https://github.com/JimMarley420/azar-tools/releases/download/";
-        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = "extension-v99.0.0", prerelease = false, draft = false, body = "- Extension only" }, new { tag_name = tag, prerelease, draft, body = "## Changes\n\n- Improve session layout (#73)" } })) };
+        object Asset(string name, long size = 5) => new { name, state = "uploaded", size };
+        HttpResponseMessage Listing(object[]? assets = null) => new(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new object[] {
+                new { tag_name = "extension-v99.0.0", prerelease = false, draft = false, body = "- Extension only" },
+                new { tag_name = tag, prerelease, draft, body = "## Changes\n\n- Improve session layout (#73)",
+                    assets = assets ?? [Asset("stable.json"), Asset("preview.json"), Asset($"AzarRemote-{tag[1..]}-Setup.exe")] }
+            }))
+        };
+        foreach (var (process, product, manifest, setup) in new[] {
+            (Architecture.X64, "AzarRemote-win-x64", "preview.json", "AzarRemote-2.0.2-Setup.exe"),
+            (Architecture.X86, "AzarRemote-win-x86", "preview_x86.json", "AzarRemote-2.0.2-Setup_x86.exe"),
+            (Architecture.Arm64, "AzarRemote-win-arm64", "preview_arm64.json", "AzarRemote-2.0.2-Setup_arm64.exe")
+        })
+        {
+            object[] listed = [Asset(manifest), Asset(setup)];
+            byte[] envelope = Envelope(product: product);
+            var requests = new List<string>();
+            using var client = new AuthenticatedUpdates(publicKey, "2.0.1", new Handler(request =>
+            {
+                if (request.RequestUri!.Host == "api.github.com") return Listing(listed);
+                var name = request.RequestUri.Segments[^1];
+                requests.Add(name);
+                Check(name == manifest, "Client attempted an unexpected architecture endpoint");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(envelope) };
+            }), () => now, "preview", processArchitecture: process);
+            var available = await client.CheckAsync();
+            Check(available?.FileName == setup && available.Size == installer.Length && available.Sha256 == sha,
+                "Process architecture did not select the expected signed installer");
+            Check(requests.SequenceEqual([manifest]), "Wrong manifest requested");
+            envelope = Envelope(product: process == Architecture.X64 ? "AzarRemote-win-arm64" : "AzarRemote-win-x64");
+            await Reject(async () => { _ = await client.CheckAsync(); });
+            envelope = Envelope(product: product);
+            foreach (object[] invalid in new object[][] {
+                [Asset(manifest)], [Asset(setup)], [Asset(manifest), Asset(manifest), Asset(setup)],
+                [Asset(manifest), Asset(setup), Asset(setup)], [Asset(manifest), Asset("AzarRemote-2.0.2-Wrong.exe")],
+                [Asset(manifest), Asset(setup, 99)]
+            })
+            {
+                listed = invalid;
+                await Reject(async () => { _ = await client.CheckAsync(); });
+            }
+        }
+        try
+        {
+            using var handler = new Handler(_ => throw new Exception("Unexpected architecture reached the network."));
+            using var invalid = new AuthenticatedUpdates(publicKey, "2.0.1", handler, () => now, processArchitecture: Architecture.Arm);
+            throw new Exception("Unsupported process architecture accepted.");
+        }
+        catch (PlatformNotSupportedException) { }
         HttpStatusCode status = HttpStatusCode.OK;
         string? requested = null;
         using var updates = new AuthenticatedUpdates(publicKey, "2.0.1",
@@ -73,7 +123,7 @@ internal static class UpdateVerificationTests
                 return new HttpResponseMessage(status) {
                     Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith("/preview.json") || request.RequestUri.Host == "release-assets.githubusercontent.com" ? metadata : body)
                 };
-            }), () => now, "preview");
+            }), () => now, "preview", processArchitecture: Architecture.X64);
         Check(UpdateVersion.Parse("2.0.0-preview.10").CompareTo(UpdateVersion.Parse("2.0.0-preview.9")) > 0, "Numeric version ordering");
         Check(UpdateVersion.Parse("2.0.0").CompareTo(UpdateVersion.Parse("2.0.0-preview.999")) > 0, "Stable version must follow suffixed preview");
         Check(UpdateVersion.Parse("2.0.1").CompareTo(UpdateVersion.Parse("2.0.0")) > 0, "Rollback build must be newer");
@@ -86,7 +136,7 @@ internal static class UpdateVerificationTests
                 if (request.RequestUri!.Host == "api.github.com") return Listing();
                 Check(request.RequestUri.AbsolutePath.EndsWith("/stable.json"), "Stable client fetched wrong channel");
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
-            }), () => now))
+            }), () => now, processArchitecture: Architecture.X64))
         {
             Check(await stable.CheckAsync() is null, "Stable channel selected a prerelease");
             prerelease = false;
@@ -108,7 +158,7 @@ internal static class UpdateVerificationTests
                 if (request.RequestUri!.Host == "api.github.com") return Listing();
                 Check(request.RequestUri.AbsolutePath.EndsWith("/stable.json"), "Inclusive lookup must use the stable manifest for a stable release");
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
-            }), () => now, "preview"))
+            }), () => now, "preview", processArchitecture: Architecture.X64))
         {
             prerelease = false;
             metadata = Envelope(channel: "stable");
@@ -205,7 +255,7 @@ internal static class UpdateVerificationTests
             UpdatePolicyStore Store() => new(stateRoot, Protect, Unprotect);
             AuthenticatedUpdates Client(string channel = "stable") => new(publicKey, "2.0.0",
                 new Handler(request => request.RequestUri!.Host == "api.github.com" ? Listing() : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri.AbsolutePath.EndsWith(".json") ? metadata : installer) }),
-                () => now, channel, Store());
+                () => now, channel, Store(), Architecture.X64);
             prerelease = false;
             tag = "v2.1.0";
             metadata = Envelope(version: "2.1.0", channel: "stable", policy: "required", minimum: "2.1.0");
@@ -251,6 +301,20 @@ internal static class UpdateVerificationTests
             }
             var statePath = Path.Combine(stateRoot, "stable.dat");
             var saved = File.ReadAllBytes(statePath);
+            var x86 = new KnownUpdatePolicy("2.2.0", "2.1.0", "recommended", 110, new string('b', 64));
+            var arm64 = x86 with { Size = 120, Sha256 = new string('c', 64) };
+            Store().Observe("stable", x86, "_x86");
+            Store().Observe("stable", arm64, "_arm64");
+            Store().AssertCurrent("stable", x86, "_x86");
+            Store().AssertCurrent("stable", arm64, "_arm64");
+            Check(saved.SequenceEqual(File.ReadAllBytes(statePath)), "Architecture migration rewrote the legacy record.");
+            await Reject(() => Task.Run(() => Store().Observe("stable", x86 with { Sha256 = new string('d', 64) }, "_x86")));
+            await Reject(() => Task.Run(() => Store().Observe("stable", arm64 with { Policy = "optional" }, "_arm64")));
+            await Reject(() => Task.Run(() => Store().Observe("stable", arm64 with { Version = "2.3.0", Minimum = "0.0.0" }, "_arm64")));
+            var newer = arm64 with { Version = "2.3.0", Minimum = "2.3.0", Policy = "required" };
+            Store().Observe("stable", newer, "_arm64");
+            Check(Store().Load("stable")?.Minimum == "2.3.0", "Architecture switch hid a newer minimum.");
+            await Reject(() => Task.Run(() => Store().AssertCurrent("stable", x86, "_x86")));
             File.WriteAllBytes(statePath, [1, 2, 3]);
             await Reject(() => Task.FromResult(Store().Load("stable")));
             File.WriteAllBytes(statePath, saved);

@@ -6,7 +6,7 @@ APPLICATION = frozenset({"extension", "server", "windows"})
 ALL = APPLICATION | {"website"}
 WEBSITE_TOOLS = {".circleci/check_website.py", ".circleci/build_website.py", ".circleci/test_build_website.py"}
 WEBSITE_INPUTS = WEBSITE_TOOLS | {"CONTRIBUTING.md", "SECURITY.md",
-                  "server/v2/README.md", "extension/icons/icon128.png"}
+                  "server/v2/README.md", "extension/icons/icon128.png", "Installer/architectures.json"}
 DOCUMENTATION = {
     "README.md", "README.fr.md", "CONTRIBUTING.md", "SECURITY.md",
     "Installer/updates.md", "server/README.md", "server/v2/README.md",
