@@ -85,6 +85,7 @@ if ($Phase -eq 'Package' -or $Phase -eq 'Smoke') {
 
 $Commit = (git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'Missing source commit' }
+$PlanHash = if ($Candidate) { (Get-FileHash -LiteralPath $PlanPath).Hash.ToLowerInvariant() }
 $KeyHash = $null
 if ($env:V2UpdatePublicKey) {
     $Sha = [Security.Cryptography.SHA256]::Create()
@@ -108,7 +109,7 @@ foreach ($Entry in $Mapping.PSObject.Properties) {
         commit = $Commit
         workflow = $env:CIRCLE_WORKFLOW_ID
         job = $env:CIRCLE_BUILD_NUM
-        planSha256 = if ($Candidate) { (Get-FileHash -LiteralPath $PlanPath).Hash.ToLowerInvariant() }
+        planSha256 = $PlanHash
         sha256 = (Get-FileHash -LiteralPath $Setup.FullName).Hash.ToLowerInvariant()
         size = $Setup.Length
         updateRepository = $Repo
