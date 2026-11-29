@@ -33,6 +33,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private SessionPreferences _preferences = new();
     private bool _compact;
     private CancellationTokenSource? _updateCancellation;
+    private bool _closeAfterUpdate;
     private string? _startupAvailableVersion;
     private bool _startupUpdateChecked;
     private bool _updateRequired;
@@ -283,7 +284,6 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         _updateCancellation = cancellation;
         Render(_client?.State ?? new("idle"));
         var store = CreatePolicyStore();
-        bool closeAfterCheck = false;
         try
         {
             ReadStablePolicy(store);
@@ -314,7 +314,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             {
                 if (_updateRequired)
                 {
-                    closeAfterCheck = true;
+                    _closeAfterUpdate = true;
                 }
                 else if (available.Channel == "stable")
                 {
@@ -362,7 +362,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
                 throw;
             }
             UpdateFeedback.Text = L("updateLaunching");
-            closeAfterCheck = true;
+            _closeAfterUpdate = true;
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
@@ -380,8 +380,8 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         {
             _updateCancellation = null;
             UpdateProgress.Visibility = Visibility.Collapsed;
-            if (closeAfterCheck)
-                Close();
+            if (_closeAfterUpdate)
+                Dispatcher.BeginInvoke(new Action(Close));
             else if (IsLoaded)
             {
                 Render(_client?.State ?? new("idle"));
@@ -548,8 +548,9 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (_updateCancellation is not null)
         {
-            _updateCancellation.Cancel();
             e.Cancel = true;
+            _closeAfterUpdate = true;
+            _updateCancellation.Cancel();
             return;
         }
         if (_canClose) { base.OnClosing(e); return; }
