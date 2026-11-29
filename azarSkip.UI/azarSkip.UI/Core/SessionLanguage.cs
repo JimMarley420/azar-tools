@@ -123,7 +123,7 @@ public static class SessionLanguage
         ["stableRelease"] = ("Version stable", "Stable release"),
         ["openReleases"] = ("Voir les versions sur GitHub", "View releases on GitHub"),
         ["updateAccessDenied"] = ("Impossible d’accéder aux versions GitHub. Ouvrez la page des versions dans votre navigateur et connectez-vous si nécessaire.", "GitHub releases could not be accessed. Open the releases page in your browser and sign in if needed."),
-        ["updateInstallConfirm"] = ("Version {0} — {1}. Télécharger et vérifier l’installeur, puis ouvrir l’assistant d’installation ?", "Version {0} — {1}. Download and verify the installer, then open the setup wizard?"),
+        ["updateInstallConfirm"] = ("Version {0} — {1}. Installer la mise à jour et redémarrer Azar Remote ?", "Version {0} — {1}. Install the update and restart Azar Remote?"),
         ["close"] = ("Fermer", "Close"),
         ["updatePreparing"] = ("Préparation de la mise à jour…", "Preparing update…"),
         ["updateInstalling"] = ("Installation en cours…", "Installing update…"),

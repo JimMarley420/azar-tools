@@ -37,7 +37,7 @@ Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitati
 
 ## Mises à jour
 
-**Windows :** Azar Remote vérifie le canal stable au démarrage et propose une recherche manuelle dans À propos. Il vérifie les métadonnées signées et l’installeur avant d’ouvrir l’assistant avec votre accord.
+**Windows :** Azar Remote vérifie le canal stable au démarrage et propose une recherche manuelle dans À propos. Avec votre accord, il vérifie les métadonnées signées et l’installeur, installe la mise à jour silencieusement puis redémarre automatiquement.
 
 **Extension :** lorsqu’une mise à jour est proposée, terminez la session, sauvegardez le dossier existant, extrayez le nouveau ZIP dans ce dossier et remplacez les fichiers. Rechargez l’extension sans la désinstaller.
 

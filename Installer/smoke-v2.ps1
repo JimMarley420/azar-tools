@@ -75,7 +75,9 @@ try {
         Invoke-Installer $PreviousSetup ($Arguments.Replace('install.log', 'previous-install.log'))
         Assert-Version $PreviousVersion
     }
-    Invoke-Installer $Setup $Arguments
+    # Exercise the same silent setup switches as the in-app update host.
+    $UpdateArguments = $Arguments + ' /SP- /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010'
+    Invoke-Installer $Setup $UpdateArguments
     Assert-Payload
     $Process = Start-Process -FilePath (Join-Path $InstallDir 'AzarRemote.exe') -WorkingDirectory $InstallDir -PassThru
     try {
