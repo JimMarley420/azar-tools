@@ -109,6 +109,9 @@ jobs:
           name: Check extension syntax and manifest references
           command: node tools/check-extension.cjs
       - run:
+          name: Validate extension version against published releases and main
+          command: python3 .circleci/check_extension_version.py
+      - run:
           name: Package browser extension
           command: |
             node tools/package-extension.cjs

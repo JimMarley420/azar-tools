@@ -45,15 +45,15 @@ def read_manifest(path):
     return manifest
 
 
-def build_zip(root):
+def build_zip(root, *, source=Path('.')):
     package = root / "package"
     env = {key: value for key, value in os.environ.items()
            if key not in ("RELEASE_PUBLISH_TOKEN", "PR_METADATA_TOKEN", "UPDATE_SIGNING_KEY_B64")}
     subprocess.run(["node", "-e",
                     "require('./tools/package-extension.cjs').packageExtension(process.argv[1])",
-                    str(package)], env=env, check=True)
+                    str(package.resolve())], cwd=source, env=env, check=True)
     manifest = read_manifest(package / "manifest.json")
-    if manifest != read_manifest(Path("extension/manifest.json")):
+    if manifest != read_manifest(source / "extension/manifest.json"):
         raise ValueError("Packaged manifest differs from source")
     name = ASSET_PREFIX + manifest["version"] + ".zip"
     path = root / name
