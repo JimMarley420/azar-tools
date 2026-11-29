@@ -82,6 +82,47 @@
   <Setter Property="FontSize" Value="12"/>
   <Setter Property="Padding" Value="10,6"/>
  </Style>
+ <Style x:Key="ThemeSample" TargetType="RadioButton">
+  <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Border x:Name="Frame" CornerRadius="9" BorderThickness="2" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Surface}" Padding="9">
+      <StackPanel>
+       <Border x:Name="Preview" Background="#15181E" CornerRadius="4" Padding="8" Height="48">
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <Border x:Name="Sidebar" Background="#303848" CornerRadius="2" Margin="0,0,4,0"/>
+         <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <Border Width="22" Height="3" Background="#90ABFF" CornerRadius="1" HorizontalAlignment="Left"/>
+          <Border x:Name="SampleRow" Height="10" Background="#303848" CornerRadius="2" Margin="0,5,0,0"/>
+         </StackPanel>
+        </Grid>
+       </Border>
+       <DockPanel Margin="2,6,2,0">
+        <TextBlock x:Name="SelectedMark" DockPanel.Dock="Right" Text="✓" Foreground="{DynamicResource Accent}" Visibility="Hidden"/>
+        <ContentPresenter/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="Tag" Value="light">
+       <Setter TargetName="Preview" Property="Background" Value="#F3F5FA"/>
+       <Setter TargetName="Sidebar" Property="Background" Value="#CCD3E2"/>
+       <Setter TargetName="SampleRow" Property="Background" Value="#D9DFEA"/>
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+       <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
  <Style x:Key="NavItem" TargetType="RadioButton">
   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
   <Setter Property="Margin" Value="0,0,0,6"/>
