@@ -42,7 +42,7 @@
         <div class="downloads" id="downloads">
           <div class="package windows">
             <h2>Téléchargement invité</h2>
-            <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.5.0/AzarRemote-2.5.0-Setup.exe"><span class="sr-only">Télécharger · </span>Application Windows</a><small>Windows 10/11 x64<br>v2.5.0 · 49,0 Mo</small>
+            <select hidden data-windows-architecture aria-label="Architecture Windows"><option value="x64">x64 · PC Intel et AMD 64 bits</option><option value="arm64">ARM64 · Appareils Windows sur ARM</option><option value="x86">x86 · Windows 32 bits</option></select><div data-windows-package="x64"><a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup.exe"><span class="sr-only">Télécharger · </span>Application Windows</a><small>Windows 10/11 x64<br>v2.6.0 · 49,0 Mo</small><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup.exe.sha256">SHA-256</a></div><div data-windows-package="arm64"><a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup_arm64.exe"><span class="sr-only">Télécharger · </span>Application Windows</a><small>Windows 10/11 ARM64<br>v2.6.0 · 43,6 Mo</small><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup_arm64.exe.sha256">SHA-256</a></div><div data-windows-package="x86"><a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup_x86.exe"><span class="sr-only">Télécharger · </span>Application Windows</a><small>Windows 10/11 x86<br>v2.6.0 · 45,1 Mo</small><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.6.0/AzarRemote-2.6.0-Setup_x86.exe.sha256">SHA-256</a></div>
           </div>
           <div class="package extension">
             <h2>Téléchargement hôte</h2>
@@ -119,13 +119,15 @@
           <h2 id="history-title">Historique des versions</h2>
           <a class="text-link" href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub</a>
         </div>
-        <div class="history-grid"><div class="history-column"><h3>Windows</h3><details class="release-entry"><summary><strong>v2.5.0</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
+        <div class="history-grid"><div class="history-column"><h3>Windows</h3><details class="release-entry"><summary><strong>v2.6.0</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
+
+- Add native x86 and ARM64 support (#83)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.6.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.5.0</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
 
 - Add official website link to About (#78)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.5.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.4.1</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
 
-- Restore remote country selection (#77)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.4.1">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.4.0</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
+- Restore remote country selection (#77)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.4.1">Version sur GitHub</a></details><details class="archive"><summary>Versions précédentes</summary><details class="release-entry"><summary><strong>v2.4.0</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
 
-- Add visual theme selection and a release summary (#75)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.4.0">Version sur GitHub</a></details><details class="archive"><summary>Versions précédentes</summary><details class="release-entry"><summary><strong>v2.3.3</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
+- Add visual theme selection and a release summary (#75)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.4.0">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.3.3</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
 
 - Enforce update policies in the guest app (#73)
 - Close after cancelling an update check (#74)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.3.3">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v2.3.2</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
@@ -146,7 +148,7 @@
 - Allocate candidate versions from signed stable history (#36)
 - Automate signed publication and approved promotion (#37)
 - Remove startup guides from Windows and Chromium (#41)
-- Pin Chromium identity and select production relay (#42)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.1.0">Version sur GitHub</a></details></details><a class="checksum" href="https://github.com/JimMarley420/azar-tools/releases/download/v2.5.0/AzarRemote-2.5.0-Setup.exe.sha256">SHA-256 de la version actuelle</a></div><div class="history-column"><h3>Extension navigateur</h3><details class="release-entry"><summary><strong>v1.16.3</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
+- Pin Chromium identity and select production relay (#42)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/v2.1.0">Version sur GitHub</a></details></details></div><div class="history-column"><h3>Extension navigateur</h3><details class="release-entry"><summary><strong>v1.16.3</strong><time datetime="2026-11-29">29/11/2026</time></summary><div class="release-notes">Changes
 
 - Restore remote country selection (#77)
 - Bump version for country controls (#79)</div><a href="https://github.com/JimMarley420/azar-tools/releases/tag/extension-v1.16.3">Version sur GitHub</a></details><details class="release-entry"><summary><strong>v1.16.2</strong><time datetime="2026-11-28">28/11/2026</time></summary><div class="release-notes">Changes
