@@ -100,6 +100,7 @@ public static class SessionLanguage
         ["updateSaved"] = ("Installeur vérifié : {0}. Fermez l’application avant de l’ouvrir manuellement.", "Verified installer: {0}. Close the app before opening it manually."),
         ["updateCancelled"] = ("Téléchargement annulé.", "Download cancelled."),
         ["updateFailed"] = ("Mise à jour non vérifiée ou inaccessible. Aucun installeur non vérifié enregistré.", "Update could not be verified or accessed. No unverified installer saved."),
+        ["website"] = ("Site officiel", "Official website"),
         ["repo"] = ("Voir le dépôt GitHub", "View GitHub repository"),
         ["leave"] = ("Quitter la session", "Leave session"),
         ["prefRead"] = ("Préférences illisibles. Les valeurs par défaut sont utilisées.", "Preferences could not be read. Defaults are in use."),

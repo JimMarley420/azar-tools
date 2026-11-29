@@ -404,6 +404,12 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     private void CancelUpdate_Click(object sender, RoutedEventArgs e) => _updateCancellation?.Cancel();
 
+    private void Website_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("https://jimmarley420.github.io/azar-tools/") { UseShellExecute = true }); }
+        catch (Exception) { FeedbackText.Text = L("browserError"); }
+    }
+
     private void Repository_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("https://github.com/JimMarley420/azar-tools") { UseShellExecute = true }); }

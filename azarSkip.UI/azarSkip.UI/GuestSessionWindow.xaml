@@ -219,6 +219,7 @@
        </Border>
       </StackPanel>
       <WrapPanel Margin="0,12,0,0">
+       <Button Content="{DynamicResource L_website}" Style="{StaticResource QuietButton}" Click="Website_Click" Margin="0,0,8,5"/>
        <Button Content="{DynamicResource L_openReleases}" Style="{StaticResource QuietButton}" Click="OpenReleases_Click" Margin="0,0,8,5"/>
        <Button Content="{DynamicResource L_repo}" Style="{StaticResource QuietButton}" Click="Repository_Click" Margin="0,0,0,5"/>
       </WrapPanel>
