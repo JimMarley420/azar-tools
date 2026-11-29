@@ -12,5 +12,7 @@
     <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/SessionLanguage.cs" Link="SessionLanguage.cs" />
     <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/AuthenticatedUpdates.cs" Link="AuthenticatedUpdates.cs" />
     <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/UpdatePolicyStore.cs" Link="UpdatePolicyStore.cs" />
+    <Compile Include="../../azarSkip.UI/azarSkip.UI/Core/WindowsDistribution.cs" Link="WindowsDistribution.cs" />
+    <EmbeddedResource Include="../../Installer/architectures.json" LogicalName="AzarRemote.architectures.json" />
   </ItemGroup>
 </Project>

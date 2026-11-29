@@ -18,7 +18,7 @@ class WebsiteDeploymentTests(unittest.TestCase):
         with patch.dict(os.environ, {"AZAR_WEBSITE_DEPLOY_ENABLED": "true", "GH_PAGES_TOKEN": "test"}), \
              patch("deploy_website.exact_main", return_value="a" * 40), \
              patch("deploy_website.github", return_value={"full_name": "JimMarley420/azar-tools", "private": True, "visibility": "private"}), \
-             patch("deploy_website.render") as render, patch("deploy_website.publish_tree") as publish:
+             patch("deploy_website.render_published") as render, patch("deploy_website.publish_tree") as publish:
             with self.assertRaisesRegex(ValueError, "public repository"):
                 deploy()
             render.assert_not_called()

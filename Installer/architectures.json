@@ -1,0 +1,5 @@
+{
+  "x64": { "rid": "win-x64", "platform": "x64", "suffix": "", "allowed": "x64compatible", "install64": "x64compatible", "machine": "0x8664" },
+  "x86": { "rid": "win-x86", "platform": "x86", "suffix": "_x86", "allowed": "x86compatible", "install64": "", "machine": "0x014C" },
+  "arm64": { "rid": "win-arm64", "platform": "ARM64", "suffix": "_arm64", "allowed": "arm64", "install64": "arm64", "machine": "0xAA64" }
+}

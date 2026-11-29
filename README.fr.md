@@ -20,7 +20,7 @@
 
 ## Première session
 
-Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitation à usage unique depuis l’extension. Votre ami la colle dans l’application Windows (Windows 10/11 x64). Vous choisissez les commandes auxquelles il a accès.
+Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitation à usage unique depuis l’extension. Votre ami la colle dans l’application Windows (Windows 10/11 sur x64, x86 ou ARM64). L’environnement .NET est inclus dans l’installateur. Vous choisissez les commandes auxquelles il a accès.
 
 [Guide d’installation](https://github.com/JimMarley420/azar-tools/wiki/Installation-FR) · [Toutes les captures](https://jimmarley420.github.io/azar-tools/fr/#screenshots)
 

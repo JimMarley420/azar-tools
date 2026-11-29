@@ -32,6 +32,7 @@ class ScopeTests(unittest.TestCase):
                      "server/v2/README.md", "CONTRIBUTING.md", "SECURITY.md"):
             self.assertEqual(lanes([path]), {"website"})
         self.assertEqual(lanes(["extension/icons/icon128.png"]), {"extension", "server", "website"})
+        self.assertEqual(lanes(["Installer/architectures.json"]), {"server", "windows", "website"})
         self.assertEqual(lanes(["server/package-lock.json", "website/index.html"]), ALL)
 
     def test_unknown_or_pipeline_changes_are_conservative(self):
@@ -146,7 +147,7 @@ class ContinuationScopeTests(unittest.TestCase):
              patch("continue_validation.current_plan") as plan:
             result = parameters("sha", "main", promote_prerelease=True, automatic=True)
             self.assertEqual(result["target-promotion-version"], "2.1.0")
-            self.assertEqual(result["target-approved-sha256"], "a" * 64)
+            self.assertEqual(result["target-approval-commitment"], "a" * 64)
             self.assertFalse(result["run-candidate"])
             self.assertFalse(result["run-publisher"])
             target.assert_called_once()

@@ -9,8 +9,9 @@ from release_candidate import (
     API, UPLOAD, StaleMain, asset_identity, download_installer, download_manifest,
     exact_main, file_digest, manifest_asset, reconciled_releases,
     release_identity, request, require_release_repo, signer, signing_key,
-    tag_versions, verified_release, verify_remote_asset, version,
+    tag_versions, verified_manifests, verified_release, verify_remote_asset, version,
 )
+from windows_distribution import LEGACY, installer_name, manifest_name
 
 RENEW_BEFORE = 48 * 3600
 
@@ -44,14 +45,15 @@ def same_artifact(first, second):
 
 
 class ManifestRenewal:
-    def __init__(self, release, numeric, channel, tags):
+    def __init__(self, release, numeric, channel, tags, architecture=LEGACY):
         self.release = release
         self.numeric = numeric
         self.channel = channel
         self.tags = tags
-        self.canonical = channel + ".json"
-        self.stage = channel + "-renewal.json"
-        self.backup = channel + "-previous.json"
+        self.architecture = architecture
+        self.canonical = manifest_name(channel, architecture)
+        self.stage = manifest_name(channel, architecture, "-renewal")
+        self.backup = manifest_name(channel, architecture, "-previous")
         self.url = API + "/releases/" + str(release["id"])
 
     def confirm(self):
@@ -66,7 +68,8 @@ class ManifestRenewal:
         return {asset["name"]: asset for asset in self.release["assets"]}
 
     def verify(self, asset):
-        return verified_release(self.release, self.numeric, self.tags, self.channel, asset=asset)
+        return verified_release(self.release, self.numeric, self.tags, self.channel, asset=asset,
+                                architecture=self.architecture)
 
     def rename(self, asset, name):
         self.confirm()
@@ -132,12 +135,13 @@ class ManifestRenewal:
             return
         with tempfile.TemporaryDirectory() as directory, signing_key() as key:
             root = Path(directory)
-            setup = root / ("AzarRemote-" + signed["version"] + "-Setup.exe")
+            setup = root / installer_name(signed["version"], self.architecture)
             download_installer(manifest_asset(self.release, setup.name), setup, signed)
             previous = root / self.canonical
             previous.write_bytes(download_manifest(current))
             staged = root / self.stage
-            signer("renew" if self.channel == "stable" else "renew-preview", setup, key, previous, staged)
+            signer("renew" if self.channel == "stable" else "renew-preview", setup, key, previous, staged,
+                   self.architecture)
             info = file_digest(staged, 16384)
             exact_main()
             self.confirm()
@@ -147,7 +151,7 @@ class ManifestRenewal:
             self.confirm()
             # Finish a verified swap under the serial lock even if main advances.
             self.recover()
-            print("Renewed manifest:", self.release["tag_name"], self.channel)
+            print("Renewed manifest:", self.release["tag_name"], self.channel, self.architecture)
 
 
 def renew():
@@ -158,8 +162,11 @@ def renew():
     releases = reconciled_releases()
     tags = tag_versions()
     for release, numeric, channel in active_releases(releases, tags):
-        exact_main()
-        ManifestRenewal(release, numeric, channel, tags).renew()
+        for architecture in verified_manifests(release, numeric, tags, channel):
+            exact_main()
+            renewal = ManifestRenewal(release, numeric, channel, tags, architecture)
+            renewal.renew()
+            release = renewal.release
 
 
 if __name__ == "__main__":

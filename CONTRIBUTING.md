@@ -24,7 +24,7 @@ dotnet build .\azarSkip.UI\azarSkip.UI.slnx -c Release
 .\Installer\build-v2.ps1
 ```
 
-The extension is generated in `dist/extension-v2`; use a fresh output directory. The installer and checksum are generated in `dist/windows-v2`. Local builds do not publish releases or sign update metadata. See [release verification](Installer/updates.md).
+The extension is generated in `dist/extension-v2`; use a fresh output directory. The default x64 setup and checksum are generated in `dist/windows-v2`. Pass `-Architecture x86` or `-Architecture arm64` for a single target, or `-Architecture all -OutputDir dist/windows-all` for three architecture subdirectories. All packages include the .NET runtime. Local builds do not publish releases or sign update metadata. See [release verification](Installer/updates.md).
 
 For a local session, load the unpacked extension, start the relay and run the guest in another terminal:
 
@@ -50,7 +50,7 @@ python -m unittest discover -s .circleci -p 'test_*.py'
 dotnet run --project tests/GuestSession.Integration -c Release -- server/v2/server.cjs
 ```
 
-Use a disposable Windows account for native installer tests. Do not commit build outputs, credentials or logs containing personal data.
+Use a disposable Windows account for installer smoke tests. CircleCI packages all targets on one x64 worker and verifies x64 and WOW64 startup, ARM64 payloads and incompatible-host rejection. Run the ARM64 smoke test on native ARM64 before approving a prerelease. Do not commit build outputs, credentials or logs containing personal data.
 
 ## License
 

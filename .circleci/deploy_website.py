@@ -4,8 +4,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from build_website import SOURCE, render
-from check_pr import REPO, github, pages
+from build_website import SOURCE, render_published
+from check_pr import REPO, github
 from release_candidate import StaleMain, exact_main
 
 URL = "https://github.com/" + REPO + ".git"
@@ -65,7 +65,7 @@ def deploy():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         output = root / "site"
-        render(SOURCE, output, list(pages("/releases", limit=20)))
+        render_published(SOURCE, output)
         askpass = root / "askpass"
         askpass.write_text('#!/bin/sh\ncase "$1" in *Username*) printf "%s\\n" x-access-token;; *Password*) printf "%s\\n" "$GH_PAGES_TOKEN";; *) exit 1;; esac\n')
         askpass.chmod(0o700)

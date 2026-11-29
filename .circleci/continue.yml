@@ -63,7 +63,7 @@ parameters:
   target-promotion-version:
     type: string
     default: ""
-  target-approved-sha256:
+  target-approval-commitment:
     type: string
     default: ""
 
@@ -186,7 +186,8 @@ jobs:
           command: |
             VERSION="$(cat Installer/v2-version.txt | tr -d '\r')"
             python3 -c 'import sys; sys.path.insert(0, ".circleci"); from release_plan import version; version(sys.argv[1])' "$VERSION"
-            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true "-p:Version=$VERSION" -o /tmp/AzarRemote-preview
+            RID="$(python3 -c 'import json; print(json.load(open("Installer/architectures.json"))["x64"]["rid"])')"
+            dotnet publish azarSkip.UI/azarSkip.UI/azarSkip.UI.csproj -c Release -r "$RID" --self-contained true -p:EnableWindowsTargeting=true "-p:Version=$VERSION" -o /tmp/AzarRemote-preview
             test -s /tmp/AzarRemote-preview/AzarRemote.exe
             dotnet run --project tests/GuestSession.Integration -c Release -- --inspect-distribution /tmp/AzarRemote-preview/AzarRemote.dll
             printf 'Version=%s\n' "$VERSION" > /tmp/AzarRemote-preview/version.txt
@@ -288,7 +289,7 @@ jobs:
     resource_class: small
     environment:
       PROMOTE_VERSION: << pipeline.parameters.target-promotion-version >>
-      APPROVED_SHA256: << pipeline.parameters.target-approved-sha256 >>
+      PROMOTION_COMMITMENT: << pipeline.parameters.target-approval-commitment >>
     steps:
       - checkout
       - run: python3 .circleci/release_candidate.py promote
@@ -342,68 +343,35 @@ jobs:
             $Process = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=C:\InnoSetup6' -Wait -PassThru
             if ($Process.ExitCode -ne 0) { throw "Inno Setup install failed: $($Process.ExitCode)" }
       - run:
-          name: Build and smoke-test private installer
-          command: |
-            $ErrorActionPreference = 'Stop'
-            $env:PATH = "$env:USERPROFILE\.dotnet;$env:PATH"
-            $env:NuGetAudit = 'true'
-            $env:NuGetAuditMode = 'all'
-            $env:NuGetAuditLevel = 'low'
-            $env:WarningsAsErrors = 'NU1900;NU1903;NU1904;NU1905'
-            $Version = (Get-Content Installer/v2-version.txt -Raw).Trim()
-            if (Test-Path release-workspace/release-plan.json) {
-              $Version = (Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json).version
-            }
-            & .\Installer\build-v2.ps1 -Iscc C:\InnoSetup6\ISCC.exe -Version $Version
-            dotnet run --project tests/GuestSession.Integration -c Release -- --inspect-distribution dist/windows-v2/publish/AzarRemote.dll
-            if ($LASTEXITCODE -ne 0) { throw 'Distribution inspection failed' }
-            & .\Installer\smoke-v2.ps1 -OutputDir .\dist\windows-v2 -Version $Version
+          name: Select Windows smoke baseline
+          command: '& .circleci/validate-installer.ps1 -Phase Initialize'
       - run:
-          name: Collect validated installer artifacts
-          command: |
-            $ErrorActionPreference = 'Stop'
-            $Version = (Get-Content Installer/v2-version.txt -Raw).Trim()
-            if (Test-Path release-workspace/release-plan.json) {
-              $Version = (Get-Content release-workspace/release-plan.json -Raw | ConvertFrom-Json).version
-            }
-            New-Item -ItemType Directory dist/installer-artifacts | Out-Null
-            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe" dist/installer-artifacts
-            Copy-Item "dist/windows-v2/AzarRemote-$Version-Setup.exe.sha256" dist/installer-artifacts
-            Copy-Item dist/windows-v2/*.log dist/installer-artifacts
-            $Setup = "dist/windows-v2/AzarRemote-$Version-Setup.exe"
-            $Commit = (git rev-parse HEAD).Trim()
-            if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Missing source commit' }
-            $KeyHash = $null
-            if ($env:V2UpdatePublicKey) {
-              $Sha = [Security.Cryptography.SHA256]::Create()
-              try {
-                $KeyHash = ([BitConverter]::ToString($Sha.ComputeHash([Convert]::FromBase64String($env:V2UpdatePublicKey)))).Replace('-', '').ToLowerInvariant()
-              } finally { $Sha.Dispose() }
-            }
-            [ordered]@{
-              version = $Version
-              commit = $Commit
-              workflow = $env:CIRCLE_WORKFLOW_ID
-              job = $env:CIRCLE_BUILD_NUM
-              sha256 = (Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash.ToLowerInvariant()
-              size = (Get-Item -LiteralPath $Setup).Length
-              updateRepository = "JimMarley420/azar-tools"
-              updateKeySha256 = $KeyHash
-            } | ConvertTo-Json | Set-Content dist/installer-artifacts/candidate.json -Encoding ASCII
+          name: Build and package installer (x64)
+          command: '& .circleci/validate-installer.ps1 -Phase Package -Architecture x64'
+      - run:
+          name: Build and package installer (x86)
+          command: '& .circleci/validate-installer.ps1 -Phase Package -Architecture x86'
+      - run:
+          name: Build and package installer (arm64)
+          command: '& .circleci/validate-installer.ps1 -Phase Package -Architecture arm64'
+      - run:
+          name: Smoke installer and native startup (x64)
+          command: '& .circleci/validate-installer.ps1 -Phase Smoke -Architecture x64'
+      - run:
+          name: Smoke installer and WOW64 startup (x86)
+          command: '& .circleci/validate-installer.ps1 -Phase Smoke -Architecture x86'
+      - run:
+          name: Validate installer and incompatible host rejection (ARM64)
+          command: '& .circleci/validate-installer.ps1 -Phase Smoke -Architecture arm64'
+      - run:
+          name: Collect architecture receipts
+          command: '& .circleci/validate-installer.ps1 -Phase Collect'
       - store_artifacts:
           path: dist/installer-artifacts
           destination: windows-v2-private
       - when:
           condition: << parameters.candidate >>
           steps:
-            - run:
-                name: Stage validated Windows artifacts
-                command: |
-                  $ErrorActionPreference = 'Stop'
-                  New-Item -ItemType Directory release-workspace/windows | Out-Null
-                  Copy-Item dist/installer-artifacts/*.exe release-workspace/windows
-                  Copy-Item dist/installer-artifacts/*.sha256 release-workspace/windows
-                  Copy-Item dist/installer-artifacts/candidate.json release-workspace/windows
             - persist_to_workspace:
                 root: release-workspace
                 paths:
@@ -428,6 +396,8 @@ workflows:
           filters: pipeline.parameters.scope-server
       - validate-windows:
           filters: pipeline.parameters.scope-windows
+      - validate-installer:
+          filters: pipeline.git.branch != "main" and pipeline.parameters.scope-windows and not pipeline.parameters.run-standalone-installer
       - validate-website:
           filters: pipeline.parameters.scope-website
       - validate-applications:
@@ -436,6 +406,7 @@ workflows:
             - validate-extension
             - validate-server
             - validate-windows
+            - validate-installer
             - validate-website
       - deploy-relay:
           filters: pipeline.git.branch == "main" and pipeline.parameters.run-relay-deploy
