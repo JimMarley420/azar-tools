@@ -2,12 +2,12 @@
 
 ## Reporting a vulnerability
 
-Do not file an ordinary issue or pull request containing an exploit, credentials or personal data. Contact the repository maintainer privately using an existing authorized communication channel. If GitHub private vulnerability reporting is enabled, use the repository's Security tab instead. If it is unavailable and you have no private channel, do not disclose sensitive details in public; ask the maintainer for a secure contact method.
+Contact the maintainer privately through an existing authorized channel or GitHub private vulnerability reporting when enabled. If you need a private channel, ask for one without including sensitive details in an ordinary issue or pull request.
 
-Include the affected commit/version, component, impact, minimal reproduction using your own test accounts and a redacted description of relevant logs. Do not test against other people's sessions or the production service without explicit permission. Do not send signing keys, live invitations, resume credentials or third-party personal data.
+Include the component, version or commit, impact and a minimal reproduction using your own test accounts. Redact logs and omit signing keys, live invitations, resume credentials and other people’s personal data. Test against production or other people’s sessions only with explicit permission.
 
-The maintainer will investigate on a private branch and coordinate remediation before disclosure.
+The maintainer investigates and coordinates remediation before disclosure.
 
 ## Scope
 
-The session relay, browser extension, Windows application, installer and update verification are in scope. Obsolete relay code is outside the supported distribution. See [Privacy and security](https://github.com/JimMarley420/azar-tools/wiki/Privacy-and-security) for the supported session and data-handling model.
+The Windows app and installer, authenticated update and release pipeline, browser extension, session relay and download website are in scope. For session handling and update verification, see [Privacy and security](https://github.com/JimMarley420/azar-tools/wiki/Privacy-and-security) and the [signed update contract](Installer/updates.md).
