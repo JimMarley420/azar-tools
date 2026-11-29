@@ -4,8 +4,8 @@
   SessionLanguage.apply(language);
   const $ = id => document.getElementById(id);
   const tabId = Number(new URLSearchParams(location.search).get('tab'));
-  const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage'), spotify_request: t('spotifyAllowRequests') };
-  let lastMessageMember = null;
+  const labels = { next: t('next'), start: t('start'), stop: t('quit'), message: t('allowMessage'), spotify_request: t('spotifyAllowRequests'), country: t('country') };
+  let lastMessageMember = null, countryMember = null, countryCancelled = false;
   const synth = window.speechSynthesis;
   const Utterance = window.SpeechSynthesisUtterance;
   const speechSupported = typeof synth?.getVoices === 'function' &&
@@ -543,6 +543,8 @@
     stopSpeech();
   }
   function closePort() {
+    countryMember = null;
+    countryCancelled = false;
     const current = port;
     port = null;
     loseAudioPort();
@@ -662,6 +664,12 @@
     } else if (!active) {
       clearInvite();
     }
+    if (countryMember && !countryCancelled && (!sessionAvailable() ||
+        !localGrants.get(countryMember)?.includes('country') ||
+        !view.session?.members.some(m => m.id === countryMember && m.connected && m.capabilities.includes('country')))) {
+      countryCancelled = true;
+      try { port?.postMessage({ type: 'country_cancel' }); } catch { closePort(); }
+    }
     renderSpotify();
     renderAudio();
     renderOverlay();
@@ -692,6 +700,8 @@
     current.onDisconnect.addListener(() => {
       if (port !== current) return;
       port = null;
+      countryMember = null;
+      countryCancelled = false;
       loseAudioPort();
       clearPrivateMessage();
       targetReady = false;
@@ -708,8 +718,13 @@
         if (msg.type === 'audio_result') audioResult(msg);
         if (msg.type === 'ready') { clearTimeout(timer); resolve(); }
         if (msg.type === 'rejected') { clearTimeout(timer); reject(new Error(msg.code)); }
-        if (msg.type === 'action') $('action').textContent = msg.accepted ?
-          t('commandReceived') + (labels[msg.action] || msg.action) : t('commandFailed');
+        if (msg.type === 'action') {
+          if (msg.action === 'country') {
+            countryMember = null;
+            countryCancelled = false;
+          }
+          $('action').textContent = msg.accepted ? t('commandReceived') + (labels[msg.action] || msg.action) : t('commandFailed');
+        }
       });
       current.onDisconnect.addListener(() => { clearTimeout(timer); reject(new Error('target_unavailable')); });
     });
@@ -748,8 +763,14 @@
             renderSpeech();
             return;
           }
-          try { port.postMessage({ type: 'command', action: msg.action }); }
-          catch { client.stop('target_unavailable'); }
+          try {
+            if (msg.action === 'country') {
+              if (countryMember) return;
+              countryMember = msg.memberId;
+              countryCancelled = false;
+              port.postMessage({ type: 'command', action: 'country', country: msg.country });
+            } else port.postMessage({ type: 'command', action: msg.action });
+          } catch { client.stop('target_unavailable'); }
         },
       });
       await client.start('create');

@@ -160,6 +160,13 @@ try
         await host.Request("pause", new { paused = false });
         await WaitState(guest, s => s.CanCommand("next"));
         Console.WriteLine("PASS: join, permissions, command, pause");
+        await ExpectCode(() => guest.ChangeCountryAsync("FR"), "forbidden");
+        await host.Request("permissions", new { memberId, capabilities = new[] { "country" } });
+        await WaitState(guest, s => s.CanCommand("country"));
+        await ExpectCode(() => guest.ChangeCountryAsync("ZZ"), "invalid_country");
+        await guest.ChangeCountryAsync("FR");
+        await host.Request("permissions", new { memberId, capabilities = new[] { "next" } });
+        await WaitState(guest, s => s.CanCommand("next") && !s.CanCommand("country"));
 
         var reconnecting = WaitState(guest, s => s.Status == "reconnecting");
         proxy.Drop();

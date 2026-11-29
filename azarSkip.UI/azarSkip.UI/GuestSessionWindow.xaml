@@ -121,6 +121,47 @@
          </Button>
         </UniformGrid>
         <TextBlock x:Name="ControlHint" Style="{StaticResource BodyText}" FontSize="12" Margin="0,6,0,0"/>
+        <StackPanel x:Name="CountryPanel" Visibility="Collapsed" Margin="0,12,0,0">
+         <Label Content="{DynamicResource L_country}" Target="{Binding ElementName=CountryBox}" Foreground="{DynamicResource Ink}" Padding="0,0,0,4"/>
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ComboBox x:Name="CountryBox" SelectedIndex="0" MinWidth="0" IsEnabled="False" AutomationProperties.Name="{DynamicResource L_country}">
+           <ComboBoxItem Tag="DEFAULT" Content="{DynamicResource L_countryDEFAULT}"/>
+           <ComboBoxItem Tag="GLOBAL" Content="{DynamicResource L_countryGLOBAL}"/>
+           <ComboBoxItem Tag="LOCAL" Content="{DynamicResource L_countryLOCAL}"/>
+           <ComboBoxItem Tag="BR" Content="{DynamicResource L_countryBR}"/>
+           <ComboBoxItem Tag="TR" Content="{DynamicResource L_countryTR}"/>
+           <ComboBoxItem Tag="DE" Content="{DynamicResource L_countryDE}"/>
+           <ComboBoxItem Tag="TH" Content="{DynamicResource L_countryTH}"/>
+           <ComboBoxItem Tag="IT" Content="{DynamicResource L_countryIT}"/>
+           <ComboBoxItem Tag="PH" Content="{DynamicResource L_countryPH}"/>
+           <ComboBoxItem Tag="ES" Content="{DynamicResource L_countryES}"/>
+           <ComboBoxItem Tag="FR" Content="{DynamicResource L_countryFR}"/>
+           <ComboBoxItem Tag="AL" Content="{DynamicResource L_countryAL}"/>
+           <ComboBoxItem Tag="DZ" Content="{DynamicResource L_countryDZ}"/>
+           <ComboBoxItem Tag="CO" Content="{DynamicResource L_countryCO}"/>
+           <ComboBoxItem Tag="MA" Content="{DynamicResource L_countryMA}"/>
+           <ComboBoxItem Tag="IN" Content="{DynamicResource L_countryIN}"/>
+           <ComboBoxItem Tag="SA" Content="{DynamicResource L_countrySA}"/>
+           <ComboBoxItem Tag="MX" Content="{DynamicResource L_countryMX}"/>
+           <ComboBoxItem Tag="RO" Content="{DynamicResource L_countryRO}"/>
+           <ComboBoxItem Tag="AR" Content="{DynamicResource L_countryAR}"/>
+           <ComboBoxItem Tag="XK" Content="{DynamicResource L_countryXK}"/>
+           <ComboBoxItem Tag="KR" Content="{DynamicResource L_countryKR}"/>
+           <ComboBoxItem Tag="TN" Content="{DynamicResource L_countryTN}"/>
+           <ComboBoxItem Tag="ID" Content="{DynamicResource L_countryID}"/>
+           <ComboBoxItem Tag="DO" Content="{DynamicResource L_countryDO}"/>
+           <ComboBoxItem Tag="MK" Content="{DynamicResource L_countryMK}"/>
+           <ComboBoxItem Tag="CL" Content="{DynamicResource L_countryCL}"/>
+           <ComboBoxItem Tag="PE" Content="{DynamicResource L_countryPE}"/>
+           <ComboBoxItem Tag="EC" Content="{DynamicResource L_countryEC}"/>
+           <ComboBoxItem Tag="VN" Content="{DynamicResource L_countryVN}"/>
+           <ComboBoxItem Tag="CR" Content="{DynamicResource L_countryCR}"/>
+          </ComboBox>
+          <Button Grid.Column="1" x:Name="CountryButton" Tag="country" Click="Command_Click" Style="{StaticResource SecondaryButton}" MinHeight="36" Margin="8,0,0,0" IsEnabled="False" Content="{DynamicResource L_applyCountry}"/>
+         </Grid>
+         <TextBlock Text="{DynamicResource L_countryHint}" Style="{StaticResource BodyText}" FontSize="12" Margin="0,6,0,0"/>
+        </StackPanel>
          </StackPanel>
         </Border>
        <Border x:Name="MessagePanel" Style="{StaticResource SectionSurface}" Padding="16" Margin="0,12,0,0" Visibility="Collapsed">

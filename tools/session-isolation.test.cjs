@@ -52,7 +52,7 @@ function event() {
   const handlers = [];
   return { addListener: fn => handlers.push(fn), emit: value => Promise.all(handlers.map(fn => fn(value))) };
 }
-test('isolated content script accepts only the selected host port and three explicit actions', async () => {
+test('isolated content script accepts only the selected host port and explicit actions', async () => {
   const connect = event();
   let time = 0, clicks = 0;
   const button = { innerText: 'Next Video Chat', disabled: false,
@@ -114,4 +114,45 @@ test('packaged host and Windows session form default to the same TLS relay', t =
   const expected = 'wss://relay-azar.jimmy-marley.space/v2';
   assert.equal(html.match(/<input\b[^>]*\bid="endpoint"[^>]*\bvalue="([^"]+)"/)?.[1], expected);
   assert.equal(xaml.match(/<TextBox\b[^>]*\bx:Name="EndpointBox"[^>]*\bText="([^"]+)"/)?.[1], expected);
+});
+
+test('country selection uses the native modal, refuses active chat and unknown codes', async () => {
+  const connect = event();
+  let active = false, opened = false, saved = 0, clicks = 0;
+  const node = props => ({ disabled: false, getBoundingClientRect: () => ({ width: 100, height: 20 }), getAttribute: () => null, ...props });
+  const radio = { value: 'FR', checked: false, click() { this.checked = true; } };
+  const label = node({ querySelector: () => radio });
+  const save = node({ click() { saved++; opened = false; } });
+  const modal = { querySelectorAll: () => [label], querySelector: () => save };
+  const locationButton = node({ click() { clicks++; opened = true; } });
+  const next = node({ innerText: 'Next Video Chat', querySelector: () => null });
+  const context = vm.createContext({
+    chrome: { runtime: { id: 'test', getURL: name => 'chrome-extension://test/' + name, onConnect: connect } },
+    navigator: { mediaDevices: {} }, performance: { now: () => 0 }, console, setTimeout,
+    document: {
+      querySelectorAll: selector => selector.startsWith('button') && active ? [next] : [],
+      querySelector: selector => selector.includes('icLocation') ? { closest: () => locationButton } :
+        selector.includes('LocationPreferenceModal') && opened ? modal : null,
+    },
+  });
+  for (const file of ['session-audio.js', 'session-content.js'])
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
+  const inbox = [];
+  const port = { name: 'azar-v2-host', sender: { id: 'test', url: 'chrome-extension://test/session-host.html?tab=7' },
+    onMessage: event(), onDisconnect: event(), postMessage: msg => inbox.push(JSON.parse(JSON.stringify(msg))) };
+  await connect.emit(port);
+  inbox.shift();
+  const command = country => port.onMessage.emit({ type: 'command', action: 'country', country });
+  await command('ZZ');
+  assert.equal(inbox.shift().accepted, false);
+  active = true;
+  await command('FR');
+  assert.equal(inbox.shift().accepted, false);
+  assert.equal(clicks, 0);
+  active = false;
+  await command('FR');
+  assert.equal(inbox.shift().accepted, true);
+  assert.equal(clicks, 1);
+  assert.equal(saved, 1);
+  assert.equal(radio.checked, true);
 });

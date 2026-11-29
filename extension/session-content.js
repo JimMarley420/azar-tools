@@ -34,6 +34,48 @@
     return true;
   }
 
+  const countries = new Map([["DEFAULT",["Équilibré","Balanced"]],["GLOBAL",["Mondial","Global"]],["LOCAL",["Suisse et autres pays","Switzerland and other countries"]],["BR",["Brésil","Brazil"]],["TR",["Turquie","Turkey"]],["DE",["Allemagne","Germany"]],["TH",["Thaïlande","Thailand"]],["IT",["Italie","Italy"]],["PH",["Philippines","Philippines"]],["ES",["Espagne","Spain"]],["FR",["France","France"]],["AL",["Albanie","Albania"]],["DZ",["Algérie","Algeria"]],["CO",["Colombie","Colombia"]],["MA",["Maroc","Morocco"]],["IN",["Inde","India"]],["SA",["Arabie saoudite","Saudi Arabia"]],["MX",["Mexique","Mexico"]],["RO",["Roumanie","Romania"]],["AR",["Argentine","Argentina"]],["XK",["Kosovo","Kosovo"]],["KR",["Corée du Sud","South Korea"]],["TN",["Tunisie","Tunisia"]],["ID",["Indonésie","Indonesia"]],["DO",["République dominicaine","Dominican Republic"]],["MK",["Macédoine","North Macedonia"]],["CL",["Chili","Chile"]],["PE",["Pérou","Peru"]],["EC",["Équateur","Ecuador"]],["VN",["Vietnam","Vietnam"]],["CR",["Costa Rica","Costa Rica"]]]);
+  const inChat = () => !!(actions.next() || actions.stop());
+  const locationModal = () => document.querySelector('[data-sentry-component="LocationPreferenceModal"]');
+  function findCountry(modal, code) {
+    const options = Array.from(modal.querySelectorAll('label[data-sentry-component="LocationOptionItem"]'));
+    return options.find(option => option.querySelector('input[type="radio"]')?.value?.toUpperCase() === code) ||
+      options.find(option => countries.get(code).some(name => text(option) === name));
+  }
+  // Azar renders its native modal asynchronously. Only click once, then wait for the expected DOM.
+  async function waitForCountryElement(find, allowed) {
+    for (let attempt = 0; attempt < 40 && allowed(); attempt++) {
+      const element = find();
+      if (element) return element;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return null;
+  }
+  async function changeCountry(code, allowed) {
+    if (!countries.has(code) || !allowed()) return false;
+    let modal = locationModal();
+    if (!modal) {
+      const button = document.querySelector('img[src*="icLocation"]')?.closest('button');
+      if (!button || !visible(button)) return false;
+      button.click();
+      modal = await waitForCountryElement(locationModal, allowed);
+    }
+    if (!modal || !allowed()) return false;
+    const option = await waitForCountryElement(() => findCountry(modal, code), () => allowed() && locationModal() === modal);
+    if (!option || !allowed() || locationModal() !== modal) return false;
+    const radio = option.querySelector('input[type="radio"]');
+    if (!radio || radio.disabled || !visible(option)) return false;
+    if (!radio.checked) radio.click();
+    const save = await waitForCountryElement(() => {
+      const selected = findCountry(modal, code)?.querySelector('input[type="radio"]');
+      const button = modal.querySelector('#FILTER_SAVE');
+      return selected?.checked && button && visible(button) ? button : null;
+    }, () => allowed() && locationModal() === modal);
+    if (!save || !allowed() || locationModal() !== modal) return false;
+    save.click();
+    return true;
+  }
+
   let v2Port = null;
   const v2Audio = new SessionAudioRouter({ mediaDevices: navigator.mediaDevices,
     elements: () => document.querySelectorAll('video, audio') });
@@ -43,10 +85,11 @@
         senderUrl.split('?')[0] !== chrome.runtime.getURL('session-host.html')) return;
     if (v2Port) { port.postMessage({ type: 'rejected', code: 'target_unavailable' }); return; }
     v2Port = port;
-    let audioEpoch = 0;
+    let audioEpoch = 0, countryOperation = null;
     port.onDisconnect.addListener(() => {
       if (v2Port !== port) return;
       v2Port = null;
+      countryOperation = null;
       audioEpoch++;
       v2Audio.stop().catch(() => console.warn('Azar Remote: audio output restoration failed'));
     });
@@ -79,8 +122,25 @@
         }
         return;
       }
+      if (msg.type === 'country_cancel') {
+        if (countryOperation) countryOperation.cancelled = true;
+        return;
+      }
       if (msg.type !== 'command') return;
+      if (msg.action === 'country') {
+        if (countryOperation) return;
+        const operation = { cancelled: false };
+        countryOperation = operation;
+        let accepted = false;
+        try {
+          accepted = await changeCountry(msg.country, () => v2Port === port && !operation.cancelled && !inChat());
+        } catch { /* Azar may replace the modal during navigation. */ }
+        finally { countryOperation = null; }
+        if (v2Port === port) port.postMessage({ type: 'action', action: 'country', accepted });
+        return;
+      }
       if (v2Port !== port || !Object.hasOwn(actions, msg.action)) return;
+      if (countryOperation) countryOperation.cancelled = true;
       const action = msg.action;
       const accepted = triggerAction(action);
       port.postMessage({ type: 'action', action, accepted });
