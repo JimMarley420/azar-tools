@@ -791,3 +791,24 @@ test('CLI production relay rejects ephemeral and malformed ports', () => {
     assert.match(result.stderr, /Invalid relay port/);
   }
 });
+
+test('country selection requires its own grant, validates choices and respects pause and revocation', async t => {
+  const connect = await fixture(t);
+  const a = await pair(connect);
+  const memberId = a.joined.memberId;
+  const send = country => a.guest.request('command', { action: 'country', country, extra: 'ignored' });
+  assert.equal((await send('FR')).code, 'forbidden');
+  await a.host.request('permissions', { memberId, capabilities: ['next'] });
+  assert.equal((await send('FR')).code, 'forbidden');
+  assert.equal((await a.host.request('permissions', { memberId, capabilities: ['country'] })).type, 'result');
+  for (const code of ['', 'ZZ', 'fr', {}, null]) assert.equal((await send(code)).code, 'invalid_country');
+  for (const country of ['FR', 'DEFAULT', 'GLOBAL', 'LOCAL']) {
+    assert.equal((await send(country)).type, 'result');
+    assert.deepEqual(await a.host.next(m => m.type === 'command'), { type: 'command', action: 'country', memberId, country });
+  }
+  await a.host.request('pause', { paused: true });
+  assert.equal((await send('FR')).code, 'paused');
+  await a.host.request('pause', { paused: false });
+  await a.host.request('permissions', { memberId, capabilities: [] });
+  assert.equal((await send('FR')).code, 'forbidden');
+});

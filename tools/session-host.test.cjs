@@ -58,10 +58,10 @@ function load(name, context) {
 async function host(t, speechWindow = {}, spotifyContext = {}, localRelay = false) {
   const guest = { id: 'guest-123', role: 'guest', connected: true, capabilities: [] };
   const session = { id: 'room', paused: false, spotifyReady: false, members: [guest] };
-  const requests = [], commands = [], audio = [], clipboard = [];
+  const requests = [], commands = [], audio = [], clipboard = [], countryMessages = [];
   const port = {
     onDisconnect: event(), onMessage: event(),
-    postMessage: msg => msg.type === 'command' ? commands.push(msg.action) : audio.push(msg),
+    postMessage: msg => msg.action === 'country' || msg.type === 'country_cancel' ? countryMessages.push(JSON.parse(JSON.stringify(msg))) : msg.type === 'command' ? commands.push(msg.action) : audio.push(msg),
     disconnect() { this.onDisconnect.emit(); },
   };
   let client;
@@ -82,6 +82,7 @@ async function host(t, speechWindow = {}, spotifyContext = {}, localRelay = fals
     async leave() { this.publish('idle'); }
     stop() { this.publish('idle'); }
     command(action = 'next', text) { this.options.onCommand({ action, memberId: guest.id, text }); }
+    country(country) { this.options.onCommand({ action: 'country', memberId: guest.id, country }); }
     spotifyRequest(operation, requestId = '00000000-0000-4000-8000-000000000001', query) {
       this.options.onCommand({ action: 'spotify_request', memberId: guest.id, operation, requestId, query });
     }
@@ -110,7 +111,7 @@ async function host(t, speechWindow = {}, spotifyContext = {}, localRelay = fals
   // The first guest's first checkbox represents the next action.
   const row = $('members').children[0];
   const checkbox = row.children[2].children[0].children[0];
-  return { $, client, guest, session, requests, commands, row, checkbox, audio, port, clipboard };
+  return { $, client, guest, session, requests, commands, row, checkbox, audio, port, clipboard, countryMessages };
 }
 
 test('launcher rejects unrelated sites and opens the selected Azar tab', async () => {
@@ -776,4 +777,29 @@ test('default remote relay does not expose the local OBS controls', async t => {
   assert.equal($('overlay-active').hidden, true);
   await $('overlay-enable').onclick();
   assert.deepEqual(requests, []);
+});
+
+test('country requests carry the selected code only after acknowledgement and cancel on revocation', async t => {
+  const { client, guest, requests, row, countryMessages } = await host(t);
+  const checkbox = row.children[2].children[5].children[0];
+  client.country('FR');
+  assert.deepEqual(countryMessages, []);
+  checkbox.checked = true;
+  checkbox.onchange();
+  assert.equal(requests[0].payload.capabilities.join(','), 'country');
+  guest.capabilities = ['country'];
+  client.publish();
+  client.country('FR');
+  assert.deepEqual(countryMessages, []);
+  requests.shift().resolve({});
+  await tick();
+  client.country('FR');
+  assert.deepEqual(countryMessages, [{ type: 'command', action: 'country', country: 'FR' }]);
+  checkbox.checked = false;
+  checkbox.onchange();
+  assert.deepEqual(countryMessages[1], { type: 'country_cancel' });
+  guest.capabilities = [];
+  client.publish();
+  requests.shift().resolve({});
+  await tick();
 });
