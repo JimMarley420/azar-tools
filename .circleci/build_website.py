@@ -83,21 +83,21 @@ def download_package(kind, entry):
 def download_row(kind, package, fr):
     number, url, size, _ = package
     if kind == "windows":
-        title = "Télécharger pour Windows" if fr else "Download for Windows"
-        role = "Invité" if fr else "Guest"
+        title = "Application Windows" if fr else "Windows app"
         platform = "Windows 10/11 x64"
         amount = f"{size / 1_000_000:.1f}"
         unit = "Mo" if fr else "MB"
     else:
-        title = "Télécharger l’extension" if fr else "Download browser extension"
-        role = "Hôte" if fr else "Host"
+        title = "Extension navigateur" if fr else "Browser extension"
         platform = "Chrome / Edge · ZIP"
         amount = f"{size / 1000:.0f}"
         unit = "Ko" if fr else "KB"
     if fr:
         amount = amount.replace(".", ",")
-    return (link(url, title, "package-link")
-            + f"<small>{role} · {platform} · v{number} · {amount} {unit}</small>")
+    action = "Télécharger" if fr else "Download"
+    return (f'<a class="package-link" href="{escape(url, quote=True)}">'
+            f'<span class="sr-only">{action} · </span>{title}</a>'
+            f'<small>{platform}<br>v{number} · {amount} {unit}</small>')
 
 
 def history(result, fr):
@@ -117,7 +117,12 @@ def history(result, fr):
                             link(release_url(release), "Version sur GitHub" if fr else "Release on GitHub") + '</details>')
         checksum = download_package(kind, entries[0])[3]
         checksum_label = ("SHA-256 de la version actuelle" if fr else "Current release SHA-256")
-        columns.append(f'<div class="history-column"><h3>{title}</h3>' + "".join(articles)
+        recent = "".join(articles[:3])
+        if len(articles) > 3:
+            label = "Versions précédentes" if fr else "Earlier releases"
+            recent += (f'<details class="archive"><summary>{label}</summary>'
+                       + "".join(articles[3:]) + '</details>')
+        columns.append(f'<div class="history-column"><h3>{title}</h3>' + recent
                        + link(checksum, checksum_label, "checksum") + '</div>')
     return '<div class="history-grid">' + "".join(columns) + '</div>'
 

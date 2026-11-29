@@ -64,6 +64,20 @@ class WebsiteTests(unittest.TestCase):
             self.assertTrue((output / ".nojekyll").is_file())
             self.assertIn("/azar-tools/fr/", (output / "sitemap.xml").read_text())
 
+    def test_release_history_retains_archived_versions_in_both_languages(self):
+        entries = [release(f"v2.{minor}.0") for minor in range(5)]
+        entries += [release("extension-v1.0.0"), release("v2.9.0", draft=True)]
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "site"
+            render(SOURCE, output, entries)
+            for relative in ("index.html", "fr/index.html"):
+                page = Page(output / relative)
+                releases = [href for tag, href in page.references
+                            if tag == "a" and href.startswith(REPO + "/releases/tag/")]
+                expected = [f"v2.{minor}.0" for minor in reversed(range(5))]
+                expected.append("extension-v1.0.0")
+                self.assertEqual(releases, [REPO + "/releases/tag/" + tag for tag in expected])
+
     def test_invalid_latest_asset_fails_without_falling_back(self):
         entries = [release("v2.3.0"), release("v2.2.0"), release("extension-v1.16.0")]
         for mutation in ("url", "missing", "duplicate", "digest"):

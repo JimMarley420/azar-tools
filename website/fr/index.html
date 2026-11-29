@@ -22,113 +22,127 @@
   <a class="skip" href="#main">Aller au contenu</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="brand" href="index.html"><img src="../assets/logo.png" alt="" width="34" height="34">Azar Remote</a>
-      <nav aria-label="Navigation principale">
-        <a class="versions-nav" href="#changelog">Versions</a>
+      <a class="brand" href="index.html"><img src="../assets/logo.png" alt="" width="36" height="36">Azar Remote</a>
+      <nav class="navigation" aria-label="Navigation principale">
+        <a href="#guide">Fonctionnement</a>
+        <a href="#changelog">Versions</a>
         <a href="https://github.com/JimMarley420/azar-tools/wiki/Accueil">Wiki</a>
-        <a class="source-nav" href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+      </nav>
+      <div class="preferences">
         <a class="language" href="../index.html" hreflang="en" lang="en" aria-label="English">EN</a>
         <button class="theme-toggle" type="button" hidden data-light="Activer le thème clair" data-dark="Activer le thème sombre"></button>
-      </nav>
+      </div>
     </div>
   </header>
   <main id="main">
-    <section class="wrap hero" aria-labelledby="product">
+    <section class="hero wrap" aria-labelledby="product">
       <div class="hero-copy">
-        <h1 id="product">Azar <em>Remote</em></h1>
-        <p class="intro">Sur <a href="https://azarlive.com/">Azar</a>, un ami peut passer à la conversation suivante depuis son PC. Vous choisissez les commandes à lui confier depuis votre navigateur.</p>
-      </div>
-      <div class="packages" id="downloads">
-        <div class="package windows">
-          <span class="platform-icon" aria-hidden="true"></span>
-          <div>
+        <h1 id="product">Partagez les<br><span>commandes Azar.</span></h1>
+        <p class="lead">Sur <a href="https://azarlive.com/">Azar</a>, un ami peut passer à la conversation suivante depuis son PC. Vous choisissez les commandes à partager.</p>
+        <div class="downloads" id="downloads">
+          <div class="package windows">
+            <h2>Téléchargement invité</h2>
             <!-- WINDOWS_RELEASE -->
-            <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases/latest">Versions Windows</a>
-            <small>Rejoindre une session · Windows 10/11 x64</small>
+            <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases">Application Windows</a>
+            <small>Windows 10/11 x64</small>
             <!-- /WINDOWS_RELEASE -->
           </div>
-          <span class="download-icon" aria-hidden="true"></span>
-        </div>
-        <div class="package extension">
-          <span class="platform-icon" aria-hidden="true"></span>
-          <div>
+          <div class="package extension">
+            <h2>Téléchargement hôte</h2>
             <!-- EXTENSION_RELEASE -->
-            <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases">Versions de l’extension</a>
-            <small>Héberger une session · Chrome / Edge</small>
+            <a class="package-link" href="https://github.com/JimMarley420/azar-tools/releases">Extension navigateur</a>
+            <small>Chrome / Edge · ZIP</small>
             <!-- /EXTENSION_RELEASE -->
           </div>
-          <span class="download-icon" aria-hidden="true"></span>
         </div>
+        <a class="text-link install" href="https://github.com/JimMarley420/azar-tools/wiki/Installation-FR">Guide d’installation</a>
+      </div>
+      <fieldset class="showcase" id="screenshots">
+        <legend class="sr-only">Choisir une capture de session</legend>
+        <input class="sr-only" type="radio" name="screen" id="screen-guest" checked>
+        <input class="sr-only" type="radio" name="screen" id="screen-host">
+        <div class="showcase-head">
+          <span>Aperçu de session</span>
+          <div class="screen-switch">
+            <label for="screen-guest">Invité</label><label for="screen-host">Hôte</label>
+          </div>
+        </div>
+        <figure class="preview guest">
+          <a class="mat" href="../assets/screenshots/guest-session.png">
+            <img src="../assets/screenshots/guest-session.png" width="877" height="613" alt="Application Windows avec les commandes pour passer, démarrer et arrêter une conversation">
+          </a>
+          <figcaption>Commandes de session<span>Windows</span></figcaption>
+        </figure>
+        <figure class="preview host">
+          <a class="mat" href="../assets/screenshots/host-session.png">
+            <img src="../assets/screenshots/host-session.png" width="1101" height="861" alt="Session du navigateur et permissions de chaque invité">
+          </a>
+          <figcaption>Permissions des invités<span>Chrome / Edge</span></figcaption>
+        </figure>
+      </fieldset>
+    </section>
+
+    <section class="guide" id="guide" aria-labelledby="guide-title">
+      <div class="wrap guide-layout">
+        <div class="guide-intro">
+          <h2 id="guide-title">Démarrer une session</h2>
+          <a class="text-link" href="https://github.com/JimMarley420/azar-tools/wiki/Sessions-FR">Guide des sessions</a>
+        </div>
+        <article>
+          <span class="role">Hôte · Navigateur</span>
+          <h3>Envoyez une invitation</h3>
+          <p>Ouvrez l’extension dans votre onglet Azar. Envoyez une invitation à usage unique, puis choisissez les commandes de chaque invité. Vous pouvez suspendre ou retirer son accès à tout moment.</p>
+          <a href="../assets/screenshots/host-popup.png">Voir l’extension</a>
+        </article>
+        <article>
+          <span class="role">Invité · Windows</span>
+          <h3>Rejoignez la session</h3>
+          <p>Collez l’invitation dans l’application Windows. Les commandes disponibles dépendent des autorisations de l’hôte. Le mode compact les garde à portée de main.</p>
+          <a href="../assets/screenshots/guest-join.png">Voir l’écran de connexion</a>
+        </article>
       </div>
     </section>
 
-    <section class="manual" id="guide" aria-labelledby="guide-title">
-      <div class="wrap manual-layout">
-        <div class="manual-intro">
-          <h2 id="guide-title">Première session</h2>
-          <a class="guide-link" href="https://github.com/JimMarley420/azar-tools/wiki/Installation-FR">Guide d’installation</a>
-        </div>
-        <ol class="steps">
-          <li><div><h3>Inviter un ami</h3>
-            <p>Décompressez l’extension et chargez-la dans Chrome ou Edge en mode développeur. Ouvrez Azar, créez une session et envoyez à votre ami une invitation à usage unique.</p></div></li>
-          <li><div><h3>Rejoindre depuis Windows</h3>
-            <p>Installez l’application Windows et collez l’invitation. L’hôte peut alors vous autoriser à démarrer, arrêter ou passer une conversation, et modifier vos permissions à tout moment.</p></div></li>
-        </ol>
+    <section id="features" class="wrap session-details" aria-label="Fonctionnalités et confidentialité">
+      <div>
+        <h2>Pendant la session</h2>
+        <ul class="feature-list">
+          <li>Échangez des messages privés avec lecture vocale locale en option.</li>
+          <li>Proposez un morceau Spotify à l’hôte, qui peut accepter la demande.</li>
+          <li>Choisissez la sortie audio de l’onglet et affichez l’état de la session dans OBS.</li>
+        </ul>
       </div>
-      <div class="wrap reading" id="features">
-        <h3>Dans le wiki</h3>
-        <a href="https://github.com/JimMarley420/azar-tools/wiki/Sessions-FR">Permissions des invités et commandes</a>
-        <a href="https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR">Mettre à jour l’application et l’extension</a>
-      </div>
+      <aside>
+        <h2>Confidentialité</h2>
+        <p>À leur arrivée, les invités n’ont aucune commande activée. Azar Remote ne lit pas les discussions Azar, ne collecte ni l’adresse IP ni la localisation de vos interlocuteurs et ne relaie ni la caméra ni le micro.</p>
+        <a class="text-link" href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Politique de sécurité</a>
+      </aside>
     </section>
 
-    <section class="wrap screenshots" id="screenshots" aria-labelledby="screens-title">
-      <h2 id="screens-title">Une session en images</h2>
-      <div class="screen-grid">
-          <figure>
-            <a href="../assets/screenshots/host-session.png"><img src="../assets/screenshots/host-session.png" width="1101" height="861" loading="lazy" alt="L’hôte peut autoriser chaque invité à passer, démarrer ou arrêter une conversation."></a>
-            <figcaption>Navigateur · Permissions des invités</figcaption>
-          </figure>
-          <figure>
-            <a href="../assets/screenshots/guest-session.png"><img src="../assets/screenshots/guest-session.png" width="877" height="613" loading="lazy" alt="La fenêtre de l’invité connecté affiche les trois commandes autorisées."></a>
-            <figcaption>Windows · Commandes de la session</figcaption>
-          </figure>
-      </div>
-      <details>
-        <summary>Voir les écrans d’invitation</summary>
-        <div class="screen-grid">
-          <figure>
-            <a href="../assets/screenshots/host-popup.png"><img src="../assets/screenshots/host-popup.png" width="351" height="385" loading="lazy" alt="L’extension a détecté l’onglet Azar et propose d’ouvrir la session."></a>
-            <figcaption>Navigateur · Ouvrir la session</figcaption>
-          </figure>
-          <figure>
-            <a href="../assets/screenshots/guest-join.png"><img src="../assets/screenshots/guest-join.png" width="868" height="610" loading="lazy" alt="Champ de saisie de l’invitation dans l’application Windows."></a>
-            <figcaption>Windows · Saisir une invitation</figcaption>
-          </figure>
+    <section class="releases" id="changelog" aria-labelledby="history-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <h2 id="history-title">Historique des versions</h2>
+          <a class="text-link" href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub</a>
         </div>
-      </details>
-    </section>
-
-    <section class="wrap releases" id="changelog" aria-labelledby="history-title">
-      <div class="section-head">
-        <h2 id="history-title">Historique des versions</h2>
-        <a class="guide-link" href="https://github.com/JimMarley420/azar-tools/releases">Toutes les versions sur GitHub</a>
+        <!-- RELEASE_HISTORY -->
+        <p>Les notes de version sont disponibles sur GitHub.</p>
+        <!-- /RELEASE_HISTORY -->
       </div>
-      <!-- RELEASE_HISTORY -->
-      <p>Les notes de version sont disponibles sur GitHub.</p>
-      <!-- /RELEASE_HISTORY -->
     </section>
   </main>
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <div><span class="brand"><img src="../assets/logo.png" alt="" width="30" height="30">Azar Remote</span>
-        <p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p></div>
-      <nav aria-label="Informations sur le projet">
-        <a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribuer</a>
-        <a href="https://github.com/JimMarley420/azar-tools/blob/main/SECURITY.md">Sécurité</a>
-        <a href="https://github.com/JimMarley420/azar-tools/blob/main/LICENSE.txt">AGPL-3.0</a>
-      </nav>
+  <footer class="wrap footer">
+    <div>
+      <a class="brand" href="#main"><img src="../assets/logo.png" alt="" width="32" height="32">Azar Remote</a>
+      <p>Projet indépendant, sans affiliation avec Azar, Spotify ou OBS.</p>
     </div>
+    <nav aria-label="Liens du projet">
+      <a href="https://github.com/JimMarley420/azar-tools">GitHub</a>
+      <a href="https://github.com/JimMarley420/azar-tools/wiki/Accueil">Wiki</a>
+      <a href="https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR">Mises à jour</a>
+      <a href="https://github.com/JimMarley420/azar-tools/blob/main/CONTRIBUTING.md">Contribuer</a>
+      <a href="https://github.com/JimMarley420/azar-tools/blob/main/LICENSE.txt">AGPL-3.0</a>
+    </nav>
   </footer>
 </body>
 </html>
