@@ -6,7 +6,8 @@ const overlayScript = readFileSync(path.join(__dirname, 'overlay.js'));
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
-const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request']);
+const CAPABILITIES = new Set(['next', 'start', 'stop', 'message', 'spotify_request', 'country']);
+const COUNTRIES = new Set('DEFAULT GLOBAL LOCAL BR TR DE TH IT PH ES FR AL DZ CO MA IN SA MX RO AR XK KR TN ID DO MK CL PE EC VN CR'.split(' '));
 const CREATE_BURST = 8;
 const CREATE_REFILL_MS = 2000;
 const SPOTIFY_ACTIONS = new Set(['play', 'pause', 'next', 'previous', 'track']);
@@ -461,6 +462,10 @@ function createServer({
           !message.text.trim() || /[\x00-\x1f\x7f-\x9f]/.test(message.text)) return fail('invalid_text');
       if (member.lastMessageAt !== null && now() - member.lastMessageAt < 2000) return fail('message_rate');
       event.text = message.text.trim();
+    }
+    if (message.action === 'country') {
+      if (!COUNTRIES.has(message.country)) return fail('invalid_country');
+      event.country = message.country;
     }
     if (!send(room.host, event)) return fail('host_unavailable');
     if (message.action === 'message') member.lastMessageAt = now();

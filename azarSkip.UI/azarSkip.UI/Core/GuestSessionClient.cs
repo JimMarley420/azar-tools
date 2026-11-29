@@ -162,6 +162,13 @@ public sealed class GuestSessionClient
 
     public Task CommandAsync(string action) => SendCommandAsync(action, new { action });
 
+    public Task ChangeCountryAsync(string country)
+    {
+        if (country is not ("DEFAULT" or "GLOBAL" or "LOCAL" or "BR" or "TR" or "DE" or "TH" or "IT" or "PH" or "ES" or "FR" or "AL" or "DZ" or "CO" or "MA" or "IN" or "SA" or "MX" or "RO" or "AR" or "XK" or "KR" or "TN" or "ID" or "DO" or "MK" or "CL" or "PE" or "EC" or "VN" or "CR"))
+            throw new SessionProtocolException("invalid_country");
+        return SendCommandAsync("country", new { action = "country", country });
+    }
+
     public Task SendMessageAsync(string text)
     {
         if (text.Length > 240 || string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl))

@@ -16,7 +16,7 @@ public sealed record SessionPresentation(
 
         var connected = session.Members.Any(m => m.Role == "host" && m.Connected);
         var guest = session.Members.FirstOrDefault(m => m.Id == state.MemberId && m.Role == "guest");
-        var count = new[] { "next", "start", "stop", "message", "spotify_request" }.Count(action =>
+        var count = new[] { "next", "start", "stop", "message", "spotify_request", "country" }.Count(action =>
             guest?.Capabilities.Contains(action) == true && (action != "spotify_request" || session.SpotifyReady));
         var status = state.Status != "active" ? L("reconnecting") : !connected ? L("hostOffline") :
             session.Paused ? L("paused") : L("active");

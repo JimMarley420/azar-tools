@@ -487,7 +487,12 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         Render(client.State);
         try
         {
-            await client.CommandAsync(action);
+            if (action == "country")
+            {
+                if (CountryBox.SelectedItem is not ComboBoxItem { Tag: string country }) return;
+                await client.ChangeCountryAsync(country);
+            }
+            else await client.CommandAsync(action);
             FeedbackText.Text = L("relayed");
         }
         catch (SessionProtocolException ex) { FeedbackText.Text = ErrorText(ex.Message); }
@@ -588,6 +593,8 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         NextButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("next");
         StartButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("start");
         StopButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("stop");
+        CountryPanel.Visibility = !idle && state.HasCapability("country") ? Visibility.Visible : Visibility.Collapsed;
+        CountryBox.IsEnabled = CountryButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("country");
         var showMessage = state.HasCapability("message") && !idle;
         MessagePanel.Visibility = showMessage ? Visibility.Visible : Visibility.Collapsed;
         MessageBox.IsEnabled = SendMessageButton.IsEnabled = !_busy && !_leaving && !_closing && state.CanCommand("message");
@@ -624,6 +631,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         "spotify_request_rate" => L("spotifyRequestRate"),
         "spotify_pending" => L("spotifyPending"),
         "invalid_text" => L("invalidText"),
+        "invalid_country" => L("invalidCountry"),
         "message_rate" => L("messageRate"),
         "invalid_endpoint" => L("invalidEndpoint"),
         "invalid_invite" => L("invalidInvite"),

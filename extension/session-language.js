@@ -1,6 +1,7 @@
 // v2 interface strings. Protocol identifiers are not translated.
 const SessionLanguage = (() => {
   const strings = {
+    country: ['Changer de pays', 'Change country'],
   "updateAvailable": ["Mise à jour disponible","Update available"],
   "updateDownload": ["Télécharger le ZIP","Download ZIP"],
   "updateLater": ["Plus tard","Later"],
