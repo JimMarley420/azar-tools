@@ -60,7 +60,8 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
         ApplyContrast();
         ApplyLanguage();
-        ThemeBox.SelectedIndex = _preferences.Theme == "light" ? 1 : 0;
+        var selectedTheme = _preferences.Theme == "light" ? LightTheme : DarkTheme;
+        selectedTheme.IsChecked = true;
         _themeReady = true;
         PinCheck.IsChecked = _preferences.AlwaysOnTop;
         Topmost = _preferences.AlwaysOnTop;
@@ -112,9 +113,9 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         Render(_client?.State ?? new("idle"));
     }
 
-    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    private void Theme_Changed(object sender, RoutedEventArgs e)
     {
-        if (!_themeReady || ThemeBox.SelectedItem is not ComboBoxItem { Tag: string theme } ||
+        if (!_themeReady || sender is not RadioButton { Tag: string theme } ||
             theme == _preferences.Theme) return;
         _preferences = _preferences with { Theme = theme };
         ApplyContrast();

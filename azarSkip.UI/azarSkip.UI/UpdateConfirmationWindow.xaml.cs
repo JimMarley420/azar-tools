@@ -22,6 +22,8 @@ public partial class UpdateConfirmationWindow : Window
         foreach (var key in new[] { "Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled" })
             Resources[key] = owner.FindResource(key);
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
+        NotesText.Text = string.IsNullOrWhiteSpace(available.ReleaseNotes) ? L("notesMissing") : available.ReleaseNotes;
+        PackageText.Text = string.Format(Language.GetSpecificCulture(), L("updatePackage"), available.Size / 1_000_000d);
         InstalledText.Text = installed;
         AvailableText.Text = available.Version.ToString();
         var channel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");

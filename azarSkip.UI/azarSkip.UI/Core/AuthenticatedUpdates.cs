@@ -47,11 +47,12 @@ public sealed class AuthenticatedUpdates : IDisposable
 
     public sealed class VerifiedUpdate
     {
-        internal VerifiedUpdate(AuthenticatedUpdates owner, string channel, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum)
-        { Owner = owner; Channel = channel; Version = version; Size = size; Sha256 = sha256; Expires = expires; Policy = policy; MinimumSupportedVersion = minimum; }
+        internal VerifiedUpdate(AuthenticatedUpdates owner, string channel, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum, string notes)
+        { Owner = owner; Channel = channel; Version = version; Size = size; Sha256 = sha256; Expires = expires; Policy = policy; MinimumSupportedVersion = minimum; ReleaseNotes = notes; }
         internal AuthenticatedUpdates Owner { get; }
         public string Channel { get; }
         public UpdateVersion Version { get; }
+        public string ReleaseNotes { get; }
         public long Size { get; }
         public string Sha256 { get; }
         public DateTimeOffset Expires { get; }
@@ -93,7 +94,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid update metadata fields.");
     }
 
-    private VerifiedUpdate Verify(byte[] envelope, string channel)
+    private VerifiedUpdate Verify(byte[] envelope, string channel, string notes)
     {
         using var outer = JsonDocument.Parse(envelope);
         RequireFields(outer.RootElement, "payload", "signature");
@@ -123,7 +124,7 @@ public sealed class AuthenticatedUpdates : IDisposable
             throw new InvalidDataException("Invalid or expired update metadata.");
         var policy = root.GetProperty("policy").GetString() ?? "";
         var minimum = root.GetProperty("minimum_supported_version").GetString() ?? "";
-        var result = new VerifiedUpdate(this, channel, version, size, sha, expires, policy, minimum);
+        var result = new VerifiedUpdate(this, channel, version, size, sha, expires, policy, minimum, notes);
         result.Snapshot.Validate();
         return result;
     }
@@ -148,10 +149,11 @@ public sealed class AuthenticatedUpdates : IDisposable
         return buffer.ToArray();
     }
 
-    private async Task<(UpdateVersion Version, string Channel)?> FindReleaseAsync(CancellationToken token)
+    private async Task<(UpdateVersion Version, string Channel, string Notes)?> FindReleaseAsync(CancellationToken token)
     {
         UpdateVersion? newest = null;
         bool newestPreview = false;
+        string notes = "";
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int page = 1; page <= 20; page++)
         {
@@ -176,10 +178,15 @@ public sealed class AuthenticatedUpdates : IDisposable
                 {
                     newest = version;
                     newestPreview = preview;
+                    notes = entry.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String
+                        ? string.Join("\n", (body.GetString() ?? "").Split('\n')
+                            .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
+                            .Take(30).Select(line => "•  " + line[2..].TrimEnd()))
+                        : "";
                 }
             }
             if (entries.GetArrayLength() < 30)
-                return newest is null ? null : (newest, newestPreview ? "preview" : "stable");
+                return newest is null ? null : (newest, newestPreview ? "preview" : "stable", notes);
         }
         throw new InvalidDataException("Release list limit exceeded.");
     }
@@ -205,7 +212,7 @@ public sealed class AuthenticatedUpdates : IDisposable
         var release = await FindReleaseAsync(deadline.Token);
         if (release is not { } selected) return null;
         using var response = await GetAssetAsync(AssetUri(selected.Version, selected.Channel + ".json"), deadline.Token);
-        var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token), selected.Channel);
+        var update = Verify(await ReadBoundedAsync(response, MaxMetadataBytes, deadline.Token), selected.Channel, selected.Notes);
         if (update.Version != selected.Version) throw new InvalidDataException("Signed version does not match release tag.");
         _policyStore?.Observe(selected.Channel, update.Snapshot);
         return update.Version.CompareTo(_current) > 0 ? update : null;
