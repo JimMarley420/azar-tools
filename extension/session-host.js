@@ -668,7 +668,7 @@
         !localGrants.get(countryMember)?.includes('country') ||
         !view.session?.members.some(m => m.id === countryMember && m.connected && m.capabilities.includes('country')))) {
       countryCancelled = true;
-      try { port?.postMessage({ type: 'country_cancel' }); } catch { closePort(); }
+      try { port?.postMessage({ type: 'country_cancel' }); } catch { client?.stop('target_unavailable'); }
     }
     renderSpotify();
     renderAudio();

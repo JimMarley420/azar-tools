@@ -34,13 +34,48 @@
     return true;
   }
 
-  const countries = new Map([["DEFAULT",["Équilibré","Balanced"]],["GLOBAL",["Mondial","Global"]],["LOCAL",["Suisse et autres pays","Switzerland and other countries"]],["BR",["Brésil","Brazil"]],["TR",["Turquie","Turkey"]],["DE",["Allemagne","Germany"]],["TH",["Thaïlande","Thailand"]],["IT",["Italie","Italy"]],["PH",["Philippines","Philippines"]],["ES",["Espagne","Spain"]],["FR",["France","France"]],["AL",["Albanie","Albania"]],["DZ",["Algérie","Algeria"]],["CO",["Colombie","Colombia"]],["MA",["Maroc","Morocco"]],["IN",["Inde","India"]],["SA",["Arabie saoudite","Saudi Arabia"]],["MX",["Mexique","Mexico"]],["RO",["Roumanie","Romania"]],["AR",["Argentine","Argentina"]],["XK",["Kosovo","Kosovo"]],["KR",["Corée du Sud","South Korea"]],["TN",["Tunisie","Tunisia"]],["ID",["Indonésie","Indonesia"]],["DO",["République dominicaine","Dominican Republic"]],["MK",["Macédoine","North Macedonia"]],["CL",["Chili","Chile"]],["PE",["Pérou","Peru"]],["EC",["Équateur","Ecuador"]],["VN",["Vietnam","Vietnam"]],["CR",["Costa Rica","Costa Rica"]]]);
+  const countries = new Map([
+    ['DEFAULT', ["Équilibré", "Balanced"]],
+    ['GLOBAL', ["Mondial", "Global"]],
+    ['LOCAL', ["Suisse et autres pays", "Switzerland and other countries"]],
+    ['BR', ["Brésil", "Brazil"]],
+    ['TR', ["Turquie", "Turkey"]],
+    ['DE', ["Allemagne", "Germany"]],
+    ['TH', ["Thaïlande", "Thailand"]],
+    ['IT', ["Italie", "Italy"]],
+    ['PH', ["Philippines", "Philippines"]],
+    ['ES', ["Espagne", "Spain"]],
+    ['FR', ["France", "France"]],
+    ['AL', ["Albanie", "Albania"]],
+    ['DZ', ["Algérie", "Algeria"]],
+    ['CO', ["Colombie", "Colombia"]],
+    ['MA', ["Maroc", "Morocco"]],
+    ['IN', ["Inde", "India"]],
+    ['SA', ["Arabie saoudite", "Saudi Arabia"]],
+    ['MX', ["Mexique", "Mexico"]],
+    ['RO', ["Roumanie", "Romania"]],
+    ['AR', ["Argentine", "Argentina"]],
+    ['XK', ["Kosovo", "Kosovo"]],
+    ['KR', ["Corée du Sud", "South Korea"]],
+    ['TN', ["Tunisie", "Tunisia"]],
+    ['ID', ["Indonésie", "Indonesia"]],
+    ['DO', ["République dominicaine", "Dominican Republic"]],
+    ['MK', ["Macédoine", "North Macedonia"]],
+    ['CL', ["Chili", "Chile"]],
+    ['PE', ["Pérou", "Peru"]],
+    ['EC', ["Équateur", "Ecuador"]],
+    ['VN', ["Vietnam", "Vietnam"]],
+    ['CR', ["Costa Rica", "Costa Rica"]],
+  ]);
   const inChat = () => !!(actions.next() || actions.stop());
   const locationModal = () => document.querySelector('[data-sentry-component="LocationPreferenceModal"]');
   function findCountry(modal, code) {
     const options = Array.from(modal.querySelectorAll('label[data-sentry-component="LocationOptionItem"]'));
-    return options.find(option => option.querySelector('input[type="radio"]')?.value?.toUpperCase() === code) ||
+    const exact = options.find(option => option.querySelector('input[type="radio"]')?.value?.toUpperCase() === code) ||
       options.find(option => countries.get(code).some(name => text(option) === name));
+    if (exact || !['DEFAULT', 'GLOBAL', 'LOCAL'].includes(code)) return exact;
+    const matches = options.filter(option => countries.get(code).some(name => text(option).includes(name)));
+    return matches.length === 1 ? matches[0] : null;
   }
   // Azar renders its native modal asynchronously. Only click once, then wait for the expected DOM.
   async function waitForCountryElement(find, allowed) {

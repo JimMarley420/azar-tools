@@ -165,6 +165,10 @@ try
         await WaitState(guest, s => s.CanCommand("country"));
         await ExpectCode(() => guest.ChangeCountryAsync("ZZ"), "invalid_country");
         await guest.ChangeCountryAsync("FR");
+        var countryCommand = await host.Next(m => m.GetProperty("type").GetString() == "command");
+        Check(countryCommand.GetProperty("action").GetString() == "country" &&
+            countryCommand.GetProperty("country").GetString() == "FR" &&
+            countryCommand.GetProperty("memberId").GetString() == memberId, "Country selection was not relayed");
         await host.Request("permissions", new { memberId, capabilities = new[] { "next" } });
         await WaitState(guest, s => s.CanCommand("next") && !s.CanCommand("country"));
 

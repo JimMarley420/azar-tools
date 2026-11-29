@@ -155,4 +155,11 @@ test('country selection uses the native modal, refuses active chat and unknown c
   assert.equal(clicks, 1);
   assert.equal(saved, 1);
   assert.equal(radio.checked, true);
+  radio.checked = false;
+  const pending = command('FR');
+  await port.onMessage.emit({ type: 'country_cancel' });
+  await pending;
+  assert.equal(inbox.shift().accepted, false);
+  assert.equal(saved, 1);
+  assert.equal(radio.checked, false);
 });
