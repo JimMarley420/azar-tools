@@ -57,7 +57,7 @@ internal static class UpdateVerificationTests
         bool draft = false;
         string? redirect = null;
         const string downloads = "https://github.com/JimMarley420/azar-tools/releases/download/";
-        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = "extension-v99.0.0", prerelease = false, draft = false }, new { tag_name = tag, prerelease, draft } })) };
+        HttpResponseMessage Listing() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(new[] { new { tag_name = "extension-v99.0.0", prerelease = false, draft = false }, new { tag_name = tag, prerelease, draft, body = "## Changes\n\n- Improve session layout (#73)" } })) };
         HttpStatusCode status = HttpStatusCode.OK;
         string? requested = null;
         using var updates = new AuthenticatedUpdates(publicKey, "2.0.1",
@@ -120,6 +120,7 @@ internal static class UpdateVerificationTests
             prerelease = true;
         }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
+        Check(update.ReleaseNotes == "•  Improve session layout (#73)", "Release notes did not match the offered version");
         Check(requested == downloads + "v2.0.2/preview.json" && update.FileName == "AzarRemote-2.0.2-Setup.exe", "Wrong endpoint or filename");
         var root = Path.Combine(Path.GetTempPath(), "azar-update-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

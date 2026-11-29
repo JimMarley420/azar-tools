@@ -22,6 +22,8 @@ public partial class UpdateConfirmationWindow : Window
         foreach (var key in new[] { "Canvas", "RailBrush", "Surface", "Line", "Ink", "Muted", "Accent", "AccentInk", "Hover", "Online", "Warning", "Disabled" })
             Resources[key] = owner.FindResource(key);
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
+        NotesText.Text = string.IsNullOrWhiteSpace(available.ReleaseNotes) ? L("notesMissing") : available.ReleaseNotes;
+        PackageText.Text = string.Format(Language.GetSpecificCulture(), L("updatePackage"), available.Size / 1_000_000d);
         InstalledText.Text = installed;
         AvailableText.Text = available.Version.ToString();
         var channel = L(available.Channel == "preview" ? "previewRelease" : "stableRelease");
@@ -42,6 +44,15 @@ public partial class UpdateConfirmationWindow : Window
         LaterButton.Content = L(required ? "updateExit" :
             available.Channel == "stable" && available.Policy == "recommended" ? "updateRemind" : "updateLater");
         Loaded += (_, _) => LaterButton.Focus();
+    }
+
+    private void ReleaseLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool narrow = e.NewSize.Width < 520;
+        DetailColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        System.Windows.Controls.Grid.SetColumn(ReleaseDetails, narrow ? 0 : 1);
+        System.Windows.Controls.Grid.SetRow(ReleaseDetails, narrow ? 1 : 0);
+        ReleaseDetails.Margin = narrow ? new Thickness(0, 14, 0, 0) : new Thickness(16, 0, 0, 0);
     }
 
     private string L(string key) => SessionLanguage.Text(_language, key);

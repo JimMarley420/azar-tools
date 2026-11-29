@@ -151,33 +151,37 @@
       </Grid>
      </StackPanel>
     </StackPanel>
-     <StackPanel x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="680">
-      <TextBlock Text="{DynamicResource L_settings}" Style="{StaticResource PageHeading}" Margin="0,0,0,20"/>
-      <TextBlock Text="{DynamicResource L_appearance}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-      <Border Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,20">
+     <StackPanel x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="740">
+      <TextBlock Text="{DynamicResource L_settings}" Style="{StaticResource PageHeading}" FontSize="28" Margin="0,0,0,16"/>
+      <TextBlock Text="{DynamicResource L_appearance}" Style="{StaticResource SectionHeading}" Margin="0,0,0,7"/>
+      <Border Style="{StaticResource SectionSurface}" Padding="14,2">
        <StackPanel>
-        <Label Content="{DynamicResource L_language}" Target="{Binding ElementName=LanguageBox}" Foreground="{DynamicResource Ink}" Padding="0,0,0,8"/>
-        <ComboBox x:Name="LanguageBox" SelectionChanged="Language_Changed" AutomationProperties.Name="{DynamicResource L_language}" MinHeight="36" MaxWidth="240" HorizontalAlignment="Left">
-         <ComboBoxItem Tag="fr" Content="Français"/>
-         <ComboBoxItem Tag="en" Content="English"/>
-        </ComboBox>
-        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,14"/>
-        <Label Content="{DynamicResource L_theme}" Target="{Binding ElementName=ThemeBox}" Foreground="{DynamicResource Ink}" Padding="0,0,0,8"/>
-        <ComboBox x:Name="ThemeBox" SelectionChanged="Theme_Changed" AutomationProperties.Name="{DynamicResource L_theme}" MinHeight="36" MaxWidth="240" HorizontalAlignment="Left">
-         <ComboBoxItem Tag="dark" Content="{DynamicResource L_darkTheme}"/>
-         <ComboBoxItem Tag="light" Content="{DynamicResource L_lightTheme}"/>
-        </ComboBox>
+        <DockPanel Margin="0,9">
+         <ComboBox x:Name="ThemeBox" DockPanel.Dock="Right" MinWidth="116" SelectionChanged="Theme_Changed" AutomationProperties.Name="{DynamicResource L_theme}">
+          <ComboBoxItem Tag="dark" Content="{DynamicResource L_darkTheme}"/>
+          <ComboBoxItem Tag="light" Content="{DynamicResource L_lightTheme}"/>
+         </ComboBox>
+         <Label Content="{DynamicResource L_theme}" Target="{Binding ElementName=ThemeBox}" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" Padding="0"/>
+        </DockPanel>
+        <Border Height="1" Background="{DynamicResource Line}"/>
+        <DockPanel Margin="0,9">
+         <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" MinWidth="116" SelectionChanged="Language_Changed" AutomationProperties.Name="{DynamicResource L_language}">
+          <ComboBoxItem Tag="fr" Content="Français"/>
+          <ComboBoxItem Tag="en" Content="English"/>
+         </ComboBox>
+         <Label Content="{DynamicResource L_language}" Target="{Binding ElementName=LanguageBox}" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Padding="0"/>
+        </DockPanel>
+        <Border Height="1" Background="{DynamicResource Line}"/>
+        <Grid Margin="0,10">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <TextBlock Text="{DynamicResource L_alwaysOnTop}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+         <ui:ToggleSwitch Grid.Column="1" x:Name="PinCheck" AutomationProperties.Name="{DynamicResource L_alwaysOnTop}" Click="Pin_Click"/>
+        </Grid>
        </StackPanel>
       </Border>
-      <TextBlock Text="{DynamicResource L_window}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-      <Border Style="{StaticResource SectionSurface}" Padding="16" Margin="0,0,0,20">
-       <StackPanel>
-        <CheckBox x:Name="PinCheck" Content="{DynamicResource L_alwaysOnTop}" Foreground="{DynamicResource Ink}" Click="Pin_Click"/>
-        <TextBlock x:Name="PreferencesFeedback" Style="{StaticResource FeedbackText}" FontSize="12" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
-       </StackPanel>
-      </Border>
-      <TextBlock Text="{DynamicResource L_advanced}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-      <Border Style="{StaticResource SectionSurface}" Padding="14">
+      <TextBlock x:Name="PreferencesFeedback" Style="{StaticResource FeedbackText}" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock Text="{DynamicResource L_advanced}" Style="{StaticResource SectionHeading}" Margin="0,18,0,7"/>
+      <Border Style="{StaticResource SectionSurface}" Padding="8">
        <StackPanel>
         <Expander Header="{DynamicResource L_customServer}" Foreground="{DynamicResource Ink}">
          <StackPanel Margin="0,12,0,0">
@@ -189,37 +193,34 @@
        </StackPanel>
       </Border>
      </StackPanel>
-     <StackPanel x:Name="AboutPage" Visibility="Collapsed" MaxWidth="680">
-      <TextBlock Text="{DynamicResource L_about}" Style="{StaticResource PageHeading}" Margin="0,0,0,20"/>
-      <Border Style="{StaticResource SectionSurface}" Padding="20">
-       <StackPanel>
-        <DockPanel Margin="0,0,0,14">
-         <Image Source="azar-skip-logo.png" Width="48" Height="48" Margin="0,0,14,0" VerticalAlignment="Center"/>
-         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Azar Remote" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock x:Name="AboutVersion" Style="{StaticResource BodyText}" Margin="0,4,0,0"/>
-         </StackPanel>
-        </DockPanel>
-        <TextBlock Text="{DynamicResource L_aboutText}" Style="{StaticResource BodyText}"/>
-        <Button Content="{DynamicResource L_repo}" Style="{StaticResource SecondaryButton}" Click="Repository_Click" Margin="0,16,0,0" HorizontalAlignment="Left"/>
-       </StackPanel>
-      </Border>
-      <StackPanel x:Name="UpdatePanel" Margin="0,22,0,0">
+     <StackPanel x:Name="AboutPage" Visibility="Collapsed" MaxWidth="740">
+      <TextBlock Text="{DynamicResource L_about}" Style="{StaticResource PageHeading}" FontSize="28" Margin="0,0,0,18"/>
+      <StackPanel x:Name="UpdatePanel" Margin="0">
        <TextBlock Text="{DynamicResource L_updates}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
        <Border Style="{StaticResource SectionSurface}" Padding="16">
         <StackPanel>
-         <WrapPanel Margin="0,0,0,14" VerticalAlignment="Center">
-          <CheckBox x:Name="PreviewUpdatesCheck" Content="{DynamicResource L_previewUpdates}" Checked="PreviewUpdates_Checked" VerticalAlignment="Center"/>
-          <TextBlock Text="{DynamicResource L_previewNotRecommended}" Foreground="{DynamicResource Warning}" FontSize="12" Margin="8,4,0,4" VerticalAlignment="Center"/>
+         <WrapPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,16,6">
+           <TextBlock Text="Azar Remote" FontWeight="SemiBold" FontSize="17"/>
+           <TextBlock x:Name="AboutVersion" Style="{StaticResource BodyText}"/>
+          </StackPanel>
+          <Button x:Name="CheckUpdateButton" Content="{DynamicResource L_checkUpdate}" Style="{StaticResource PrimaryButton}" Click="CheckUpdate_Click" Margin="0,0,0,6"/>
          </WrapPanel>
-         <Button x:Name="CheckUpdateButton" Content="{DynamicResource L_checkUpdate}" Style="{StaticResource PrimaryButton}" Click="CheckUpdate_Click" HorizontalAlignment="Left"/>
-         <Button Content="{DynamicResource L_openReleases}" Style="{StaticResource SecondaryButton}" Click="OpenReleases_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-         <Button x:Name="CancelUpdateButton" Content="{DynamicResource L_cancel}" Style="{StaticResource QuietButton}" Click="CancelUpdate_Click" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+         <Button x:Name="CancelUpdateButton" Content="{DynamicResource L_cancel}" Style="{StaticResource QuietButton}" Click="CancelUpdate_Click" Visibility="Collapsed" HorizontalAlignment="Left"/>
          <ProgressBar x:Name="UpdateProgress" Height="6" Margin="0,12,0,0" Minimum="0" Maximum="100" Visibility="Collapsed" Foreground="{DynamicResource Accent}" AutomationProperties.Name="{DynamicResource L_updateDownloading}"/>
          <TextBlock x:Name="UpdateFeedback" Style="{StaticResource FeedbackText}" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,0"/>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,9,0,10"/>
+         <CheckBox x:Name="PreviewUpdatesCheck" Checked="PreviewUpdates_Checked" AutomationProperties.Name="{DynamicResource L_previewUpdates}">
+          <TextBlock Text="{DynamicResource L_previewUpdates}" TextWrapping="Wrap"/>
+         </CheckBox>
         </StackPanel>
        </Border>
       </StackPanel>
+      <TextBlock Text="{DynamicResource L_projectLinks}" Style="{StaticResource SectionHeading}" Margin="0,18,0,0"/>
+      <WrapPanel Margin="0,12,0,0">
+       <Button Content="{DynamicResource L_openReleases}" Style="{StaticResource QuietButton}" Click="OpenReleases_Click" Margin="0,0,8,5"/>
+       <Button Content="{DynamicResource L_repo}" Style="{StaticResource QuietButton}" Click="Repository_Click" Margin="0,0,0,5"/>
+      </WrapPanel>
      </StackPanel>
     </Grid>
    </ScrollViewer>
