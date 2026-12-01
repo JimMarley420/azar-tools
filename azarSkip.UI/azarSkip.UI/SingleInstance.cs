@@ -15,6 +15,7 @@ internal sealed class SingleInstance : IDisposable
     private readonly Mutex _mutex;
     private readonly CancellationTokenSource _shutdown = new();
     private bool _ownsMutex;
+    private Task? _listener;
 
     public SingleInstance()
     {
@@ -52,7 +53,7 @@ internal sealed class SingleInstance : IDisposable
 
     public void Listen(Dispatcher dispatcher, Action activate)
     {
-        _ = ListenAsync(dispatcher, activate, _shutdown.Token);
+        _listener = ListenAsync(dispatcher, activate, _shutdown.Token);
     }
 
     private async Task ListenAsync(Dispatcher dispatcher, Action activate, CancellationToken stopping)
@@ -106,6 +107,7 @@ internal sealed class SingleInstance : IDisposable
     public void Dispose()
     {
         _shutdown.Cancel();
+        _listener?.GetAwaiter().GetResult();
         _shutdown.Dispose();
         if (_ownsMutex) _mutex.ReleaseMutex();
         _mutex.Dispose();
