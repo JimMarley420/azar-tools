@@ -24,7 +24,30 @@ parameters:
     type: boolean
     default: false
 
+  dependency-updates:
+    type: boolean
+    default: false
+
 jobs:
+  update-dependencies:
+    docker:
+      - image: ghcr.io/renovatebot/renovate:44.263.6
+    resource_class: medium
+    environment:
+      RENOVATE_PLATFORM: github
+      RENOVATE_AUTODISCOVER: "false"
+      RENOVATE_ONBOARDING: "false"
+      RENOVATE_REQUIRE_CONFIG: required
+    steps:
+      - run:
+          name: Open dependency update pull requests
+          command: |
+            if [ -z "${RENOVATE_TOKEN:-}" ]; then
+              echo "RENOVATE_TOKEN is missing from the dependency-updates context." >&2
+              exit 1
+            fi
+            renovate JimMarley420/azar-tools
+
   select-validation:
     docker:
       - image: cimg/node:22
@@ -45,6 +68,16 @@ jobs:
 
 workflows:
   setup-validation:
+    unless: << pipeline.parameters.dependency-updates >>
     jobs:
       - select-validation:
           filters: pipeline.git.branch != "deploy/relay" and pipeline.git.branch != "gh-pages"
+
+  dependency-updates:
+    when:
+      and:
+        - << pipeline.parameters.dependency-updates >>
+        - equal: [main, << pipeline.git.branch >>]
+    jobs:
+      - update-dependencies:
+          context: dependency-updates
