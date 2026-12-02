@@ -169,6 +169,37 @@ internal static class UpdateVerificationTests
             await Reject(async () => { _ = await inclusive.CheckAsync(); });
             prerelease = true;
         }
+        // The installed release status must not be inferred from the selected update feed.
+        using (var installed = new AuthenticatedUpdates(publicKey, "2.0.2",
+            new Handler(request => {
+                if (request.RequestUri!.Host == "api.github.com") return Listing();
+                Check(request.RequestUri.AbsolutePath.EndsWith("/stable.json"), "Unexpected installed-status manifest");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(metadata) };
+            }), () => now, "stable", processArchitecture: Architecture.X64))
+        {
+            Check(installed.CurrentReleaseIsPrerelease is null, "Unverified release status must be unknown");
+            Check(await installed.CheckAsync() is null, "Stable feed selected installed prerelease");
+            Check(installed.CurrentReleaseIsPrerelease == true, "Installed prerelease was not identified");
+
+            prerelease = false;
+            metadata = Envelope(channel: "stable");
+            Check(await installed.CheckAsync() is null, "Promoted version must not be offered again");
+            Check(installed.CurrentReleaseIsPrerelease == false, "Promotion did not update installed release status");
+
+            draft = true;
+            Check(await installed.CheckAsync() is null, "Draft must not be selected");
+            Check(installed.CurrentReleaseIsPrerelease is null, "Draft must not supply installed release status");
+            draft = false;
+
+            tag = "v2.0.3";
+            metadata = Envelope(version: "2.0.3", channel: "stable");
+            Check(await installed.CheckAsync() is not null, "Newer stable update was not offered");
+            Check(installed.CurrentReleaseIsPrerelease is null, "Another release supplied installed release status");
+
+            tag = "v2.0.2";
+            prerelease = true;
+            metadata = Envelope();
+        }
         var update = await updates.CheckAsync() ?? throw new Exception("Valid update rejected.");
         Check(update.ReleaseNotes == "•  Improve session layout (#73)", "Release notes did not match the offered version");
         Check(requested == downloads + "v2.0.2/preview.json" && update.FileName == "AzarRemote-2.0.2-Setup.exe", "Wrong endpoint or filename");
