@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace azarSkip.UI.Core;
 
 public sealed record SessionPreferences(bool AlwaysOnTop = false, string Language = "fr", string Theme = "dark",
-    string? SkippedUpdate = null, string? RemindedUpdate = null, DateTimeOffset? RemindAfter = null)
+    string? SkippedUpdate = null, string? RemindedUpdate = null, DateTimeOffset? RemindAfter = null, bool IncludeTestReleases = false)
 {
     internal bool SuppressesUpdate(string version, string policy, DateTimeOffset now) => policy switch
     {

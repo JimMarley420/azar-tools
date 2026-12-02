@@ -57,6 +57,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         _updatePublicKey = metadata.FirstOrDefault(x => x.Key == "V2UpdatePublicKey")?.Value;
         foreach (var key in ThemeKeys) _normalTheme[key] = FindResource(key);
         _preferences = SessionPreferences.Load(_preferencesPath, out var loaded);
+        PreviewUpdatesCheck.IsChecked = _preferences.IncludeTestReleases;
         ApplyContrast();
         ApplyLanguage();
         var selectedTheme = _preferences.Theme == "light" ? LightTheme : DarkTheme;
@@ -241,11 +242,20 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
 
     private bool UpdatesConfigured => !string.IsNullOrWhiteSpace(_updatePublicKey) && !string.IsNullOrWhiteSpace(_previewVersion);
 
-    private void PreviewUpdates_Checked(object sender, RoutedEventArgs e)
+    private void PreviewUpdates_Click(object sender, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(this, L("previewWarning"), L("previewConfirmTitle"),
+        bool enabled = PreviewUpdatesCheck.IsChecked == true;
+        if (enabled && System.Windows.MessageBox.Show(this, L("previewWarning"), L("previewConfirmTitle"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-            PreviewUpdatesCheck.IsChecked = false;
+        {
+            PreviewUpdatesCheck.IsChecked = _preferences.IncludeTestReleases;
+            return;
+        }
+
+        _preferences = _preferences with { IncludeTestReleases = enabled };
+        _startupAvailableVersion = null;
+        SavePreferences();
+        Render(_client?.State ?? new("idle"));
     }
 
     private void ReadStablePolicy(UpdatePolicyStore store)
@@ -282,22 +292,44 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
         try
         {
             ReadStablePolicy(store);
-            string channel = startup || UpdateBlocksSession || PreviewUpdatesCheck.IsChecked != true ? "stable" : "preview";
+            const string channel = "stable";
             if (!startup) UpdateFeedback.Text = L("updateChecking");
             using var updates = new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, store, channel);
             var available = await updates.CheckAsync(cancellation.Token);
             ReadStablePolicy(store);
             cancellation.Token.ThrowIfCancellationRequested();
 
-            if (channel == "stable")
-                _startupAvailableVersion = available?.Version.ToString();
+            // Always refresh the stable minimum before considering optional test releases.
+            using var preview = _preferences.IncludeTestReleases && !UpdateBlocksSession
+                ? new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, store, "preview")
+                : null;
+            if (preview is not null)
+            {
+                try
+                {
+                    var candidate = await preview.CheckAsync(cancellation.Token);
+                    if (candidate is not null && (available is null || candidate.Version.CompareTo(available.Version) > 0))
+                        available = candidate;
+                }
+                catch (Exception ex) when (available is not null && !cancellation.IsCancellationRequested &&
+                    ex is HttpRequestException or IOException or InvalidDataException or CryptographicException
+                        or System.Text.Json.JsonException or FormatException or OperationCanceledException)
+                {
+                    // A failed test-release check must not hide a verified stable update.
+                    Trace.TraceWarning("Test-release check failed: {0}", ex.Message);
+                }
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+
+            _startupAvailableVersion = available?.Version.ToString();
             if (available is null)
             {
                 if (!startup) UpdateFeedback.Text = L("updateCurrent");
                 return;
             }
             string version = available.Version.ToString();
-            if (startup && !UpdateBlocksSession && _preferences.SuppressesUpdate(version, available.Policy, DateTimeOffset.UtcNow))
+            if (startup && available.Channel == "stable" && !UpdateBlocksSession &&
+                _preferences.SuppressesUpdate(version, available.Policy, DateTimeOffset.UtcNow))
             {
                 _startupAvailableVersion = null;
                 return;
