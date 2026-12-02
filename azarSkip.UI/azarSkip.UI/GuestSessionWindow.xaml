@@ -253,7 +253,7 @@
          <ProgressBar x:Name="UpdateProgress" Height="6" Margin="0,12,0,0" Minimum="0" Maximum="100" Visibility="Collapsed" Foreground="{DynamicResource Accent}" AutomationProperties.Name="{DynamicResource L_updateDownloading}"/>
          <TextBlock x:Name="UpdateFeedback" Style="{StaticResource FeedbackText}" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,0"/>
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,9,0,10"/>
-         <CheckBox x:Name="PreviewUpdatesCheck" Checked="PreviewUpdates_Checked" AutomationProperties.Name="{DynamicResource L_previewUpdates}">
+         <CheckBox x:Name="PreviewUpdatesCheck" Click="PreviewUpdates_Click" AutomationProperties.Name="{DynamicResource L_previewUpdates}">
           <TextBlock Text="{DynamicResource L_previewUpdates}" TextWrapping="Wrap"/>
          </CheckBox>
         </StackPanel>
