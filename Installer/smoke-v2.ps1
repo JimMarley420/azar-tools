@@ -77,9 +77,51 @@ if (-not ('AzarSmoke.ProcessMachine' -as [type])) {
     Add-Type -Namespace AzarSmoke -Name ProcessMachine -MemberDefinition @"
 [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
 public static extern bool IsWow64Process2(System.IntPtr process, out ushort machine, out ushort nativeMachine);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool ShowWindowAsync(System.IntPtr window, int command);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsIconic(System.IntPtr window);
 "@
 
 }
+
+function Assert-SingleInstance([Diagnostics.Process]$Primary) {
+    $Primary.Refresh()
+    $Handle = $Primary.MainWindowHandle
+    [void][AzarSmoke.ProcessMachine]::ShowWindowAsync($Handle, 6)
+    $Timer = [Diagnostics.Stopwatch]::StartNew()
+    while (-not [AzarSmoke.ProcessMachine]::IsIconic($Handle)) {
+        if ($Primary.HasExited -or $Timer.Elapsed.TotalSeconds -ge 5) { throw 'Could not minimize the primary window.' }
+        Start-Sleep -Milliseconds 50
+    }
+
+    $Children = [Collections.Generic.List[Diagnostics.Process]]::new()
+    try {
+        $Timer.Restart()
+        foreach ($i in 1..4) {
+            $Children.Add((Start-Process -FilePath (Join-Path $InstallDir 'AzarRemote.exe') -WorkingDirectory $InstallDir -PassThru))
+        }
+        foreach ($Child in $Children) {
+            $Remaining = [Math]::Max(0, 20000 - [int]$Timer.ElapsedMilliseconds)
+            if (-not $Child.WaitForExit($Remaining)) { throw "Duplicate instance $($Child.Id) did not exit." }
+            if ($Child.ExitCode -ne 0) { throw "Redirected instance exited with $($Child.ExitCode)." }
+        }
+        while ([AzarSmoke.ProcessMachine]::IsIconic($Handle)) {
+            if ($Primary.HasExited -or $Timer.Elapsed.TotalSeconds -ge 25) { throw 'Existing window was not restored.' }
+            Start-Sleep -Milliseconds 50
+        }
+        $Primary.Refresh()
+        if ($Primary.HasExited -or $Primary.MainWindowHandle -ne $Handle) { throw 'Original window was replaced.' }
+        Write-Host 'PASS: concurrent relaunches exited and restored the original window.'
+    } finally {
+        foreach ($Child in $Children) {
+            if (-not $Child.HasExited) { Stop-Process -InputObject $Child -Force }
+            $Child.WaitForExit()
+            $Child.Dispose()
+        }
+    }
+}
+
 function Assert-Version([string]$ExpectedVersion) {
     if ((Get-Content -LiteralPath (Join-Path $InstallDir 'version.txt') -Raw).Trim() -cne "Version=$ExpectedVersion") {
         throw 'Wrong installed version.'
@@ -160,6 +202,7 @@ try {
         $Machine = if ($ProcessMachine) { $ProcessMachine } else { $NativeMachine }
         if ($Machine -ne [int]$Target.machine) { throw 'Wrong running application architecture.' }
 
+        Assert-SingleInstance $Process
         if (-not $Process.CloseMainWindow() -or -not $Process.WaitForExit(15000)) { throw 'Application did not close normally.' }
     } finally {
         if (-not $Process.HasExited) { Stop-Process -Id $Process.Id -Force }
