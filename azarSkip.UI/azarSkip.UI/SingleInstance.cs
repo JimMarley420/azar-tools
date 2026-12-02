@@ -17,11 +17,12 @@ internal sealed class SingleInstance : IDisposable
     private bool _ownsMutex;
     private Task? _listener;
 
-    public SingleInstance()
+    public SingleInstance(bool updateHost = false)
     {
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
-        _pipeName = $"AzarRemote.Main.{identity.User!.Value}.{process.SessionId}";
+        var scope = updateHost ? "Update" : "Main";
+        _pipeName = $"AzarRemote.{scope}.{identity.User!.Value}.{process.SessionId}";
         _mutex = new Mutex(false, @"Local\" + _pipeName);
     }
 

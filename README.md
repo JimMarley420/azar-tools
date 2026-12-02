@@ -37,7 +37,7 @@ Open [Azar](https://azarlive.com/) in Chrome or Edge and send a friend a single-
 
 ## Updates
 
-Azar Remote checks stable updates at startup. It verifies signed metadata and the installer for the running architecture. After you confirm and the download verifies, the app opens interactive setup. Update the architecture-independent extension by replacing its files with the new ZIP and reloading it. [Update guide and checksums](https://github.com/JimMarley420/azar-tools/wiki/Updates)
+Azar Remote checks stable updates at startup. It verifies signed metadata and the installer for the running architecture. After you confirm, the app verifies the download, installs silently and restarts after verifying the installed version. Update the architecture-independent extension by replacing its files with the new ZIP and reloading it. [Update guide and checksums](https://github.com/JimMarley420/azar-tools/wiki/Updates)
 
 ## Privacy and security
 

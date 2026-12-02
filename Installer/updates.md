@@ -16,7 +16,7 @@ The envelope contains a base64 `payload` and `signature`. The signature is RSA-P
 
 The client selects the manifest using `RuntimeInformation.ProcessArchitecture`. It checks the signature, product, channel, canonical versioned GitHub assets, size and digest, and verifies the installer bytes before launching setup. Manifests are signed for three days. A client rejects expired metadata and expiry more than seven days ahead of its clock. GitHub downloads follow at most one HTTPS redirect to an allowed release asset host. An unavailable or invalid architecture update fails without using an installer from another architecture.
 
-**The project signs update metadata.** The build pipeline does not Authenticode-sign the executable or installer. Manual downloads can be checked against the published SHA-256. The current in-app flow asks for confirmation, reports download progress, verifies the installer and opens interactive setup.
+**The project signs update metadata.** The build pipeline does not Authenticode-sign the executable or installer. Manual downloads can be checked against the published SHA-256. The in-app flow asks for confirmation, reports progress in a dedicated window, verifies the installer, waits for the installed process to exit, installs silently and restarts only after verifying the installed version. Manually launched installers remain interactive. Cancellation during download leaves the installed application usable; installation failure must not report success or restart automatically.
 
 ## Minimum version and local history
 

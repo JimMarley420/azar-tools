@@ -37,7 +37,7 @@ Ouvrez [Azar](https://azarlive.com/) dans Chrome ou Edge et envoyez une invitati
 
 ## Mises à jour
 
-Azar Remote recherche les mises à jour stables au démarrage. Il vérifie les métadonnées signées et l’installateur correspondant à l’architecture du processus. Après votre accord et la vérification du fichier, il ouvre l’assistant. Pour mettre à jour l’extension, remplacez ses fichiers par le nouveau ZIP, puis rechargez-la. [Guide de mise à jour et sommes SHA-256](https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR)
+Azar Remote recherche les mises à jour stables au démarrage. Il vérifie les métadonnées signées et l’installateur correspondant à l’architecture du processus. Après votre accord, il vérifie le téléchargement, installe silencieusement la mise à jour puis redémarre après avoir vérifié la version installée. Pour mettre à jour l’extension, remplacez ses fichiers par le nouveau ZIP, puis rechargez-la. [Guide de mise à jour et sommes SHA-256](https://github.com/JimMarley420/azar-tools/wiki/Mises-a-jour-FR)
 
 ## Confidentialité et sécurité
 

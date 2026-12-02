@@ -58,10 +58,10 @@ internal static class DistributionInspection
             var type = metadata.GetTypeDefinition(handle);
             return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
         }).ToHashSet(StringComparer.Ordinal);
-        foreach (var required in new[] { "azarSkip.UI.GuestSessionWindow", "azarSkip.UI.Core.GuestSessionClient", "azarSkip.UI.Core.AuthenticatedUpdates", "azarSkip.UI.Core.UpdatePolicyStore" })
+        foreach (var required in new[] { "azarSkip.UI.GuestSessionWindow", "azarSkip.UI.Core.GuestSessionClient", "azarSkip.UI.Core.AuthenticatedUpdates", "azarSkip.UI.Core.UpdatePolicyStore", "azarSkip.UI.UpdateProgressWindow", "azarSkip.UI.Core.UpdateHost" })
             if (!names.Contains(required)) throw new InvalidDataException("Missing distribution type: " + required);
         foreach (var forbidden in new[] {
-            "azarSkip.UI.MainWindow", "azarSkip.UI.ConfirmDialog", "azarSkip.UI.UpdateProgressWindow",
+            "azarSkip.UI.MainWindow", "azarSkip.UI.ConfirmDialog",
             "azarSkip.UI.Core.CredentialManager", "azarSkip.UI.Core.FluentDialog", "azarSkip.UI.Core.SkipClient",
             "azarSkip.UI.Core.UpdateChecker", "azarSkip.UI.Core.WebSocketClient"
         })
