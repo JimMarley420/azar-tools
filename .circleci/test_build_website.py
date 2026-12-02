@@ -70,6 +70,31 @@ class WebsiteTests(unittest.TestCase):
             self.assertTrue((output / ".nojekyll").is_file())
             self.assertIn("/azar-tools/fr/", (output / "sitemap.xml").read_text())
 
+    def test_compact_windows_downloads_link_single_checksum(self):
+        windows = release("v2.5.0")
+        extension = release("extension-v1.16.0")
+        windows["assets"].pop()
+        def asset(name):
+            return {"name": name, "state": "uploaded", "digest": "sha256:" + "a" * 64,
+                    "size": 100, "browser_download_url": f"{REPO}/releases/download/v2.5.0/{name}"}
+        for suffix in ("", "_x86", "_arm64"):
+            if suffix:
+                windows["assets"].append(asset(f"AzarRemote-2.5.0-Setup{suffix}.exe"))
+            windows["assets"].extend((asset(f"stable{suffix}.json"), asset(f"preview{suffix}.json")))
+        windows["assets"].append(asset("SHA256SUMS.txt"))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            render(SOURCE, root / "site", [windows, extension])
+            for relative in ("index.html", "fr/index.html"):
+                refs = Page(root / "site" / relative).references
+                for item in windows["assets"]:
+                    if item["name"].endswith(".exe") or item["name"] == "SHA256SUMS.txt":
+                        self.assertEqual(refs.count(("a", item["browser_download_url"])), 1)
+                self.assertFalse(any("Setup.exe.sha256" in href for _, href in refs))
+            windows["assets"].pop()
+            with self.assertRaises(ValueError):
+                render(SOURCE, root / "partial", [windows, extension])
+
     def test_release_history_retains_archived_versions_in_both_languages(self):
         entries = [release(f"v2.{minor}.0") for minor in range(5)]
         entries += [release("extension-v1.0.0"), release("v2.9.0", draft=True)]

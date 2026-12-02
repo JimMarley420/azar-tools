@@ -5,6 +5,8 @@ import re
 
 ARCHITECTURES = json.loads((Path(__file__).resolve().parents[1] / "Installer/architectures.json").read_text())
 LEGACY = "x64"
+CHECKSUMS = "SHA256SUMS.txt"
+COMPACT_LAYOUT_PATH = "Installer/release-layout.json"
 EXTENSION = re.compile(r"AzarRemote-Extension-[0-9]+\.[0-9]+\.[0-9]+\.zip")
 
 
@@ -18,6 +20,14 @@ def manifest_name(channel, architecture, state=""):
 
 def installer_assets(version, architectures):
     return {installer_name(version, arch) + extension for arch in architectures for extension in ("", ".sha256")}
+
+
+def compact_installer_assets(version, architectures):
+    return {installer_name(version, arch) for arch in architectures} | {CHECKSUMS}
+
+
+def checksum_text(digests):
+    return "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
 
 
 def manifest_assets(channel, architectures):

@@ -82,6 +82,18 @@ class DraftRecoveryTests(unittest.TestCase):
         del expected["stable_arm64.json"]
         self.assertFalse(recoverable_draft({**self.draft, "body": signed(expected), "assets": [asset]}))
 
+    def test_compact_draft_requires_exact_asset_set(self):
+        names = ["SHA256SUMS.txt"]
+        for suffix in ("", "_x86", "_arm64"):
+            names.extend((f"AzarRemote-2.2.1-Setup{suffix}.exe", f"preview{suffix}.json", f"stable{suffix}.json"))
+        expected = {name: (None, INFO) for name in names}
+        def signed(assets):
+            return marked_body(REPO, {"tag": TAG, "sha": SHA}, NAME, "Release notes", assets, self.key)
+        self.assertTrue(recoverable_draft({**self.draft, "body": signed(expected)}))
+        for name in names:
+            partial = {key: value for key, value in expected.items() if key != name}
+            self.assertFalse(recoverable_draft({**self.draft, "body": signed(partial)}))
+
     def test_serial_publisher_reclaims_interrupted_draft(self):
         repo = {"full_name": REPO, "private": True}
         draft = {**self.draft, "assets": [self.asset]}

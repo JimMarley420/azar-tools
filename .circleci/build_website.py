@@ -8,7 +8,9 @@ import shutil
 
 from check_pr import github, pages
 from release_candidate import release_architectures
-from windows_distribution import ARCHITECTURES, LEGACY, installer_assets, installer_name, manifest_assets
+from windows_distribution import (
+    ARCHITECTURES, CHECKSUMS, LEGACY, compact_installer_assets, installer_assets, installer_name, manifest_assets,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "website"
@@ -78,7 +80,8 @@ def download_package(kind, entry, architecture=LEGACY):
     windows = kind == "windows"
     name = installer_name(number, architecture) if windows else f"AzarRemote-Extension-{number}.zip"
     url, size = asset(release, name, 512 * 1024 * 1024 if windows else 16 * 1024 * 1024)
-    checksum, _ = asset(release, name + ".sha256", 1024)
+    compact = windows and any(item["name"] == CHECKSUMS for item in release["assets"])
+    checksum, _ = asset(release, CHECKSUMS if compact else name + ".sha256", 1024)
     return number, url, size, checksum
 
 
@@ -116,14 +119,18 @@ def windows_downloads(entry, fr):
     suffixes = installer_assets(release["tag_name"][1:], [LEGACY])
     has_architecture_assets = any(("-Setup" in name and name not in suffixes) or
                                   name.startswith(("stable_", "preview_")) for name in names)
+    compact = CHECKSUMS in names
+    if compact and not has_architecture_assets:
+        raise ValueError("Incomplete Windows download assets")
     if has_architecture_assets:
-        expected = installer_assets(".".join(map(str, number)), ARCHITECTURES)
+        layout = compact_installer_assets if compact else installer_assets
+        expected = layout(".".join(map(str, number)), ARCHITECTURES)
         expected |= manifest_assets("stable", ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
         if not expected <= set(names) or len(names) != len(set(names)) or any(
                 "-Setup" in name and name not in expected for name in names):
             raise ValueError("Incomplete or unexpected Windows download assets")
     primary = download_package("windows", entry)
-    rows = ['<li><span>x64</span>' + link(primary[3], "SHA-256", "checksum") + '</li>']
+    rows = [] if compact else ['<li><span>x64</span>' + link(primary[3], "SHA-256", "checksum") + '</li>']
     if has_architecture_assets:
         labels = {
             "arm64": "ARM64 · Appareils Windows sur ARM" if fr else "ARM64 · ARM-based Windows devices",
@@ -132,7 +139,10 @@ def windows_downloads(entry, fr):
         for arch, label in labels.items():
             _, url, size, checksum = download_package("windows", entry, arch)
             rows.append(f'<li><div>{link(url, label)}<small>{download_size(size, True, fr)}</small></div>'
-                        + link(checksum, f"{arch.upper()} SHA-256", "checksum") + '</li>')
+                        + ("" if compact else link(checksum, f"{arch.upper()} SHA-256", "checksum")) + '</li>')
+    if compact:
+        label = "Sommes SHA-256 (toutes les architectures)" if fr else "SHA-256 checksums (all architectures)"
+        rows.append('<li>' + link(primary[3], label, "checksum") + '</li>')
     if has_architecture_assets:
         summary = "Autres architectures et SHA-256" if fr else "Other architectures and SHA-256"
     else:

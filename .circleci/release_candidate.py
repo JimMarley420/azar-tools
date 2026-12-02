@@ -19,8 +19,8 @@ from release_plan import ROLLOUT_BASE, collect_decisions, git, make_plan, versio
 from policy import release_decision
 from draft_receipt import complete_windows_assets, marked_body, recoverable_draft
 from windows_distribution import (
-    ARCHITECTURES, LEGACY, bundled_extension_names, installer_assets, installer_name,
-    manifest_assets, manifest_name,
+    ARCHITECTURES, CHECKSUMS, COMPACT_LAYOUT_PATH, LEGACY, bundled_extension_names,
+    checksum_text, compact_installer_assets, installer_assets, installer_name, manifest_assets, manifest_name,
 )
 
 ROOT = Path("release-workspace")
@@ -137,16 +137,24 @@ def verified_release(release, numeric, tags, channel, *, asset=None, architectur
     return signed
 
 
-def source_has_architectures(source):
+def source_has_file(source, path):
     try:
-        entry = github("/contents/Installer/architectures.json?" + urlencode({"ref": source}))
+        entry = github("/contents/" + path + "?" + urlencode({"ref": source}))
     except HTTPError as error:
         if error.code == 404:
             return False
         raise
-    if entry.get("type") != "file" or entry.get("path") != "Installer/architectures.json":
-        raise ValueError("Unexpected architecture configuration in release source")
+    if entry.get("type") != "file" or entry.get("path") != path:
+        raise ValueError("Unexpected release configuration in release source")
     return True
+
+
+def source_has_architectures(source):
+    return source_has_file(source, "Installer/architectures.json")
+
+
+def source_has_compact_layout(source):
+    return source_has_file(source, COMPACT_LAYOUT_PATH)
 
 
 def release_architectures(release, source):
@@ -161,7 +169,10 @@ def release_architectures(release, source):
         return (LEGACY,)
     if len(names) != len(release["assets"]):
         raise ValueError("Duplicate asset names")
-    required = installer_assets(release["tag_name"][1:], ARCHITECTURES) | bundled_extension_names(names)
+    if source_has_compact_layout(source):
+        required = compact_installer_assets(release["tag_name"][1:], ARCHITECTURES)
+    else:
+        required = installer_assets(release["tag_name"][1:], ARCHITECTURES) | bundled_extension_names(names)
     manifest_names = {manifest_name(channel, arch, state) for channel in ("stable", "preview")
                       for arch in ARCHITECTURES for state in ("", "-renewal", "-previous")}
     if not required <= names or names - required - manifest_names:
@@ -181,15 +192,22 @@ def verified_manifests(release, numeric, tags, channel):
     architectures = release_architectures(release, tags[numeric])
     signed = {arch: verified_release(release, numeric, tags, channel, architecture=arch) for arch in architectures}
     contract = release_contract(signed[LEGACY])
+    digests = {}
     for arch, item in signed.items():
         if release_contract(item) != contract:
             raise ValueError("Architecture manifests disagree on release policy or source")
-        if len(architectures) > 1:
-            name = installer_name(item["version"], arch)
-            checksum = manifest_asset(release, name + ".sha256")
-            if checksum["size"] > 1024 or download_manifest(checksum).decode("ascii").splitlines() != [
-                    item["sha256"] + "  " + name]:
-                raise ValueError("Installer checksum does not match signed ledger")
+        digests[installer_name(item["version"], arch)] = item["sha256"]
+    if len(architectures) > 1:
+        if any(asset["name"] == CHECKSUMS for asset in release["assets"]):
+            checksum = manifest_asset(release, CHECKSUMS)
+            if checksum["size"] > 1024 or download_manifest(checksum) != checksum_text(digests).encode("ascii"):
+                raise ValueError("Installer checksums do not match signed ledger")
+        else:
+            for name, digest in digests.items():
+                checksum = manifest_asset(release, name + ".sha256")
+                if checksum["size"] > 1024 or download_manifest(checksum).decode("ascii").splitlines() != [
+                        digest + "  " + name]:
+                    raise ValueError("Installer checksum does not match signed ledger")
     return signed
 
 
@@ -406,8 +424,11 @@ def previous_stable(releases, directory):
 
 def signed_assets(data, assets, releases, directory, key):
     architectures = tuple(ARCHITECTURES)
-    names = installer_assets(data["version"], architectures)
+    names = {installer_name(data["version"], arch) for arch in architectures}
     result = {name: assets[name] for name in names}
+    checksums = directory / CHECKSUMS
+    checksums.write_bytes(checksum_text({name: info["sha256"] for name, (_, info) in result.items()}).encode("ascii"))
+    result[CHECKSUMS] = (checksums, file_digest(checksums, 1024))
     stable_route = data["channel"] == "stable"
     baseline = previous_stable(releases, directory) if stable_route else None
     for arch in architectures:
@@ -492,11 +513,11 @@ def publish(*, preview_only=False):
     notes = release_notes(data)
     with tempfile.TemporaryDirectory() as directory, signing_key() as key:
         root = Path(directory)
-        extension = bundled_extension_assets(root)
-        windows = signed_assets(data, assets, releases, root, key)
-        assets = {**windows, **extension}
+        # Verify the separately published extension without duplicating its assets.
+        bundled_extension_assets(root)
+        assets = signed_assets(data, assets, releases, root, key)
         names = set(assets)
-        if not complete_windows_assets(data["tag"], names) or (
+        if not complete_windows_assets(data["tag"], names, compact=True) or (
                 manifest_assets("stable", ARCHITECTURES) <= names) != (data["channel"] == "stable"):
             raise ValueError("Incomplete or unexpected Windows publication asset set")
         upload_release(data, assets, notes)

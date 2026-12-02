@@ -8,7 +8,10 @@ import re
 import subprocess
 
 from check_pr import REPO
-from windows_distribution import ARCHITECTURES, LEGACY, bundled_extension_names, installer_assets, manifest_assets
+from windows_distribution import (
+    ARCHITECTURES, CHECKSUMS, LEGACY, bundled_extension_names, compact_installer_assets,
+    installer_assets, manifest_assets,
+)
 
 MARKER = "\n\n<!-- azarremote-ci-draft-v1:"
 DOMAIN = b"AzarRemote CI release draft v1\n"
@@ -66,9 +69,12 @@ def expected_assets_match(assets, expected):
     return True
 
 
-def complete_windows_assets(tag, names):
-    required = installer_assets(tag[1:], ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
-    required |= bundled_extension_names(names)
+def complete_windows_assets(tag, names, *, compact=False):
+    if compact:
+        required = compact_installer_assets(tag[1:], ARCHITECTURES)
+    else:
+        required = installer_assets(tag[1:], ARCHITECTURES) | bundled_extension_names(names)
+    required |= manifest_assets("preview", ARCHITECTURES)
     return names in (required, required | manifest_assets("stable", ARCHITECTURES))
 
 
@@ -95,7 +101,7 @@ def recoverable_draft(release):
             return False
         names = set(receipt["assets"])
         if tag.startswith("v") and names & installer_assets(tag[1:], set(ARCHITECTURES) - {LEGACY}):
-            if not complete_windows_assets(tag, names):
+            if not complete_windows_assets(tag, names, compact=CHECKSUMS in names):
                 return False
         public = os.environ.get("V2UpdatePublicKey", "")
         if not public:

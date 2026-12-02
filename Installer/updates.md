@@ -8,7 +8,7 @@ The Wiki covers [installation and compatibility](https://github.com/JimMarley420
 | x86 | `win-x86` | `AzarRemote-<version>-Setup_x86.exe` | `stable_x86.json` | `preview_x86.json` |
 | ARM64 | `win-arm64` | `AzarRemote-<version>-Setup_arm64.exe` | `stable_arm64.json` | `preview_arm64.json` |
 
-[The architecture configuration](architectures.json) supplies the runtime IDs, suffixes, installer restrictions and expected PE machine values. Each release uses one Windows tag and includes each installer’s `.exe.sha256` file. The extension ZIP and checksum are architecture-independent. The x64 names, per-user Inno Setup AppId and update format support in-place upgrades from earlier x64 releases.
+[The architecture configuration](architectures.json) supplies the runtime IDs, suffixes, installer restrictions and expected PE machine values. Each Windows release uses one tag and publishes `SHA256SUMS.txt` for all three installers. The browser extension is published separately under `extension-v*`. Historical releases retain their original checksums and bundled extension assets. The [release layout marker](release-layout.json) identifies the compact layout in the immutable release source. The x64 names, per-user Inno Setup AppId and update format support in-place upgrades from earlier x64 releases.
 
 ## Signed schema 2
 
