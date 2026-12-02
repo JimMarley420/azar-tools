@@ -144,9 +144,9 @@ class CandidateTests(unittest.TestCase):
 
     def test_authorized_public_publication_keeps_verified_bundle_and_upload_path(self):
         public = {"full_name": "JimMarley420/azar-tools", "private": False, "visibility": "public"}
-        names = ["preview.json", "preview_x86.json", "preview_arm64.json"]
+        names = ["preview.json", "preview_x86.json", "preview_arm64.json", "SHA256SUMS.txt"]
         for installer in ("AzarRemote-2.0.0-Setup.exe", "AzarRemote-2.0.0-Setup_x86.exe", "AzarRemote-2.0.0-Setup_arm64.exe"):
-            names.extend((installer, installer + ".sha256"))
+            names.append(installer)
         windows = {name: (self.root / name, {"size": 7, "sha256": self.sha}) for name in names}
         extension = {name: (self.root / name, {"size": 7, "sha256": self.sha})
                      for name in ("AzarRemote-Extension-1.16.2.zip", "AzarRemote-Extension-1.16.2.zip.sha256")}
@@ -163,7 +163,7 @@ class CandidateTests(unittest.TestCase):
             ledger.assert_called_once_with(PLAN)
             signing.assert_called_once()
             bundled.assert_called_once()
-            upload.assert_called_once_with(PLAN, {**windows, **extension}, "Changes")
+            upload.assert_called_once_with(PLAN, windows, "Changes")
             upload.reset_mock()
             del windows["preview_arm64.json"]
             with self.assertRaisesRegex(ValueError, "asset set"):
@@ -417,8 +417,40 @@ class CandidateTests(unittest.TestCase):
         historical = {"tag_name": TAG, "assets": [{"name": name} for name in names]}
         with patch("release_candidate.source_has_architectures", return_value=False):
             self.assertEqual(release_architectures(historical, SHA), ("x64",))
-        with patch("release_candidate.source_has_architectures", return_value=True), self.assertRaises(ValueError):
+        with patch("release_candidate.source_has_architectures", return_value=True), \
+             patch("release_candidate.source_has_compact_layout", return_value=False), self.assertRaises(ValueError):
             release_architectures(historical, SHA)
+
+    def test_compact_release_requires_complete_assets_and_signed_checksums(self):
+        from release_candidate import verified_manifests
+        names = ["SHA256SUMS.txt"]
+        signed = {}
+        for arch, (suffix, _) in ARCH_FIXTURES.items():
+            names.extend((f"AzarRemote-2.0.0-Setup{suffix}.exe", f"preview{suffix}.json", f"stable{suffix}.json"))
+            signed[arch] = {"version": "2.0.0", "source": SHA, "policy": "optional",
+                            "minimum_supported_version": "0.0.0", "sha256": hashlib.sha256(arch.encode()).hexdigest()}
+        release = {"tag_name": TAG, "prerelease": False,
+                   "assets": [{"name": name, "state": "uploaded", "size": 100} for name in names]}
+        lines = sorted(f'{item["sha256"]}  AzarRemote-2.0.0-Setup{ARCH_FIXTURES[arch][0]}.exe'
+                       for arch, item in signed.items())
+        checksum = ("\n".join(sorted(lines, key=lambda line: line.split("  ", 1)[1])) + "\n").encode()
+        with patch("release_candidate.source_has_architectures", return_value=True), \
+             patch("release_candidate.source_has_compact_layout", return_value=True), \
+             patch("release_candidate.verified_release", side_effect=lambda *args, architecture, **kw: signed[architecture]), \
+             patch("release_candidate.download_manifest", return_value=checksum) as download:
+            self.assertEqual(verified_manifests(release, (2, 0, 0), {(2, 0, 0): SHA}, "stable"), signed)
+            self.assertEqual(download.call_count, 1)
+            for invalid in (checksum + checksum, checksum[:-1], b"0" * 100):
+                download.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "checksums"):
+                    verified_manifests(release, (2, 0, 0), {(2, 0, 0): SHA}, "stable")
+            for name in names:
+                partial = {**release, "assets": [a for a in release["assets"] if a["name"] != name]}
+                with self.subTest(missing=name), self.assertRaises(ValueError):
+                    release_architectures(partial, SHA)
+            with self.assertRaises(ValueError):
+                release_architectures({**release, "assets": release["assets"] + [
+                    {"name": "AzarRemote-2.0.0-Setup.exe.sha256"}]}, SHA)
 
     def test_promotion_commitment_and_interruption(self):
         import copy
@@ -505,12 +537,16 @@ class CandidateTests(unittest.TestCase):
             Path(args[-1]).write_bytes(b"signed manifest fixture")
         with patch("release_candidate.signer", side_effect=sign) as signer:
             result = signed_assets(PLAN, assets, [], self.root, self.root / "key.pem")
-        expected = set()
+        expected = {"SHA256SUMS.txt"}
+        checksum_lines = []
         for arch, (suffix, _) in ARCH_FIXTURES.items():
             name = f"AzarRemote-2.0.0-Setup{suffix}.exe"
-            expected.update((name, name + ".sha256", f"preview{suffix}.json"))
+            expected.update((name, f"preview{suffix}.json"))
+            checksum_lines.append(assets[name][1]["sha256"] + "  " + name)
             self.assertTrue(assets[f"{arch}/candidate.json"][0].is_file())
         self.assertEqual(set(result), expected)
+        self.assertEqual(result["SHA256SUMS.txt"][0].read_text().splitlines(),
+                         sorted(checksum_lines, key=lambda line: line.split("  ", 1)[1]))
         self.assertTrue(assets["release-plan.json"][0].is_file())
         self.assertEqual(signer.call_count, 3)
 
