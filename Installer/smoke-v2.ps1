@@ -180,7 +180,8 @@ try {
             Assert-Version $PreviousVersion
         }
     }
-    Install $Setup $Arguments
+    $UpdateArguments = $Arguments + ' /SP- /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010'
+    Install $Setup $UpdateArguments
     Assert-Payload
     Assert-Conflict $ConflictSetup 'architecture-conflict.log'
     Assert-Payload

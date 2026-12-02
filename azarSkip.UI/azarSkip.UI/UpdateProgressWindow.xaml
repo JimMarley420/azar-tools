@@ -1,0 +1,35 @@
+<Window x:Class="azarSkip.UI.UpdateProgressWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Azar Remote" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+ WindowStartupLocation="CenterScreen" Background="{DynamicResource Canvas}"
+ Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Themes/SessionTheme.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+  </ResourceDictionary>
+ </Window.Resources>
+ <StackPanel Margin="24">
+  <DockPanel Margin="0,0,0,20">
+   <Image Source="azar-skip-logo.png" Width="44" Height="44" Margin="0,0,12,0"/>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="Azar Remote" Style="{StaticResource BodyText}"/>
+    <TextBlock x:Name="Heading" Style="{StaticResource PageHeading}"/>
+   </StackPanel>
+  </DockPanel>
+  <Border Style="{StaticResource SectionSurface}" Padding="16">
+   <StackPanel>
+    <TextBlock x:Name="VersionText" Style="{StaticResource SectionHeading}"/>
+    <TextBlock x:Name="StatusText" Style="{StaticResource BodyText}" Margin="0,10,0,12"
+      AutomationProperties.LiveSetting="Polite"/>
+    <ProgressBar x:Name="Progress" Height="8" Minimum="0" Maximum="100" IsIndeterminate="True"
+      Foreground="{DynamicResource Accent}" AutomationProperties.Name="{Binding Text, ElementName=StatusText}"/>
+    <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" Margin="0,8,0,0" Visibility="Collapsed"/>
+   </StackPanel>
+  </Border>
+  <Button x:Name="ActionButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right"
+    Margin="0,16,0,0" Click="Action_Click"/>
+ </StackPanel>
+</Window>
