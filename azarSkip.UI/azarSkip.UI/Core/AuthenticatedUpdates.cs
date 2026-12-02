@@ -47,6 +47,9 @@ public sealed class AuthenticatedUpdates : IDisposable
     private readonly UpdatePolicyStore? _policyStore;
     private readonly WindowsDistribution _distribution;
 
+    // Display-only metadata for the installed version, independent of update eligibility.
+    public bool? CurrentReleaseIsPrerelease { get; private set; }
+
     public sealed class VerifiedUpdate
     {
         internal VerifiedUpdate(AuthenticatedUpdates owner, string channel, UpdateVersion version, long size, string sha256, DateTimeOffset expires, string policy, string minimum, string notes)
@@ -155,6 +158,8 @@ public sealed class AuthenticatedUpdates : IDisposable
 
     private async Task<(UpdateVersion Version, string Channel, string Notes, JsonElement Assets)?> FindReleaseAsync(CancellationToken token)
     {
+        CurrentReleaseIsPrerelease = null;
+        bool? currentPrerelease = null;
         UpdateVersion? newest = null;
         bool newestPreview = false;
         string notes = "";
@@ -178,6 +183,7 @@ public sealed class AuthenticatedUpdates : IDisposable
                 var version = UpdateVersion.Parse(tag[1..]);
                 if (!seen.Add(tag)) throw new InvalidDataException("Duplicate release tag.");
                 bool preview = entry.GetProperty("prerelease").GetBoolean();
+                if (version == _current) currentPrerelease = preview;
                 if (_channel == "stable" && preview) continue;
                 if (newest is null || version.CompareTo(newest) > 0)
                 {
@@ -192,7 +198,10 @@ public sealed class AuthenticatedUpdates : IDisposable
                 }
             }
             if (entries.GetArrayLength() < 30)
+            {
+                CurrentReleaseIsPrerelease = currentPrerelease;
                 return newest is null ? null : (newest, newestPreview ? "preview" : "stable", notes, assets);
+            }
         }
         throw new InvalidDataException("Release list limit exceeded.");
     }

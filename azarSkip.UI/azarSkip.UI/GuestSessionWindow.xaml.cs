@@ -39,6 +39,7 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     private bool _updatePolicyUnavailable;
     private string? _updatePublicKey;
     private string? _previewVersion;
+    private bool? _installedPrerelease;
     private double _normalWidth = 880;
     private double _normalHeight = 620;
     private WindowState _normalState;
@@ -89,17 +90,27 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
     {
         foreach (var key in SessionLanguage.Keys) Resources["L_" + key] = L(key);
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(SessionLanguage.Normalize(_preferences.Language));
-        var version = _previewVersion ?? "0.0.0";
         if (UpdatePanel.Visibility == Visibility.Visible && !UpdatesConfigured)
             UpdateFeedback.Text = L("updateNotConfigured");
-        VersionText.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
-        AboutVersion.Text = VersionText.Text;
+        RenderVersion();
         StartupUpdateButton.Content = L("updateNotice");
         if (_startupAvailableVersion is not null)
             StartupUpdateButton.ToolTip = string.Format(L("updateAvailable"), _startupAvailableVersion);
         CompactButton.Content = L(_compact ? "expand" : "compact");
         LanguageBox.SelectedIndex = SessionLanguage.Normalize(_preferences.Language) == "en" ? 1 : 0;
         _languageReady = true;
+    }
+
+    private void RenderVersion()
+    {
+        var version = _previewVersion ?? "0.0.0";
+        AboutVersion.Text = version == "0.0.0" ? L("devVersion") : L("version") + version;
+        VersionText.Text = AboutVersion.Text + (_installedPrerelease switch
+        {
+            true => "  ·  Testing",
+            false => "  ·  Stable",
+            null => ""
+        });
     }
 
     private void Language_Changed(object sender, SelectionChangedEventArgs e)
@@ -295,7 +306,16 @@ public partial class GuestSessionWindow : Wpf.Ui.Controls.FluentWindow
             const string channel = "stable";
             if (!startup) UpdateFeedback.Text = L("updateChecking");
             using var updates = new AuthenticatedUpdates(_updatePublicKey!, _previewVersion!, store, channel);
-            var available = await updates.CheckAsync(cancellation.Token);
+            AuthenticatedUpdates.VerifiedUpdate? available;
+            try
+            {
+                available = await updates.CheckAsync(cancellation.Token);
+            }
+            finally
+            {
+                _installedPrerelease = updates.CurrentReleaseIsPrerelease;
+                RenderVersion();
+            }
             ReadStablePolicy(store);
             cancellation.Token.ThrowIfCancellationRequested();
 
