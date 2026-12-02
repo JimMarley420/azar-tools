@@ -24,6 +24,9 @@ parameters:
   renew-manifests:
     type: boolean
     default: false
+  dependency-updates:
+    type: boolean
+    default: false
   run-website-deploy:
     type: boolean
     default: false
