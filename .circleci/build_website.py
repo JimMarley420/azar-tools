@@ -82,24 +82,32 @@ def download_package(kind, entry, architecture=LEGACY):
     return number, url, size, checksum
 
 
-def download_row(kind, package, fr, architecture=LEGACY):
-    number, url, size, _ = package
-    if kind == "windows":
-        title = "Application Windows" if fr else "Windows app"
-        platform = "Windows 10/11 " + architecture.replace("arm64", "ARM64")
-        amount = f"{size / 1_000_000:.1f}"
-        unit = "Mo" if fr else "MB"
-    else:
-        title = "Extension navigateur" if fr else "Browser extension"
-        platform = "Chrome / Edge · ZIP"
-        amount = f"{size / 1000:.0f}"
-        unit = "Ko" if fr else "KB"
+def download_size(size, windows, fr):
+    amount = f"{size / 1_000_000:.1f}" if windows else f"{size / 1000:.0f}"
     if fr:
         amount = amount.replace(".", ",")
-    action = "Télécharger" if fr else "Download"
-    return (f'<a class="package-link" href="{escape(url, quote=True)}">'
-            f'<span class="sr-only">{action} · </span>{title}</a>'
-            f'<small>{platform}<br>v{number} · {amount} {unit}</small>')
+    unit = ("Mo" if fr else "MB") if windows else ("Ko" if fr else "KB")
+    return f"{amount} {unit}"
+
+
+def download_row(kind, package, fr):
+    number, url, size, _ = package
+    windows = kind == "windows"
+    if windows:
+        title = "Application Windows" if fr else "Windows app"
+        role = "Invité · Rejoindre une session" if fr else "Guest · Join a session"
+        platform = "Windows 10/11 · x64"
+        action = "Télécharger x64" if fr else "Download x64"
+    else:
+        title = "Extension navigateur" if fr else "Browser extension"
+        role = "Hôte · Héberger une session" if fr else "Host · Host a session"
+        platform = "Chrome / Edge · ZIP"
+        action = "Télécharger ZIP" if fr else "Download ZIP"
+    return (f'<div class="package-row"><div class="package-info">'
+            f'<p class="package-role">{role}</p><h2>{title}</h2>'
+            f'<small>{platform} · v{number} · {download_size(size, windows, fr)}</small></div>'
+            f'<a class="package-link" href="{escape(url, quote=True)}" '
+            f'aria-label="{action} · {title}">{action}</a></div>')
 
 
 def windows_downloads(entry, fr):
@@ -108,27 +116,30 @@ def windows_downloads(entry, fr):
     suffixes = installer_assets(release["tag_name"][1:], [LEGACY])
     has_architecture_assets = any(("-Setup" in name and name not in suffixes) or
                                   name.startswith(("stable_", "preview_")) for name in names)
-    if not has_architecture_assets:
-        return download_row("windows", download_package("windows", entry), fr)
-    expected = installer_assets(".".join(map(str, number)), ARCHITECTURES)
-    expected |= manifest_assets("stable", ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
-    if not expected <= set(names) or len(names) != len(set(names)) or any(
-            "-Setup" in name and name not in expected for name in names):
-        raise ValueError("Incomplete or unexpected Windows download assets")
-    labels = {
-        "x64": "x64 · PC Intel et AMD 64 bits" if fr else "x64 · 64-bit Intel and AMD PCs",
-        "arm64": "ARM64 · Appareils Windows sur ARM" if fr else "ARM64 · ARM-based Windows devices",
-        "x86": "x86 · Windows 32 bits" if fr else "x86 · 32-bit Windows",
-    }
-    title = "Architecture Windows" if fr else "Windows architecture"
-    options, packages = [], []
-    for arch in (LEGACY, "arm64", "x86"):
-        package = download_package("windows", entry, arch)
-        options.append(f'<option value="{arch}">{escape(labels[arch])}</option>')
-        packages.append(f'<div data-windows-package="{arch}">' + download_row("windows", package, fr, arch)
-                        + link(package[3], "SHA-256", "checksum") + '</div>')
-    return (f'<select hidden data-windows-architecture aria-label="{title}">' + "".join(options)
-            + '</select>' + "".join(packages))
+    if has_architecture_assets:
+        expected = installer_assets(".".join(map(str, number)), ARCHITECTURES)
+        expected |= manifest_assets("stable", ARCHITECTURES) | manifest_assets("preview", ARCHITECTURES)
+        if not expected <= set(names) or len(names) != len(set(names)) or any(
+                "-Setup" in name and name not in expected for name in names):
+            raise ValueError("Incomplete or unexpected Windows download assets")
+    primary = download_package("windows", entry)
+    rows = ['<li><span>x64</span>' + link(primary[3], "SHA-256", "checksum") + '</li>']
+    if has_architecture_assets:
+        labels = {
+            "arm64": "ARM64 · Appareils Windows sur ARM" if fr else "ARM64 · ARM-based Windows devices",
+            "x86": "x86 · Windows 32 bits" if fr else "x86 · 32-bit Windows",
+        }
+        for arch, label in labels.items():
+            _, url, size, checksum = download_package("windows", entry, arch)
+            rows.append(f'<li><div>{link(url, label)}<small>{download_size(size, True, fr)}</small></div>'
+                        + link(checksum, f"{arch.upper()} SHA-256", "checksum") + '</li>')
+    if has_architecture_assets:
+        summary = "Autres architectures et SHA-256" if fr else "Other architectures and SHA-256"
+    else:
+        summary = "Vérifier le téléchargement" if fr else "Verify download"
+    return (download_row("windows", primary, fr)
+            + f'<details class="package-options"><summary>{summary}</summary>'
+            + '<ul class="architecture-list">' + "".join(rows) + '</ul></details>')
 
 
 def history(result, fr):
@@ -153,8 +164,7 @@ def history(result, fr):
             label = "Versions précédentes" if fr else "Earlier releases"
             recent += (f'<details class="archive"><summary>{label}</summary>'
                        + "".join(articles[3:]) + '</details>')
-        checksum_link = link(checksum, checksum_label, "checksum") if (
-            kind == "extension" or not any(item["name"].startswith("stable_") for item in entries[0][1]["assets"])) else ""
+        checksum_link = link(checksum, checksum_label, "checksum") if kind == "extension" else ""
         columns.append(f'<div class="history-column"><h3>{title}</h3>' + recent + checksum_link + '</div>')
     return '<div class="history-grid">' + "".join(columns) + '</div>'
 

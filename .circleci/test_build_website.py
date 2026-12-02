@@ -57,6 +57,12 @@ class WebsiteTests(unittest.TestCase):
                     self.assertEqual(page.references.count(("a", package["browser_download_url"])), 1)
                     self.assertEqual(page.references.count(("a", checksum["browser_download_url"])), 1)
                     self.assertIn(("a", REPO + "/releases/tag/" + entry["tag_name"]), page.references)
+                primary, options = html.split('<details class="package-options">', 1)
+                options = options.split("</details>", 1)[0]
+                self.assertIn(entries[0]["assets"][0]["browser_download_url"], primary)
+                self.assertIn(entries[0]["assets"][1]["browser_download_url"], options)
+                self.assertNotIn("ARM64", options)
+                self.assertNotIn("x86", options)
                 self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
                 self.assertNotIn("<script>alert(1)</script>", html)
                 self.assertNotIn("secret receipt", html)
@@ -97,7 +103,7 @@ class WebsiteTests(unittest.TestCase):
                     render(SOURCE, output, changed)
                 self.assertFalse(output.exists())
 
-    def test_bilingual_windows_selector_exposes_only_validated_packages(self):
+    def test_bilingual_windows_downloads_expose_only_validated_packages(self):
         windows = release("v2.5.0")
         extension = release("extension-v1.16.0")
         for suffix, size in (("", 1), ("_x86", 31_000_000), ("_arm64", 43_000_000)):
@@ -117,13 +123,23 @@ class WebsiteTests(unittest.TestCase):
                 page = root / "site" / path
                 markup = page.read_text(encoding="utf-8")
                 refs = Page(page).references
-                self.assertIn('<option value="x64">', markup)
-                self.assertIn('<option value="x86">', markup)
+                downloads = markup.split('<div class="downloads" id="downloads">', 1)[1].split('<a class="text-link install"', 1)[0]
+                primary, options = downloads.split('<details class="package-options">', 1)
+                options = options.split("</details>", 1)[0]
+                self.assertNotIn(" hidden", downloads)
+                self.assertNotIn("<select", downloads)
+                self.assertIn(windows["assets"][0]["browser_download_url"], primary)
+                self.assertNotIn(windows["assets"][1]["browser_download_url"], primary)
+                self.assertIn(windows["assets"][1]["browser_download_url"], options)
+                for item in windows["assets"]:
+                    if "_x86.exe" in item["name"] or "_arm64.exe" in item["name"]:
+                        self.assertNotIn(item["browser_download_url"], primary)
+                        self.assertIn(item["browser_download_url"], options)
                 self.assertIn(label, markup)
                 self.assertIn(size, markup)
                 for item in windows["assets"]:
                     if ".exe" in item["name"]:
-                        self.assertIn(("a", item["browser_download_url"]), refs)
+                        self.assertEqual(refs.count(("a", item["browser_download_url"])), 1)
             windows["assets"].pop()
             with self.assertRaisesRegex(ValueError, "Incomplete"):
                 render(SOURCE, root / "partial", [windows, extension])
